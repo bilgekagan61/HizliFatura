@@ -46,3 +46,7 @@ npm test
 ```
 
 Giriş ekranı şu anda arayüz ön izlemesi olarak çalışmaktadır. Gerçek kullanıcı doğrulaması ve yetkilendirme, veritabanı geliştirmesiyle tamamlanacaktır.
+
+Önceki prototipten aktarılan kararlar ve bilinen ayrıştırma sorunları [önceki aşamalar notunda](docs/onceki-asamalar.md) tutulmaktadır.
+
+Depo özeldir. Ekip arkadaşları **Settings → Collaborators → Add people** bölümünden GitHub kullanıcı adlarıyla eklenebilir.
