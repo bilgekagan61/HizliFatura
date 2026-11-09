@@ -1,0 +1,10 @@
+data/
+.env
+node_modules/
+*.log
+.docx-work*/
+output/
+teslim/
+tmp/
+.DS_Store
+Thumbs.db

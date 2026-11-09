@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HızlıFatura | Fatura Operasyon Sistemi</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="auth-locked">
+    <main class="login-screen" id="loginScreen">
+      <section class="login-brand-pane" aria-label="HızlıFatura">
+        <div class="login-brand">
+          <div class="brand-mark brand-mark-large">HF</div>
+          <div>
+            <strong>HızlıFatura</strong>
+            <span>Fatura Operasyon Sistemi</span>
+          </div>
+        </div>
+        <div class="login-brand-copy">
+          <span class="login-kicker">ÇALIŞMA ALANI</span>
+          <h1>Fatura işlemlerine<br />kaldığın yerden devam et.</h1>
+        </div>
+        <div class="login-environment">
+          <span><i></i>Sistem hazır</span>
+          <span>Yerel ön izleme</span>
+        </div>
+      </section>
+
+      <section class="login-form-pane">
+        <form class="login-form" id="loginForm">
+          <div class="login-heading">
+            <span class="mobile-login-brand">HızlıFatura</span>
+            <h2>Hesabınıza giriş yapın</h2>
+            <p>Devam etmek için kullanıcı bilgilerinizi girin.</p>
+          </div>
+
+          <label>
+            <span>E-posta</span>
+            <input id="loginEmail" type="email" autocomplete="username" value="bilge@hizlifatura.local" required />
+          </label>
+
+          <label>
+            <span>Parola</span>
+            <div class="password-field">
+              <input id="loginPassword" type="password" autocomplete="current-password" value="123456" minlength="6" required />
+              <button type="button" class="icon-button" id="togglePasswordBtn" title="Parolayı göster">
+                <i data-lucide="eye"></i>
+              </button>
+            </div>
+          </label>
+
+          <div class="login-options">
+            <label class="check-label">
+              <input id="rememberLogin" type="checkbox" checked />
+              <span>Beni hatırla</span>
+            </label>
+            <button type="button" class="text-button" disabled>Şifremi unuttum</button>
+          </div>
+
+          <div id="loginStatus" class="login-status" role="status" aria-live="polite"></div>
+
+          <button class="primary login-submit" type="submit">
+            <span>Giriş Yap</span>
+            <i data-lucide="arrow-right"></i>
+          </button>
+
+          <p class="login-preview-note">Bu ekran veritabanı bağlantısı eklenene kadar arayüz ön izlemesi olarak çalışır.</p>
+        </form>
+      </section>
+    </main>
+
+    <div class="app-shell is-hidden" id="appShell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark">HF</div>
+          <div>
+            <strong>HızlıFatura</strong>
+            <span>Operasyon Paneli</span>
+          </div>
+        </div>
+
+        <nav class="nav" aria-label="Ana menü">
+          <button class="nav-item active" data-view="homeView">
+            <i data-lucide="layout-dashboard"></i>
+            <span>Ana Sayfa</span>
+          </button>
+          <button class="nav-item" data-view="bulkView">
+            <i data-lucide="layers"></i>
+            <span>Toplu Kesim</span>
+          </button>
+          <button class="nav-item" data-view="manualView">
+            <i data-lucide="file-plus-2"></i>
+            <span>Manuel Fatura</span>
+          </button>
+          <button class="nav-item" data-view="archiveView">
+            <i data-lucide="archive"></i>
+            <span>Faturalar</span>
+          </button>
+          <button class="nav-item" data-view="firmsView">
+            <i data-lucide="building-2"></i>
+            <span>Şirketler</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-account">
+          <div class="user-avatar">BK</div>
+          <div class="sidebar-user-copy">
+            <strong id="sidebarUserName">Bilge Kağan</strong>
+            <span>Yönetici</span>
+          </div>
+          <button class="sidebar-logout" id="logoutBtn" title="Çıkış yap">
+            <i data-lucide="log-out"></i>
+          </button>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div>
+            <h1 id="pageTitle">Ana Sayfa</h1>
+            <p id="pageSubtitle">Fatura operasyonunun güncel durumu.</p>
+          </div>
+          <div class="status-strip is-hidden" id="statusStrip">
+            <div class="metric">
+              <span>Bugün</span>
+              <strong id="todayCount">0</strong>
+            </div>
+            <div class="metric">
+              <span>Hazır</span>
+              <strong id="readyCount">0</strong>
+            </div>
+            <div class="metric">
+              <span>Eksik</span>
+              <strong id="warningCount">0</strong>
+            </div>
+          </div>
+        </header>
+
+        <section id="homeView" class="view active-view">
+          <div class="dashboard-lead">
+            <div>
+              <span class="dashboard-eyebrow">GÜNLÜK ÖZET</span>
+              <h2>Merhaba, <span id="dashboardUserName">Bilge</span></h2>
+              <p id="dashboardDateLabel"></p>
+            </div>
+            <div class="dashboard-lead-actions">
+              <button data-go-view="manualView">
+                <i data-lucide="file-plus-2"></i>
+                <span>Manuel Fatura</span>
+              </button>
+              <button class="primary" data-go-view="bulkView">
+                <i data-lucide="layers"></i>
+                <span>Toplu Kesim</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="company-context">
+            <div>
+              <span class="context-icon"><i data-lucide="building-2"></i></span>
+              <div>
+                <span>Aktif çalışma alanı</span>
+                <strong id="dashboardFirmName">İKRADOR</strong>
+              </div>
+            </div>
+            <div class="context-status"><i></i>GİB TEST ortamı</div>
+          </div>
+
+          <div class="dashboard-metrics">
+            <article class="dashboard-metric">
+              <span>Bugünkü Kayıt</span>
+              <strong id="homeTodayCount">0</strong>
+              <i data-lucide="calendar-days"></i>
+            </article>
+            <article class="dashboard-metric metric-ready">
+              <span>Hazır</span>
+              <strong id="homeReadyCount">0</strong>
+              <i data-lucide="circle-check-big"></i>
+            </article>
+            <article class="dashboard-metric metric-review">
+              <span>Kontrol Bekleyen</span>
+              <strong id="homeWarningCount">0</strong>
+              <i data-lucide="circle-alert"></i>
+            </article>
+            <article class="dashboard-metric metric-portal">
+              <span>GİB Taslağı</span>
+              <strong id="homeGibCount">0</strong>
+              <i data-lucide="send"></i>
+            </article>
+          </div>
+
+          <div class="dashboard-layout">
+            <section class="panel dashboard-recent">
+              <div class="panel-header">
+                <div>
+                  <h2>Son Faturalar</h2>
+                  <p class="muted">En son eklenen kayıtlar</p>
+                </div>
+                <button class="ghost" data-go-view="archiveView">
+                  <span>Tümünü Gör</span>
+                  <i data-lucide="arrow-up-right"></i>
+                </button>
+              </div>
+              <div class="table-wrap dashboard-table-wrap">
+                <table class="dashboard-table">
+                  <thead>
+                    <tr>
+                      <th>Fatura No</th>
+                      <th>Müşteri</th>
+                      <th>Firma</th>
+                      <th>Durum</th>
+                      <th class="num">Tutar</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashboardInvoiceBody"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <aside class="dashboard-side">
+              <section class="panel quick-actions-panel">
+                <div class="panel-header">
+                  <h2>Hızlı İşlemler</h2>
+                </div>
+                <button class="quick-action" data-go-view="bulkView">
+                  <span class="quick-icon"><i data-lucide="scan-text"></i></span>
+                  <span><strong>Kayıtları çözümle</strong><small>Toplu Kesim ekranını aç</small></span>
+                  <i data-lucide="chevron-right"></i>
+                </button>
+                <button class="quick-action" id="dashboardSheetsBtn">
+                  <span class="quick-icon"><i data-lucide="file-spreadsheet"></i></span>
+                  <span><strong>Sheets'ten al</strong><small>Tablo verisini içeri aktar</small></span>
+                  <i data-lucide="chevron-right"></i>
+                </button>
+                <button class="quick-action" data-go-view="firmsView">
+                  <span class="quick-icon"><i data-lucide="building-2"></i></span>
+                  <span><strong>Şirketleri yönet</strong><small>Kesici firma bilgilerini düzenle</small></span>
+                  <i data-lucide="chevron-right"></i>
+                </button>
+              </section>
+
+              <section class="panel system-panel">
+                <div class="panel-header">
+                  <h2>Sistem Durumu</h2>
+                </div>
+                <div class="system-row"><span>Yerel sunucu</span><strong class="state-ok">Çalışıyor</strong></div>
+                <div class="system-row"><span>GİB bağlantısı</span><strong class="state-test">Test</strong></div>
+                <div class="system-row"><span>Google Sheets</span><strong id="dashboardSheetsState">Hazır</strong></div>
+              </section>
+            </aside>
+          </div>
+        </section>
+
+        <section id="bulkView" class="view">
+          <div class="toolbar band">
+            <label>
+              <span>Fatura Tarihi</span>
+              <input id="bulkDate" type="date" />
+            </label>
+            <label>
+              <span>Varsayılan Firma</span>
+              <select id="bulkDefaultFirm"></select>
+            </label>
+            <button class="primary" id="parseBulkBtn">
+              <i data-lucide="scan-text"></i>
+              <span>Çözümle</span>
+            </button>
+            <button id="openSheetsBtn">
+              <i data-lucide="file-spreadsheet"></i>
+              <span>Google Sheets'ten Al</span>
+            </button>
+            <button id="saveParsedBtn" disabled>
+              <i data-lucide="save"></i>
+              <span>Taslaklara Aktar</span>
+            </button>
+          </div>
+
+          <div class="split-layout">
+            <section class="panel">
+              <div class="panel-header">
+                <h2>Ham Kayıtlar</h2>
+                <button class="ghost" id="loadSampleBtn">
+                  <i data-lucide="clipboard"></i>
+                  <span>Örnek</span>
+                </button>
+              </div>
+              <textarea id="bulkInput" spellcheck="false"></textarea>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <h2>Taslaklar</h2>
+                <div class="inline-actions">
+                  <button class="ghost" id="selectAllParsedBtn">
+                    <i data-lucide="check-square"></i>
+                    <span>Tümünü Seç</span>
+                  </button>
+                  <button class="ghost" id="clearParsedBtn">
+                    <i data-lucide="trash-2"></i>
+                    <span>Temizle</span>
+                  </button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="tiny"></th>
+                      <th>Durum</th>
+                      <th>Firma</th>
+                      <th>Ad Soyad</th>
+                      <th>TC/VKN</th>
+                      <th>Adres</th>
+                      <th>Plaka</th>
+                      <th>Tel</th>
+                      <th class="num">Toplam</th>
+                    </tr>
+                  </thead>
+                  <tbody id="parsedTableBody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section id="manualView" class="view">
+          <form id="manualForm" class="manual-grid">
+            <section class="panel span-2">
+              <div class="panel-header">
+                <h2>Fatura Bilgileri</h2>
+              </div>
+              <div class="form-grid">
+                <label>
+                  <span>Düzenlenme Tarihi</span>
+                  <input name="issueDate" type="date" required />
+                </label>
+                <label>
+                  <span>Düzenlenme Saati</span>
+                  <input name="issueTime" type="time" step="1" required />
+                </label>
+                <label>
+                  <span>Firma</span>
+                  <select name="issuerKey" id="manualFirmSelect" required></select>
+                </label>
+                <label>
+                  <span>Fatura Tipi</span>
+                  <select name="invoiceType">
+                    <option>SATIŞ</option>
+                    <option>İADE</option>
+                  </select>
+                </label>
+              </div>
+            </section>
+
+            <section class="panel span-2">
+              <div class="panel-header">
+                <h2>Faturayı Kesen Firma</h2>
+              </div>
+              <div class="form-grid issuer-grid">
+                <label>
+                  <span>Ünvan</span>
+                  <input name="issuerName" id="manualIssuerName" required />
+                </label>
+                <label>
+                  <span>VKN</span>
+                  <input name="issuerVkn" id="manualIssuerVkn" inputmode="numeric" maxlength="10" />
+                </label>
+                <label>
+                  <span>Vergi Dairesi</span>
+                  <input name="issuerTaxOffice" id="manualIssuerTaxOffice" />
+                </label>
+                <label class="span-2">
+                  <span>Adres (Opsiyonel)</span>
+                  <input name="issuerAddress" id="manualIssuerAddress" />
+                </label>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <h2>Alıcı Bilgileri</h2>
+                <div class="segmented">
+                  <button type="button" class="active" data-customer-type="person">Kişi</button>
+                  <button type="button" data-customer-type="company">Firma</button>
+                </div>
+              </div>
+              <input type="hidden" name="customerType" value="person" />
+              <div class="form-grid">
+                <label>
+                  <span>VKN/TCKN</span>
+                  <input name="taxId" inputmode="numeric" maxlength="11" placeholder="11111111111" />
+                </label>
+                <label class="company-only hidden">
+                  <span>Ünvan</span>
+                  <input name="title" />
+                </label>
+                <label class="person-only">
+                  <span>Adı</span>
+                  <input name="firstName" />
+                </label>
+                <label class="person-only">
+                  <span>Soyadı</span>
+                  <input name="lastName" />
+                </label>
+                <label class="company-only hidden">
+                  <span>Vergi Dairesi</span>
+                  <input name="taxOffice" />
+                </label>
+                <label>
+                  <span>İlçe</span>
+                  <input name="district" value="MERKEZ" />
+                </label>
+                <label>
+                  <span>İl</span>
+                  <input name="city" value="ANKARA" />
+                </label>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <h2>Mal Hizmet Bilgileri</h2>
+              </div>
+              <div class="form-grid">
+                <label class="span-2">
+                  <span>Mal/Hizmet</span>
+                  <input name="serviceName" value="DANIŞMANLIK HİZMET BEDELİ" required />
+                </label>
+                <label>
+                  <span>Miktar</span>
+                  <input name="quantity" type="number" min="1" step="1" value="1" required />
+                </label>
+                <label>
+                  <span>Birim</span>
+                  <select name="unit">
+                    <option>Adet</option>
+                  </select>
+                </label>
+                <label>
+                  <span>KDV Dahil Toplam</span>
+                  <input name="total" type="number" min="0" step="0.01" required />
+                </label>
+                <label>
+                  <span>KDV Oranı</span>
+                  <input name="vatRate" type="number" min="0" step="1" value="20" required />
+                </label>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <h2>Not</h2>
+              </div>
+              <div class="form-grid">
+                <label>
+                  <span>Plaka</span>
+                  <input name="plate" />
+                </label>
+                <label>
+                  <span>Telefon</span>
+                  <input name="phone" inputmode="tel" />
+                </label>
+              </div>
+              <div class="totals-box">
+                <div><span>Matrah</span><strong id="manualNet">0,00 TL</strong></div>
+                <div><span>KDV</span><strong id="manualVat">0,00 TL</strong></div>
+                <div><span>Ödenecek</span><strong id="manualGross">0,00 TL</strong></div>
+              </div>
+              <button class="primary wide" type="submit">
+                <i data-lucide="save"></i>
+                <span id="manualSubmitLabel">Faturayı Kaydet</span>
+              </button>
+            </section>
+          </form>
+        </section>
+
+        <section id="archiveView" class="view">
+          <div class="toolbar band">
+            <label>
+              <span>Başlangıç</span>
+              <input id="archiveStartDate" type="date" />
+            </label>
+            <label>
+              <span>Bitiş</span>
+              <input id="archiveEndDate" type="date" />
+            </label>
+            <label>
+              <span>Firma</span>
+              <select id="archiveFirmFilter"></select>
+            </label>
+            <label class="search-label">
+              <span>Arama</span>
+              <input id="archiveSearch" type="search" placeholder="Ad, plaka, telefon" />
+            </label>
+            <button id="exportCsvBtn">
+              <i data-lucide="download"></i>
+              <span>CSV</span>
+            </button>
+            <button class="danger-button" id="deleteSelectedBtn" disabled title="Seçilen fatura kayıtlarını siler.">
+              <i data-lucide="trash-2"></i>
+              <span id="deleteSelectedLabel">Seçilenleri Sil</span>
+            </button>
+            <button class="primary" id="queueSelectedBtn" disabled title="Seçilen faturaları GİB Portalında düzenlenebilir taslak olarak oluşturur.">
+              <i data-lucide="send"></i>
+              <span id="queueSelectedLabel">GİB Taslağı Oluştur</span>
+            </button>
+          </div>
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Fatura Kayıtları</h2>
+              <span id="archiveSummary" class="muted"></span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="tiny"><input id="selectAllInvoices" type="checkbox" aria-label="Görünen faturaların tümünü seç" /></th>
+                    <th>Tarih</th>
+                    <th>No</th>
+                    <th>Durum</th>
+                    <th>Firma</th>
+                    <th>Alıcı</th>
+                    <th>Adres</th>
+                    <th>Plaka</th>
+                    <th class="num">Toplam</th>
+                    <th class="actions-col"></th>
+                  </tr>
+                </thead>
+                <tbody id="invoiceTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <section id="firmsView" class="view">
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Kesici Şirketler</h2>
+              <button class="primary" id="addFirmBtn">
+                <i data-lucide="plus"></i>
+                <span>Şirket Ekle</span>
+              </button>
+            </div>
+            <div id="firmList" class="firm-list"></div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="invoiceDialog">
+      <div class="dialog-head">
+        <h2>Fatura Görüntüleme</h2>
+        <div class="inline-actions">
+          <button id="dialogPdfBtn">
+            <i data-lucide="file-down"></i>
+            <span>PDF İndir</span>
+          </button>
+          <button class="ghost" id="dialogCloseBtn">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+      </div>
+      <div id="invoicePreview"></div>
+    </dialog>
+
+    <dialog id="gibDialog" class="gib-dialog">
+      <form id="gibForm">
+        <div class="dialog-head">
+          <h2>GİB Portal Bağlantısı</h2>
+          <button type="button" class="ghost" id="gibCancelBtn" title="Kapat">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div class="gib-dialog-body">
+          <div class="connection-summary">
+            <div><span>Firma</span><strong id="gibFirmName"></strong></div>
+            <div><span>Ortam</span><strong id="gibEnvironment">TEST</strong></div>
+            <div><span>Fatura</span><strong id="gibInvoiceCount">0</strong></div>
+          </div>
+          <div id="gibCredentialGroups" class="gib-credential-list"></div>
+          <div class="dialog-inline-action">
+            <button type="button" id="gibTestUserBtn">
+              <i data-lucide="refresh-cw"></i>
+              <span>Test Kullanıcısı Al</span>
+            </button>
+          </div>
+          <div id="gibFormStatus" class="form-status" role="status" aria-live="polite"></div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="ghost" id="gibSecondaryCancelBtn">Vazgeç</button>
+          <button type="submit" class="primary" id="gibSubmitBtn">
+            <i data-lucide="upload-cloud"></i>
+            <span id="gibSubmitLabel">Taslakları Oluştur</span>
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="sheetsDialog" class="sheets-dialog">
+      <form id="sheetsForm">
+        <div class="dialog-head">
+          <h2>Google Sheets'ten Al</h2>
+          <button type="button" class="ghost" id="sheetsCloseBtn" title="Kapat">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div class="sheets-dialog-body">
+          <div class="segmented sheets-mode" aria-label="Sheets veri kaynağı">
+            <button type="button" class="active" data-sheets-mode="paste">Kopyala/Yapıştır</button>
+            <button type="button" data-sheets-mode="link">Bağlantı</button>
+          </div>
+          <div id="sheetsPasteFields" class="sheets-source">
+            <div class="sheets-grid-toolbar">
+              <span id="sheetsGridCount" class="muted">0 satır</span>
+              <button type="button" class="ghost" id="sheetsGridClearBtn" title="Yapıştırılan hücreleri temizle">
+                <i data-lucide="trash-2"></i>
+              </button>
+            </div>
+            <div id="sheetsPasteGrid" class="sheets-grid-wrap" tabindex="0" aria-label="Kopyalanan Sheet hücreleri">
+              <table class="sheets-grid-table">
+                <thead>
+                  <tr>
+                    <th class="sheet-row-number">#</th>
+                    <th>Zaman Damgası</th>
+                    <th>Plaka</th>
+                    <th>Şehir</th>
+                    <th>İstasyon</th>
+                    <th>Ad</th>
+                    <th>Soyad</th>
+                    <th>Telefon</th>
+                    <th>TC Kimlik No</th>
+                    <th class="num">Tutar</th>
+                    <th>Satış Kanalı</th>
+                  </tr>
+                </thead>
+                <tbody id="sheetsPasteGridBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="sheetsLinkFields" class="sheets-source sheets-link-fields hidden">
+            <label>
+              <span>Google Sheets Bağlantısı</span>
+              <input id="sheetsUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/..." />
+            </label>
+            <label>
+              <span>Sayfa Adı</span>
+              <input id="sheetsTabName" type="text" placeholder="İlk sayfa" />
+            </label>
+          </div>
+          <label class="sheets-date-field">
+            <span>Kesilecek Kayıt Tarihi</span>
+            <input id="sheetsFilterDate" type="date" required />
+          </label>
+          <div id="sheetsFormStatus" class="form-status" role="status" aria-live="polite"></div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="ghost" id="sheetsSecondaryCloseBtn">Vazgeç</button>
+          <button type="submit" class="primary" id="sheetsImportBtn">
+            <i data-lucide="scan-text"></i>
+            <span id="sheetsImportLabel">Verileri Çözümle</span>
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <script src="/vendor/html2pdf.js"></script>
+    <script src="/vendor/lucide.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

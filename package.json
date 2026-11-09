@@ -1,0 +1,15 @@
+{
+  "name": "efatura-toplu-taslak",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check app.js && node --check server.mjs && node --check gib-adapter.mjs && node --check gib-portal.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "fatura": "^0.2.1",
+    "html2pdf.js": "^0.14.0",
+    "lucide": "^1.34.0"
+  }
+}
