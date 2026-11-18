@@ -20,6 +20,7 @@ import {
 } from "./accounts.mjs";
 import { createBackup, latestBackup } from "./backup.mjs";
 import { fieldRulesForFirm, saveFirmFields } from "./fields.mjs";
+import { createNotification, listNotifications, markAllNotificationsRead, markNotificationRead } from "./notifications.mjs";
 import { blankClosedFields } from "../public/js/fields.js";
 import {
   createFirm,
@@ -72,6 +73,45 @@ function safeGibError(error) {
   if (/timeout|zaman aşımı/i.test(message)) return "GİB yanıt vermedi; kayıt yerel kuyrukta bırakıldı.";
   if (/token|kullanıcı|şifre|parola|login|giriş/i.test(message)) return "GİB kullanıcı kodu veya parola doğrulanamadı.";
   return message.slice(0, 240) || "GİB işlemi tamamlanamadı.";
+}
+
+async function notifyGibResult(user, results) {
+  const succeeded = results.filter((result) => result.ok).length;
+  const failed = results.length - succeeded;
+  if (!succeeded && !failed) return;
+  const title = failed
+    ? succeeded ? "GİB taslakları tamamlandı" : failed === 1 ? "GİB taslağı oluşturulamadı" : `${failed} GİB taslağı oluşturulamadı`
+    : succeeded === 1 ? "GİB taslağı oluşturuldu" : `${succeeded} GİB taslağı oluşturuldu`;
+  const message = failed
+    ? succeeded
+      ? `${succeeded} fatura için taslak oluşturuldu, ${failed} fatura için işlem tamamlanamadı.`
+      : `${failed} fatura için GİB taslağı oluşturulamadı. Portal yanıtlarını kontrol edin.`
+    : `${succeeded} fatura için GİB taslağı doğrulandı.`;
+  try {
+    await createNotification({
+      userId: user.id,
+      tur: failed ? "uyari" : "basari",
+      baslik: title,
+      mesaj: message,
+      baglanti: "archive.html",
+    });
+  } catch (error) {
+    console.error("GİB bildirimi oluşturulamadı.", error);
+  }
+}
+
+async function notifyGibFailure(user, message) {
+  try {
+    await createNotification({
+      userId: user.id,
+      tur: "uyari",
+      baslik: "GİB taslağı oluşturulamadı",
+      mesaj: message,
+      baglanti: "archive.html",
+    });
+  } catch (error) {
+    console.error("GİB bildirimi oluşturulamadı.", error);
+  }
 }
 
 async function requestGibTestUser() {
@@ -268,6 +308,7 @@ async function handleGibDrafts(request, response, user) {
       }
     }
 
+    await notifyGibResult(user, results);
     sendJson(response, 200, {
       environment: gibEnvironment,
       accountMismatch,
@@ -275,7 +316,9 @@ async function handleGibDrafts(request, response, user) {
       results,
     });
   } catch (error) {
-    sendJson(response, 502, { error: safeGibError(error) });
+    const message = safeGibError(error);
+    await notifyGibFailure(user, message);
+    sendJson(response, 502, { error: message });
   } finally {
     if (client && token) {
       try {
@@ -356,6 +399,35 @@ export async function handleApi(request, response, url) {
 
   const user = await requireUser(request, response);
   if (!user) return true;
+
+  if (url.pathname === "/api/bildirimler" && request.method === "GET") {
+    try {
+      sendJson(response, 200, await listNotifications(user.id));
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
+    return true;
+  }
+
+  const notificationReadRoute = url.pathname.match(/^\/api\/bildirimler\/(\d+)\/okundu$/);
+  if (notificationReadRoute && request.method === "PATCH") {
+    try {
+      sendJson(response, 200, { notification: await markNotificationRead(user.id, notificationReadRoute[1]) });
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
+    return true;
+  }
+
+  if (url.pathname === "/api/bildirimler/okundu" && request.method === "POST") {
+    try {
+      const updated = await markAllNotificationsRead(user.id);
+      sendJson(response, 200, { updated, unreadCount: 0 });
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
+    return true;
+  }
 
   if (url.pathname === "/api/istatistik" && request.method === "GET") {
     try {

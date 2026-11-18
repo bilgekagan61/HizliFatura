@@ -338,6 +338,11 @@ async function handleFirmDelete(event) {
   const key = button.closest(".firms__item")?.dataset.key;
   const firm = firms.find((entry) => entry.key === key);
   if (!firm) return;
+  const firmName = firm.name || "bu taslak şirket";
+  const confirmation = firm.id
+    ? `${firmName} firmasını silmek istiyor musunuz?\n\nBağlı faturalar silinmez. Firmaya bağlı fatura varsa silme işlemi engellenir.`
+    : `${firmName} kaydını kaldırmak istiyor musunuz?`;
+  if (!window.confirm(confirmation)) return;
   if (firm.id) {
     try {
       await api(`/api/firmalar/${firm.id}`, { method: "DELETE" });

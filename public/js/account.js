@@ -2,14 +2,17 @@ import {
   DENSITY_KEY,
   api,
   applyDensity,
+  bindNotificationList,
   csvEscape,
   customerDisplayName,
   formatMoney,
-  loadActions,
   loadFirms,
+  loadNotifications,
+  markAllNotificationsRead,
   paintUser,
-  renderActionList,
+  renderNotificationList,
   requireSession,
+  toast,
 } from "./common.js";
 
 function showSection(name) {
@@ -21,6 +24,30 @@ function showSection(name) {
   document.querySelectorAll(".account-section").forEach((section) => {
     section.hidden = section.dataset.section !== name;
   });
+  if (name === "notices") {
+    void loadAccountNotifications().catch((error) => showNotificationError(error));
+  }
+}
+
+function showNotificationError(error) {
+  const list = document.querySelector("#accountNoticeList");
+  const emptyNode = document.querySelector("#accountNoticeEmpty");
+  if (list) list.innerHTML = "";
+  if (emptyNode) {
+    emptyNode.hidden = false;
+    emptyNode.textContent = error instanceof Error ? error.message : "Bildirimler alınamadı.";
+  }
+}
+
+async function loadAccountNotifications() {
+  const payload = await loadNotifications();
+  renderNotificationList(
+    document.querySelector("#accountNoticeList"),
+    document.querySelector("#accountNoticeEmpty"),
+    payload.notifications,
+  );
+  const markAllButton = document.querySelector("#accountMarkAllRead");
+  if (markAllButton) markAllButton.disabled = payload.unreadCount === 0;
 }
 
 function firmName(firms, key) {
@@ -76,8 +103,6 @@ if (user) {
       nameInput.value = payload.user?.adSoyad || nameInput.value;
       paintUser(payload.user || user);
       profileStatus.textContent = "Ad soyad kaydedildi.";
-      const records = await loadActions();
-      renderActionList(document.querySelector("#accountNoticeList"), document.querySelector("#accountNoticeEmpty"), records);
     } catch (error) {
       profileStatus.textContent = error instanceof Error ? error.message : "Ad soyad kaydedilemedi.";
     }
@@ -131,13 +156,25 @@ if (user) {
     });
   });
 
+  const noticeList = document.querySelector("#accountNoticeList");
+  bindNotificationList(noticeList, loadAccountNotifications);
+  const markAllNoticesButton = document.querySelector("#accountMarkAllRead");
+  markAllNoticesButton?.addEventListener("click", async () => {
+    markAllNoticesButton.disabled = true;
+    try {
+      await markAllNotificationsRead();
+      await loadAccountNotifications();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Bildirimler güncellenemedi.");
+    }
+  });
+  window.addEventListener("hizlifatura:notifications-changed", () => {
+    void loadAccountNotifications().catch((error) => showNotificationError(error));
+  });
   try {
-    const records = await loadActions();
-    renderActionList(document.querySelector("#accountNoticeList"), document.querySelector("#accountNoticeEmpty"), records);
+    await loadAccountNotifications();
   } catch (error) {
-    const emptyNode = document.querySelector("#accountNoticeEmpty");
-    emptyNode.hidden = false;
-    emptyNode.textContent = error instanceof Error ? error.message : "İşlem kayıtları alınamadı.";
+    showNotificationError(error);
   }
 
   const exportStatus = document.querySelector("#exportStatus");

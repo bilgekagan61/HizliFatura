@@ -51,7 +51,7 @@
               <i data-lucide="bell"></i>
             </button>
             <div class="topnav__panel" id="bellPanel" hidden>
-              <p class="topnav__panel-title">Son işlemler</p>
+              <p class="topnav__panel-title">Bildirimler</p>
               <p class="topnav__empty" id="bellEmpty" hidden>Yeni bildirim yok</p>
               <ul id="bellList"></ul>
             </div>
@@ -156,9 +156,12 @@
               <section class="account-section" data-section="notices" hidden>
                 <p class="account-section__kicker">Hesabım</p>
                 <h2>Bildirimler</h2>
-                <p class="account-section__lead">Bu hesaba ait son işlem kayıtları.</p>
+                <p class="account-section__lead">Bu hesaba ait uygulama içi bildirimler.</p>
+                <div class="account-notices__head">
+                  <button class="btn btn--text" id="accountMarkAllRead" type="button">Tümünü okundu yap</button>
+                </div>
                 <p class="topnav__empty" id="accountNoticeEmpty" hidden>Yeni bildirim yok</p>
-                <ul class="account-notices" id="accountNoticeList"></ul>
+                <ul class="account-notices notification-list" id="accountNoticeList"></ul>
               </section>
               <section class="account-section" data-section="data" hidden>
                 <p class="account-section__kicker">Hesabım</p>

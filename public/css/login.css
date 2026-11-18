@@ -349,14 +349,14 @@ body.page-login {
   }
 
   body.page-login .login__panel {
-    order: 1;
+    order: 2;
     min-height: 0;
     padding: 32px 24px 28px;
   }
 
   body.page-login .login__brand {
     display: flex;
-    order: 2;
+    order: 1;
     min-height: 300px;
     padding: 28px 24px 22px;
   }

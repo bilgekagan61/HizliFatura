@@ -799,9 +799,33 @@ a.topnav__icon,
 }
 
 .topnav__icon {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.topnav__badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border: 2px solid white;
+  border-radius: 999px;
+  background: #d92d20;
+  color: white;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.topnav__badge[hidden] {
+  display: none;
 }
 
 .topnav__icon svg {
@@ -1014,6 +1038,18 @@ a.topnav__icon svg {
   color: var(--muted);
 }
 
+.topnav__panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.topnav__panel-head .btn--text {
+  flex: none;
+  font-weight: 700;
+}
+
 .topnav__panel ul,
 .account-notices {
   list-style: none;
@@ -1043,6 +1079,89 @@ a.topnav__icon svg {
 .topnav__empty {
   color: var(--muted);
   font-size: 12px;
+}
+
+.topnav__panel .notification-list__item,
+.account-notices .notification-list__item {
+  display: block;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.notification-list__action {
+  width: 100%;
+  min-height: 0;
+  display: block;
+  padding: 9px;
+  border: 1px solid transparent;
+  border-left: 3px solid #94a3b8;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+}
+
+.notification-list__action:hover {
+  border-color: transparent;
+  background: #f8fafc;
+  color: var(--ink);
+}
+
+.notification-list__action.is-unread {
+  background: #eff6ff;
+}
+
+.notification-list__action--bilgi {
+  border-left-color: #0ea5e9;
+}
+
+.notification-list__action--uyari {
+  border-left-color: #d97706;
+}
+
+.notification-list__action--basari {
+  border-left-color: #16a34a;
+}
+
+.notification-list__action--hata {
+  border-left-color: #d92d20;
+}
+
+.notification-list__copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.notification-list__copy strong,
+.notification-list__copy span,
+.notification-list__copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notification-list__copy strong {
+  font-size: 13px;
+}
+
+.notification-list__copy span,
+.notification-list__copy small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.notification-list__copy span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.notification-list__copy small {
+  font-size: 11px;
 }
 
 .app__main,

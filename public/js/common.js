@@ -17,6 +17,12 @@ export async function api(path, options = {}) {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error || "İstek tamamlanamadı.");
+  const method = String(options.method || "GET").toUpperCase();
+  if (method === "POST" && ["/api/faturalar", "/api/yedek"].includes(path)) {
+    void refreshNotifications().catch(() => {
+      // The completed action stays successful when the badge refresh cannot be read.
+    });
+  }
   return payload;
 }
 
@@ -74,6 +80,9 @@ export async function requireSession() {
     bindLogout();
     paintIcons();
     void fillStatusStrip();
+    void refreshNotifications().catch(() => {
+      // The page remains usable when notifications cannot be loaded.
+    });
     return payload.user;
   } catch {
     location.replace("login.html");
@@ -367,6 +376,119 @@ export function renderActionList(list, emptyNode, records) {
   }).join("");
 }
 
+const NOTIFICATION_LABELS = {
+  bilgi: "Bilgi",
+  uyari: "Uyarı",
+  basari: "Başarılı",
+  hata: "Hata",
+};
+
+function notificationType(value) {
+  return Object.hasOwn(NOTIFICATION_LABELS, value) ? value : "bilgi";
+}
+
+function notificationDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short" }).format(date);
+}
+
+function updateNotificationBadge(unreadCount) {
+  const bellButton = document.querySelector("#bellButton");
+  const badge = document.querySelector("#bellUnreadCount");
+  if (!bellButton || !badge) return;
+  const count = Math.max(0, Number(unreadCount) || 0);
+  badge.hidden = count === 0;
+  badge.textContent = count > 99 ? "99+" : String(count);
+  bellButton.setAttribute("aria-label", count ? `Bildirimler, ${count} okunmamış` : "Bildirimler");
+}
+
+export async function loadNotifications() {
+  const payload = await api("/api/bildirimler");
+  return {
+    notifications: Array.isArray(payload.notifications) ? payload.notifications : [],
+    unreadCount: Math.max(0, Number(payload.unreadCount) || 0),
+  };
+}
+
+export async function refreshNotifications() {
+  ensureBellUi();
+  const payload = await loadNotifications();
+  updateNotificationBadge(payload.unreadCount);
+  const markAllButton = document.querySelector("#bellMarkAllRead");
+  if (markAllButton) markAllButton.disabled = payload.unreadCount === 0;
+  return payload;
+}
+
+export function renderNotificationList(list, emptyNode, notifications) {
+  if (!list) return;
+  if (!notifications.length) {
+    list.innerHTML = "";
+    if (emptyNode) {
+      emptyNode.hidden = false;
+      emptyNode.textContent = "Yeni bildirim yok";
+    }
+    return;
+  }
+  if (emptyNode) emptyNode.hidden = true;
+  list.innerHTML = notifications.map((notification) => {
+    const type = notificationType(notification.tur);
+    const unread = !notification.okundu;
+    const classes = [
+      "notification-list__action",
+      `notification-list__action--${type}`,
+      unread ? "is-unread" : "",
+    ].filter(Boolean).join(" ");
+    const detail = [NOTIFICATION_LABELS[type], notificationDate(notification.olusturulma)].filter(Boolean).join(" · ");
+    const content = `<span class="notification-list__copy"><strong>${escapeHtml(notification.baslik || "Bildirim")}</strong><span>${escapeHtml(notification.mesaj || "")}</span><small>${escapeHtml(detail)}</small></span>`;
+    const attributes = `class="${classes}" data-notification-id="${escapeAttr(notification.id)}" data-unread="${unread ? "true" : "false"}"`;
+    const action = notification.baglanti
+      ? `<a ${attributes} href="${escapeAttr(notification.baglanti)}">${content}</a>`
+      : `<button ${attributes} type="button">${content}</button>`;
+    return `<li class="notification-list__item">${action}</li>`;
+  }).join("");
+}
+
+function dispatchNotificationChange() {
+  window.dispatchEvent(new Event("hizlifatura:notifications-changed"));
+}
+
+export async function markNotificationRead(id) {
+  const payload = await api(`/api/bildirimler/${encodeURIComponent(id)}/okundu`, { method: "PATCH" });
+  dispatchNotificationChange();
+  return payload.notification;
+}
+
+export async function markAllNotificationsRead() {
+  const payload = await api("/api/bildirimler/okundu", { method: "POST" });
+  dispatchNotificationChange();
+  return payload;
+}
+
+export function bindNotificationList(list, afterChange) {
+  if (!list || list.dataset.notificationBound === "1") return;
+  list.dataset.notificationBound = "1";
+  list.addEventListener("click", (event) => {
+    const action = event.target.closest("[data-notification-id]");
+    if (!action || action.dataset.unread !== "true") return;
+    event.preventDefault();
+    const href = action.getAttribute("href");
+    action.setAttribute("aria-busy", "true");
+    void markNotificationRead(action.dataset.notificationId)
+      .then(async () => {
+        if (href) {
+          location.assign(href);
+          return;
+        }
+        await afterChange?.();
+      })
+      .catch((error) => {
+        toast(error instanceof Error ? error.message : "Bildirim okundu olarak işaretlenemedi.");
+      })
+      .finally(() => action.removeAttribute("aria-busy"));
+  });
+}
+
 let topSearchToken = 0;
 
 function closeSearchResults() {
@@ -506,17 +628,59 @@ function closeTopnavPanels() {
   closeSearchResults();
 }
 
+function ensureBellUi() {
+  const bellButton = document.querySelector("#bellButton");
+  const bellPanel = document.querySelector("#bellPanel");
+  if (!bellButton || !bellPanel) return { bellButton, bellPanel };
+  let badge = bellButton.querySelector("#bellUnreadCount");
+  if (!badge) {
+    badge = document.createElement("span");
+    badge.className = "topnav__badge";
+    badge.id = "bellUnreadCount";
+    badge.hidden = true;
+    badge.setAttribute("aria-hidden", "true");
+    bellButton.append(badge);
+  }
+  let header = bellPanel.querySelector(".topnav__panel-head");
+  if (!header) {
+    header = document.createElement("div");
+    header.className = "topnav__panel-head";
+    const title = bellPanel.querySelector(".topnav__panel-title") || document.createElement("p");
+    title.className = "topnav__panel-title";
+    header.append(title);
+    bellPanel.prepend(header);
+  }
+  const title = header.querySelector(".topnav__panel-title");
+  if (title) title.textContent = "Bildirimler";
+  let markAllButton = header.querySelector("#bellMarkAllRead");
+  if (!markAllButton) {
+    markAllButton = document.createElement("button");
+    markAllButton.id = "bellMarkAllRead";
+    markAllButton.className = "btn btn--text";
+    markAllButton.type = "button";
+    markAllButton.textContent = "Tümünü okundu yap";
+    header.append(markAllButton);
+  }
+  const list = bellPanel.querySelector("#bellList");
+  list?.classList.add("notification-list");
+  return { bellButton, bellPanel, list, emptyNode: bellPanel.querySelector("#bellEmpty"), markAllButton };
+}
+
 async function fillBell() {
-  const list = document.querySelector("#bellList");
-  const emptyNode = document.querySelector("#bellEmpty");
+  const { list, emptyNode, markAllButton } = ensureBellUi();
   try {
-    renderActionList(list, emptyNode, await loadActions());
+    const payload = await loadNotifications();
+    renderNotificationList(list, emptyNode, payload.notifications);
+    updateNotificationBadge(payload.unreadCount);
+    if (markAllButton) markAllButton.disabled = payload.unreadCount === 0;
+    return payload;
   } catch (error) {
     if (list) list.innerHTML = "";
     if (emptyNode) {
       emptyNode.hidden = false;
-      emptyNode.textContent = error instanceof Error ? error.message : "İşlem kayıtları alınamadı.";
+      emptyNode.textContent = error instanceof Error ? error.message : "Bildirimler alınamadı.";
     }
+    return null;
   }
 }
 
@@ -524,6 +688,7 @@ function initTopnav() {
   const topnav = document.querySelector(".topnav");
   if (!topnav || topnav.dataset.bound === "1") return;
   topnav.dataset.bound = "1";
+  const bellUi = ensureBellUi();
   const menuButton = document.querySelector("#topnavMenu");
   menuButton?.addEventListener("click", () => {
     const open = !topnav.classList.contains("is-menu-open");
@@ -533,8 +698,8 @@ function initTopnav() {
     topnav.classList.toggle("is-menu-open", open);
     menuButton.setAttribute("aria-expanded", open ? "true" : "false");
   });
-  const bellButton = document.querySelector("#bellButton");
-  const bellPanel = document.querySelector("#bellPanel");
+  const bellButton = bellUi.bellButton;
+  const bellPanel = bellUi.bellPanel;
   bellButton?.addEventListener("click", () => {
     const open = Boolean(bellPanel?.hidden);
     topnav.classList.remove("is-menu-open");
@@ -542,6 +707,17 @@ function initTopnav() {
     if (bellPanel) bellPanel.hidden = !open;
     bellButton.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) void fillBell();
+  });
+  bellUi.markAllButton?.addEventListener("click", () => {
+    void markAllNotificationsRead()
+      .then(() => fillBell())
+      .catch((error) => toast(error instanceof Error ? error.message : "Bildirimler güncellenemedi."));
+  });
+  bindNotificationList(bellUi.list, fillBell);
+  window.addEventListener("hizlifatura:notifications-changed", () => {
+    void refreshNotifications().catch(() => {
+      // The badge remains unchanged when the notification request cannot be completed.
+    });
   });
   document.querySelectorAll(".topnav__search").forEach(bindTopSearch);
   document.addEventListener("click", (event) => {

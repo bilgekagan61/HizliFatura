@@ -140,7 +140,7 @@ function renderArchive() {
   nodes.selectAllInvoices.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < invoices.length;
   updateSubmissionButton();
   if (!invoices.length) {
-    nodes.invoiceTableBody.innerHTML = `<tr><td colspan="10" class="u-muted">Kayıt yok.</td></tr>`;
+    nodes.invoiceTableBody.innerHTML = `<tr class="archive__empty-row"><td colspan="10" class="u-muted">Kayıt yok.</td></tr>`;
     return;
   }
 
@@ -150,22 +150,28 @@ function renderArchive() {
       const canCreateGibDraft = invoice.status === "Hazır";
       const marked = requestedInvoiceId && invoice.id === requestedInvoiceId ? ` class="is-target"` : "";
       return `<tr data-id="${invoice.id}"${marked}>
-        <td><input class="archive__check" type="checkbox" aria-label="Faturayı seç" ${selectedInvoiceIds.has(invoice.id) ? "checked" : ""} /></td>
-        <td>${formatDate(invoice.issueDate)}</td>
-        <td>${escapeHtml(invoice.officialNo || invoice.localNo)}</td>
-        <td><span class="chip ${chipClass}">${escapeHtml(invoice.status)}</span></td>
-        <td>${escapeHtml(firmName(invoice.issuerKey))}</td>
-        <td>${escapeHtml(customerDisplayName(invoice))}</td>
+        <td class="archive__selection" data-label="Seçim">
+          <span class="archive__field-label">Seçim</span>
+          <label class="archive__check-label">
+            <input class="archive__check" type="checkbox" aria-label="Faturayı seç" ${selectedInvoiceIds.has(invoice.id) ? "checked" : ""} />
+          </label>
+        </td>
+        <td class="archive__date" data-label="Tarih"><span class="archive__field-label">Tarih</span><span class="archive__field-value">${formatDate(invoice.issueDate)}</span></td>
+        <td class="archive__number" data-label="Fatura no"><span class="archive__field-label">Fatura no</span><span class="archive__field-value">${escapeHtml(invoice.officialNo || invoice.localNo)}</span></td>
+        <td class="archive__status" data-label="Durum"><span class="archive__field-label">Durum</span><span class="archive__field-value"><span class="chip ${chipClass}">${escapeHtml(invoice.status)}</span></span></td>
+        <td class="archive__firm" data-label="Firma"><span class="archive__field-label">Firma</span><span class="archive__field-value">${escapeHtml(firmName(invoice.issuerKey))}</span></td>
+        <td class="archive__customer" data-label="Alıcı"><span class="archive__field-label">Alıcı</span><span class="archive__field-value">${escapeHtml(customerDisplayName(invoice))}</span></td>
         <td>${escapeHtml(invoice.district)}/${escapeHtml(invoice.city)}</td>
         <td>${escapeHtml(invoice.plate || "")}</td>
-        <td class="u-num">${formatCurrency(invoice.total)}</td>
-        <td>
+        <td class="archive__total u-num" data-label="Toplam"><span class="archive__field-label">Toplam</span><span class="archive__field-value">${formatCurrency(invoice.total)}</span></td>
+        <td class="archive__actions" data-label="İşlemler">
+          <span class="archive__field-label">İşlemler</span>
           <div class="table__actions">
-            <button data-action="view" title="Görüntüle"><i data-lucide="eye"></i></button>
-            <button data-action="edit" title="Düzenle"><i data-lucide="pencil"></i></button>
-            <button data-action="pdf" title="PDF indir"><i data-lucide="file-down"></i></button>
-            <button data-action="send" title="GİB Portalında taslak oluştur" ${canCreateGibDraft ? "" : "disabled"}><i data-lucide="send"></i></button>
-            <button data-action="delete" title="Sil"><i data-lucide="trash-2"></i></button>
+            <button type="button" data-action="view" title="Görüntüle" aria-label="Faturayı görüntüle"><i data-lucide="eye"></i><span class="archive__action-label">Görüntüle</span></button>
+            <button type="button" data-action="edit" title="Düzenle" aria-label="Faturayı düzenle"><i data-lucide="pencil"></i><span class="archive__action-label">Düzenle</span></button>
+            <button type="button" data-action="pdf" title="PDF indir" aria-label="Faturayı PDF olarak indir"><i data-lucide="file-down"></i><span class="archive__action-label">PDF indir</span></button>
+            <button type="button" data-action="send" title="GİB Portalında taslak oluştur" aria-label="GİB Portalında taslak oluştur" ${canCreateGibDraft ? "" : "disabled"}><i data-lucide="send"></i><span class="archive__action-label">GİB taslağı</span></button>
+            <button type="button" data-action="delete" title="Sil" aria-label="Faturayı sil"><i data-lucide="trash-2"></i><span class="archive__action-label">Sil</span></button>
           </div>
         </td>
       </tr>`;

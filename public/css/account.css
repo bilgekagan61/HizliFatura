@@ -124,6 +124,12 @@
   min-height: 16px;
 }
 
+.account-notices__head {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
 .account-notices {
   margin-top: 18px;
 }

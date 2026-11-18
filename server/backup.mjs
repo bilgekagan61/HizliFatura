@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { query } from "./db.mjs";
+import { createNotification } from "./notifications.mjs";
 
 function httpError(statusCode, message) {
   const error = new Error(message);
@@ -35,6 +36,20 @@ function safeDumpError(error) {
   const text = String(error?.message || "");
   if (/ENOENT|not found|bulunamad/i.test(text)) return "pg_dump bulunamadı.";
   return "Yedek alınamadı.";
+}
+
+async function createBackupNotification(user, tur, baslik, mesaj) {
+  try {
+    await createNotification({
+      userId: user.id,
+      tur,
+      baslik,
+      mesaj,
+      baglanti: "home.html",
+    });
+  } catch (error) {
+    console.error("Yedek bildirimi oluşturulamadı.", error);
+  }
 }
 
 function connectionEnv(databaseUrl) {
@@ -108,6 +123,7 @@ export async function createBackup(user) {
       SET bitti_at = now(), durum = 'basarili', ozet = $2
       WHERE id = $1
     `, [id, "Yedek alındı."]);
+    await createBackupNotification(user, "basari", "Yedek alındı", "Veritabanı yedeği başarıyla oluşturuldu.");
   } catch (error) {
     const summary = safeDumpError(error);
     await query(`
@@ -115,6 +131,7 @@ export async function createBackup(user) {
       SET bitti_at = now(), durum = 'basarisiz', ozet = $2
       WHERE id = $1
     `, [id, summary]);
+    await createBackupNotification(user, "hata", "Yedek alınamadı", summary);
     throw httpError(500, summary);
   }
   const result = await query(`

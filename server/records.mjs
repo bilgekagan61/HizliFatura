@@ -1,5 +1,6 @@
 import { query, pool } from "./db.mjs";
 import { fieldRulesForFirm } from "./fields.mjs";
+import { createNotification } from "./notifications.mjs";
 import { seedDefaultFields } from "./schema.mjs";
 import { applyInvoiceFields, fieldsFromRows } from "../public/js/fields.js";
 import { fromDatabaseFirm, fromDatabaseInvoice, toDatabaseInvoice, validateFirmInput } from "./record-map.mjs";
@@ -471,6 +472,21 @@ export async function createInvoices(user, invoices) {
       result: "basarili",
       summary: `${saved.length} fatura kaydı oluşturuldu.`,
     });
+    const reviewCount = saved.filter((invoice) => invoice.status === "Kontrol").length;
+    const readyCount = saved.length - reviewCount;
+    const title = reviewCount
+      ? saved.length === 1 ? "Fatura kontrol bekliyor" : `${saved.length} fatura kaydedildi`
+      : saved.length === 1 ? "Fatura taslağı kaydedildi" : `${saved.length} fatura kaydedildi`;
+    const message = reviewCount
+      ? `${reviewCount} fatura kontrol bekliyor.${readyCount ? ` ${readyCount} fatura hazır olarak kaydedildi.` : ""}`
+      : saved.length === 1 ? "Fatura taslağı hazır durumda kaydedildi." : `${saved.length} fatura taslağı hazır durumda kaydedildi.`;
+    await createNotification({
+      userId: user.id,
+      tur: reviewCount ? "uyari" : "basari",
+      baslik: title,
+      mesaj: message,
+      baglanti: "archive.html",
+    }, client);
     return saved;
   });
 }

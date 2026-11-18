@@ -33,6 +33,32 @@ export async function ensureAppSchema() {
     END $$
   `);
   await query(`
+    CREATE TABLE IF NOT EXISTS bildirim (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      kullanici_id bigint NOT NULL REFERENCES kullanici(id) ON DELETE CASCADE,
+      tur text NOT NULL,
+      baslik text NOT NULL,
+      mesaj text NOT NULL,
+      baglanti text NULL,
+      okundu boolean NOT NULL DEFAULT false,
+      olusturulma timestamptz NOT NULL DEFAULT now(),
+      okunma_zamani timestamptz NULL,
+      CONSTRAINT bildirim_tur CHECK (tur IN ('bilgi', 'uyari', 'basari', 'hata')),
+      CONSTRAINT bildirim_baslik CHECK (baslik = btrim(baslik) AND baslik <> ''),
+      CONSTRAINT bildirim_mesaj CHECK (mesaj = btrim(mesaj) AND mesaj <> ''),
+      CONSTRAINT bildirim_baglanti CHECK (baglanti IS NULL OR (baglanti = btrim(baglanti) AND baglanti <> '')),
+      CONSTRAINT bildirim_okunma_sonrasi CHECK (okunma_zamani IS NULL OR okunma_zamani >= olusturulma),
+      CONSTRAINT bildirim_okunma_tutarliligi CHECK (
+        (okundu = false AND okunma_zamani IS NULL)
+        OR (okundu = true AND okunma_zamani IS NOT NULL)
+      )
+    )
+  `);
+  await query(`
+    CREATE INDEX IF NOT EXISTS bildirim_kullanici_okundu_olusturulma_idx
+    ON bildirim (kullanici_id, okundu, olusturulma DESC)
+  `);
+  await query(`
     CREATE TABLE IF NOT EXISTS firma_fatura_alani (
       id bigint GENERATED ALWAYS AS IDENTITY,
       firma_id bigint NOT NULL,
