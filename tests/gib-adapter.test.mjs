@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toGibPortalInvoice, validateGibDraft } from "../gib-adapter.mjs";
+import { toGibPortalInvoice, validateGibDraft } from "../server/gib-adapter.mjs";
 
 const firm = { key: "TUREV", vkn: "1234567890", taxOffice: "ÇANKAYA", address: "" };
 const invoice = {

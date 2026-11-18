@@ -1,0 +1,568 @@
+export const SERVICE_NAME = "DANIŞMANLIK HİZMET BEDELİ";
+export const DEFAULT_TAX_ID = "11111111111";
+export const DEFAULT_CITY = "ANKARA";
+export const DEFAULT_DISTRICT = "MERKEZ";
+export const DEFAULT_VAT_RATE = 20;
+
+const firmSaveTimers = new Map();
+
+export async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      Accept: "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...options.headers,
+    },
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || "İstek tamamlanamadı.");
+  return payload;
+}
+
+export function paintIcons() {
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function initials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  const letters = `${parts[0]?.[0] || ""}${parts[1]?.[0] || ""}`;
+  return letters.toLocaleUpperCase("tr-TR") || "HF";
+}
+
+export function paintUser(user) {
+  const displayName = user?.adSoyad || user?.name || user?.username || "Kullanıcı";
+  const username = user?.username || displayName;
+  const nameNode = document.querySelector("#topnavUserName");
+  const avatar = document.querySelector("#topnavAvatar");
+  if (nameNode) nameNode.textContent = username;
+  if (avatar) avatar.textContent = initials(displayName);
+  const accountLink = document.querySelector(".topnav__account");
+  if (accountLink) accountLink.setAttribute("aria-label", `${username}, Hesabım`);
+}
+
+let logoutBound = false;
+
+function bindLogout() {
+  if (logoutBound) return;
+  logoutBound = true;
+  document.querySelectorAll("[data-logout]").forEach((node) => {
+    node.addEventListener("click", (event) => {
+      event.preventDefault();
+      void logout();
+    });
+  });
+}
+
+export async function logout() {
+  try {
+    await api("/api/oturum", { method: "DELETE" });
+  } catch {
+    // The cookie is cleared by the server when the request succeeds; a failed call still leaves the login page.
+  }
+  location.replace("login.html");
+}
+
+export async function requireSession() {
+  try {
+    const payload = await api("/api/oturum");
+    if (!payload.user) {
+      location.replace("login.html");
+      return null;
+    }
+    paintUser(payload.user);
+    bindLogout();
+    paintIcons();
+    void fillStatusStrip();
+    return payload.user;
+  } catch {
+    location.replace("login.html");
+    return null;
+  }
+}
+
+export async function redirectIfSignedIn() {
+  try {
+    const payload = await api("/api/oturum");
+    if (payload.user) location.replace("home.html");
+  } catch {
+    // The login form stays available when the session request cannot be read.
+  }
+}
+
+export function toast(message) {
+  const node = document.querySelector("#toast");
+  if (!node) return;
+  node.textContent = message;
+  node.classList.add("is-visible");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => node.classList.remove("is-visible"), 2400);
+}
+
+export function localDateValue(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function currentTime() {
+  return new Date().toTimeString().slice(0, 8);
+}
+
+export function formatDate(value) {
+  if (!value) return "";
+  const [year, month, day] = String(value).split("-");
+  if (!year || !month || !day) return String(value);
+  return `${day}.${month}.${year}`;
+}
+
+export function formatMoney(value) {
+  return new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value) || 0);
+}
+
+export function formatCurrency(value) {
+  return `${formatMoney(value)} TL`;
+}
+
+export function roundMoney(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+export function calculateTotals(gross, vatRate) {
+  const total = Number(gross) || 0;
+  const rate = Number(vatRate) || 0;
+  const net = roundMoney(total / (1 + rate / 100));
+  const vat = roundMoney(total - net);
+  return { net, vat, gross: roundMoney(total) };
+}
+
+export function normalizeText(value) {
+  return String(value || "")
+    .toLocaleUpperCase("tr-TR")
+    .replace(/İ/g, "I")
+    .replace(/İ/g, "I")
+    .replace(/Ğ/g, "G")
+    .replace(/Ü/g, "U")
+    .replace(/Ş/g, "S")
+    .replace(/Ö/g, "O")
+    .replace(/Ç/g, "C")
+    .replace(/[^\w\s.]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function displayUpper(value) {
+  return String(value || "").toLocaleUpperCase("tr-TR").replace(/\s+/g, " ").trim();
+}
+
+export function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+export function escapeAttr(value) {
+  return escapeHtml(value).replace(/`/g, "&#096;");
+}
+
+export function csvEscape(value) {
+  return `"${String(value ?? "").replace(/"/g, '""')}"`;
+}
+
+export function slug(value) {
+  return normalizeText(value).replace(/\s+/g, "-").toLowerCase() || "fatura";
+}
+
+export function customerDisplayName(item) {
+  if (item?.customerType === "company" && item.title) return item.title;
+  return [item?.firstName, item?.lastName].filter(Boolean).join(" ");
+}
+
+export function isValidTckn(value) {
+  if (!/^[1-9]\d{10}$/.test(value)) return false;
+  const digits = value.split("").map(Number);
+  const odd = digits[0] + digits[2] + digits[4] + digits[6] + digits[8];
+  const even = digits[1] + digits[3] + digits[5] + digits[7];
+  const digit10 = ((odd * 7 - even) % 10 + 10) % 10;
+  const digit11 = digits.slice(0, 10).reduce((sum, digit) => sum + digit, 0) % 10;
+  return digits[9] === digit10 && digits[10] === digit11;
+}
+
+export function isValidVkn(value) {
+  if (!/^\d{10}$/.test(value)) return false;
+  let sum = 0;
+  for (let index = 0; index < 9; index += 1) {
+    const tmp = (Number(value[index]) + 9 - index) % 10;
+    const calculated = tmp === 0 ? 0 : (tmp * 2 ** (9 - index)) % 9 || 9;
+    sum += calculated;
+  }
+  return (10 - (sum % 10)) % 10 === Number(value[9]);
+}
+
+export function firmIsComplete(firm) {
+  return Boolean(firm?.name?.trim() && firm.title?.trim() && firm.taxOffice?.trim() && /^\d{10}$/.test(String(firm.vkn || "").replace(/\D/g, "")));
+}
+
+export function issuerDetailsFromFirm(firm = {}) {
+  return {
+    issuerName: displayUpper(firm.title || firm.name),
+    issuerVkn: String(firm.vkn || "").replace(/\D/g, "").slice(0, 10),
+    issuerTaxOffice: displayUpper(firm.taxOffice),
+    issuerAddress: displayUpper(firm.address),
+  };
+}
+
+export function issuerDetailsFromDraft(draft = {}, firms = []) {
+  const firm = firms.find((item) => item.key === draft.issuerKey) || {};
+  const fallback = issuerDetailsFromFirm(firm);
+  return {
+    issuerName: displayUpper(draft.issuerName) || fallback.issuerName,
+    issuerVkn: String(draft.issuerVkn || fallback.issuerVkn || "").replace(/\D/g, "").slice(0, 10),
+    issuerTaxOffice: displayUpper(draft.issuerTaxOffice) || fallback.issuerTaxOffice,
+    issuerAddress: displayUpper(draft.issuerAddress) || fallback.issuerAddress,
+  };
+}
+
+export async function loadFirms() {
+  const payload = await api("/api/firmalar");
+  return payload.firms || [];
+}
+
+export async function persistFirm(firm) {
+  if (!firmIsComplete(firm)) return null;
+  const payload = {
+    name: firm.name,
+    title: firm.title,
+    vkn: String(firm.vkn || "").replace(/\D/g, ""),
+    taxOffice: firm.taxOffice,
+    address: firm.address || "",
+  };
+  const result = firm.id
+    ? await api(`/api/firmalar/${firm.id}`, { method: "PUT", body: JSON.stringify(payload) })
+    : await api("/api/firmalar", { method: "POST", body: JSON.stringify(payload) });
+  firm.id = result.firm.id;
+  firm.key = result.firm.key;
+  return firm;
+}
+
+export function scheduleFirmSave(firm, afterSave) {
+  clearTimeout(firmSaveTimers.get(firm.key));
+  firmSaveTimers.set(firm.key, setTimeout(async () => {
+    try {
+      const saved = await persistFirm(firm);
+      if (saved && afterSave) afterSave(saved);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Firma kaydedilemedi.");
+    }
+  }, 400));
+}
+
+export function withLocalDetails(saved, source) {
+  return {
+    ...saved,
+    issueTime: source.issueTime || saved.issueTime,
+    invoiceType: source.invoiceType || saved.invoiceType,
+    quantity: source.quantity || saved.quantity,
+    unit: source.unit || saved.unit,
+    vatRate: source.vatRate || saved.vatRate,
+    taxOffice: source.taxOffice || saved.taxOffice,
+    raw: source.raw || "",
+    sourceType: source.sourceType || saved.sourceType,
+    sourceReference: source.sourceReference || "",
+    taxIdProvided: source.taxIdProvided,
+    taxIdConfirmed: source.taxIdConfirmed,
+    addressDetected: source.addressDetected,
+  };
+}
+
+function nextLocalNo(invoices, offset = 0) {
+  const prefix = `YRL${new Date().getFullYear()}`;
+  const currentMax = (invoices || []).reduce((maximum, invoice) => {
+    const value = String(invoice.localNo || "");
+    if (!value.startsWith(prefix)) return maximum;
+    const sequence = Number(value.slice(prefix.length));
+    return Number.isInteger(sequence) ? Math.max(maximum, sequence) : maximum;
+  }, 0);
+  return `${prefix}${String(currentMax + 1 + offset).padStart(9, "0")}`;
+}
+
+export function buildInvoiceRecord(draft, invoices = [], sequenceOffset = 0) {
+  const warnings = Array.isArray(draft.warnings) ? draft.warnings : [];
+  return {
+    ...draft,
+    warnings,
+    id: crypto.randomUUID(),
+    localNo: nextLocalNo(invoices, sequenceOffset),
+    officialNo: "",
+    uuid: draft.uuid || crypto.randomUUID(),
+    status: warnings.length ? "Kontrol" : "Hazır",
+    createdAt: new Date().toISOString(),
+    gibStatus: draft.gibStatus || "Entegratör bekliyor",
+  };
+}
+
+export async function fillStatusStrip() {
+  const todayCount = document.querySelector("#todayCount");
+  if (!todayCount) return;
+  try {
+    const payload = await api("/api/faturalar");
+    const invoices = payload.invoices || [];
+    const today = localDateValue();
+    todayCount.textContent = invoices.filter((invoice) => invoice.issueDate === today).length;
+    const readyCount = document.querySelector("#readyCount");
+    const warningCount = document.querySelector("#warningCount");
+    if (readyCount) readyCount.textContent = invoices.filter((invoice) => invoice.status === "Hazır").length;
+    if (warningCount) warningCount.textContent = invoices.filter((invoice) => invoice.warnings?.length).length;
+  } catch {
+    // The page remains usable when the summary counts cannot be loaded.
+  }
+}
+
+export const DENSITY_KEY = "hizlifatura-density";
+
+const RESULT_LABELS = {
+  basarili: "Başarılı",
+  reddedildi: "Reddedildi",
+  yetkisiz: "Yetkisiz",
+  hata: "Hata",
+};
+
+export function applyDensity(value) {
+  document.documentElement.classList.toggle("is-density-tight", value === "siki");
+}
+
+function readDensity() {
+  try {
+    return localStorage.getItem(DENSITY_KEY) === "siki" ? "siki" : "rahat";
+  } catch {
+    return document.documentElement.classList.contains("is-density-tight") ? "siki" : "rahat";
+  }
+}
+
+export async function loadActions() {
+  const payload = await api("/api/islem-kayitlari");
+  return Array.isArray(payload.records) ? payload.records : [];
+}
+
+export function renderActionList(list, emptyNode, records) {
+  if (!list) return;
+  if (!records.length) {
+    list.innerHTML = "";
+    if (emptyNode) {
+      emptyNode.hidden = false;
+      emptyNode.textContent = "Yeni bildirim yok";
+    }
+    return;
+  }
+  if (emptyNode) emptyNode.hidden = true;
+  list.innerHTML = records.map((record) => {
+    const when = record.createdAt ? new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short" }).format(new Date(record.createdAt)) : "";
+    const result = RESULT_LABELS[record.result] || record.result || "";
+    const meta = [when, result].filter(Boolean).join(" · ");
+    return `<li><strong>${escapeHtml(record.summary || record.action || "İşlem")}</strong><span>${escapeHtml(meta)}</span></li>`;
+  }).join("");
+}
+
+let topSearchToken = 0;
+
+function closeSearchResults() {
+  topSearchToken += 1;
+  const panel = document.querySelector("#topnavResults");
+  if (panel) panel.hidden = true;
+  document.querySelector(".topnav__search button")?.setAttribute("aria-expanded", "false");
+}
+
+function invoiceSearchMarker(invoice) {
+  return invoice.plate || invoice.officialNo || invoice.localNo || invoice.id || "";
+}
+
+function firmSearchMeta(firm) {
+  const name = String(firm.name || "").trim();
+  const title = String(firm.title || "").trim();
+  if (title && title !== name) return title;
+  if (firm.vkn) return `VKN ${firm.vkn}`;
+  return "";
+}
+
+function searchResultItem(href, title, detail, extra) {
+  const line = extra
+    ? `<span class="topnav__result-line"><span>${escapeHtml(detail)}</span><span>${escapeHtml(extra)}</span></span>`
+    : detail
+      ? `<span>${escapeHtml(detail)}</span>`
+      : "";
+  return `<li><a class="topnav__result" href="${escapeAttr(href)}"><strong>${escapeHtml(title)}</strong>${line}</a></li>`;
+}
+
+function searchGroup(title, body) {
+  return `<section class="topnav__results-group"><p class="topnav__results-title">${escapeHtml(title)}</p>${body}</section>`;
+}
+
+function renderSearchResults(invoices, firms) {
+  if (!invoices.length && !firms.length) return `<p class="topnav__empty">Sonuç yok</p>`;
+  const invoiceBody = invoices.length
+    ? `<ul>${invoices.map((invoice) => searchResultItem(
+      `archive.html?id=${encodeURIComponent(invoice.id)}`,
+      customerDisplayName(invoice) || "Adsız alıcı",
+      invoiceSearchMarker(invoice),
+      formatCurrency(invoice.total),
+    )).join("")}</ul>`
+    : `<p class="topnav__empty">Sonuç yok</p>`;
+  const firmBody = firms.length
+    ? `<ul>${firms.map((firm) => searchResultItem(
+      `firms.html#firma-${encodeURIComponent(firm.id)}`,
+      firm.name || "Adsız firma",
+      firmSearchMeta(firm),
+    )).join("")}</ul>`
+    : `<p class="topnav__empty">Sonuç yok</p>`;
+  return `${searchGroup("Faturalar", invoiceBody)}${searchGroup("Firmalar", firmBody)}`;
+}
+
+function ensureSearchPanel(form) {
+  let panel = form.querySelector("#topnavResults");
+  if (panel) return panel;
+  panel = document.createElement("div");
+  panel.id = "topnavResults";
+  panel.className = "topnav__results";
+  panel.hidden = true;
+  panel.setAttribute("role", "region");
+  panel.setAttribute("aria-live", "polite");
+  panel.setAttribute("aria-label", "Arama sonuçları");
+  form.append(panel);
+  return panel;
+}
+
+function showSearchResults(form, html) {
+  const topnav = document.querySelector(".topnav");
+  const menuButton = document.querySelector("#topnavMenu");
+  const bellPanel = document.querySelector("#bellPanel");
+  const bellButton = document.querySelector("#bellButton");
+  topnav?.classList.remove("is-menu-open");
+  menuButton?.setAttribute("aria-expanded", "false");
+  if (bellPanel) bellPanel.hidden = true;
+  bellButton?.setAttribute("aria-expanded", "false");
+  const panel = ensureSearchPanel(form);
+  panel.innerHTML = html;
+  panel.hidden = false;
+  form.querySelector("button")?.setAttribute("aria-expanded", "true");
+}
+
+async function runTopSearch(form) {
+  const input = form.querySelector('input[name="q"]');
+  const query = input?.value.trim() || "";
+  if (!query) {
+    closeSearchResults();
+    return;
+  }
+  const token = ++topSearchToken;
+  try {
+    const params = new URLSearchParams({ q: query });
+    const [invoicePayload, firmPayload] = await Promise.all([
+      api(`/api/faturalar?${params}`),
+      api(`/api/firmalar?${params}`),
+    ]);
+    if (token !== topSearchToken) return;
+    const invoices = Array.isArray(invoicePayload.invoices) ? invoicePayload.invoices : [];
+    const firms = Array.isArray(firmPayload.firms) ? firmPayload.firms : [];
+    showSearchResults(form, renderSearchResults(invoices, firms));
+  } catch (error) {
+    if (token !== topSearchToken) return;
+    const message = error instanceof Error ? error.message : "Arama tamamlanamadı.";
+    showSearchResults(form, `<p class="topnav__empty">${escapeHtml(message)}</p>`);
+  }
+}
+
+function bindTopSearch(form) {
+  if (form.dataset.searchBound === "1") return;
+  form.dataset.searchBound = "1";
+  form.removeAttribute("action");
+  form.removeAttribute("method");
+  ensureSearchPanel(form);
+  const button = form.querySelector("button");
+  button?.setAttribute("aria-controls", "topnavResults");
+  button?.setAttribute("aria-expanded", "false");
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void runTopSearch(form);
+  });
+  form.querySelector('input[name="q"]')?.addEventListener("input", () => {
+    const panel = form.querySelector("#topnavResults");
+    if (panel && !panel.hidden) closeSearchResults();
+  });
+}
+
+function closeTopnavPanels() {
+  const topnav = document.querySelector(".topnav");
+  const menuButton = document.querySelector("#topnavMenu");
+  const bellPanel = document.querySelector("#bellPanel");
+  const bellButton = document.querySelector("#bellButton");
+  topnav?.classList.remove("is-menu-open");
+  menuButton?.setAttribute("aria-expanded", "false");
+  if (bellPanel) bellPanel.hidden = true;
+  bellButton?.setAttribute("aria-expanded", "false");
+  closeSearchResults();
+}
+
+async function fillBell() {
+  const list = document.querySelector("#bellList");
+  const emptyNode = document.querySelector("#bellEmpty");
+  try {
+    renderActionList(list, emptyNode, await loadActions());
+  } catch (error) {
+    if (list) list.innerHTML = "";
+    if (emptyNode) {
+      emptyNode.hidden = false;
+      emptyNode.textContent = error instanceof Error ? error.message : "İşlem kayıtları alınamadı.";
+    }
+  }
+}
+
+function initTopnav() {
+  const topnav = document.querySelector(".topnav");
+  if (!topnav || topnav.dataset.bound === "1") return;
+  topnav.dataset.bound = "1";
+  const menuButton = document.querySelector("#topnavMenu");
+  menuButton?.addEventListener("click", () => {
+    const open = !topnav.classList.contains("is-menu-open");
+    const bellPanel = document.querySelector("#bellPanel");
+    if (bellPanel) bellPanel.hidden = true;
+    document.querySelector("#bellButton")?.setAttribute("aria-expanded", "false");
+    topnav.classList.toggle("is-menu-open", open);
+    menuButton.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  const bellButton = document.querySelector("#bellButton");
+  const bellPanel = document.querySelector("#bellPanel");
+  bellButton?.addEventListener("click", () => {
+    const open = Boolean(bellPanel?.hidden);
+    topnav.classList.remove("is-menu-open");
+    menuButton?.setAttribute("aria-expanded", "false");
+    if (bellPanel) bellPanel.hidden = !open;
+    bellButton.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) void fillBell();
+  });
+  document.querySelectorAll(".topnav__search").forEach(bindTopSearch);
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".topnav")) {
+      closeTopnavPanels();
+      return;
+    }
+    if (!event.target.closest("#topnavMenu") && !event.target.closest("#topnavPages")) {
+      topnav.classList.remove("is-menu-open");
+      menuButton?.setAttribute("aria-expanded", "false");
+    }
+    if (bellPanel && !event.target.closest(".topnav__bell")) {
+      bellPanel.hidden = true;
+      bellButton?.setAttribute("aria-expanded", "false");
+    }
+    if (!event.target.closest(".topnav__search")) closeSearchResults();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeTopnavPanels();
+  });
+}
+
+applyDensity(readDensity());
+initTopnav();

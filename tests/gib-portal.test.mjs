@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createVerifiedGibDraft, toGibDraftPayload } from "../gib-portal.mjs";
+import { createVerifiedGibDraft, toGibDraftPayload } from "../server/gib-portal.mjs";
 
 const details = {
   uuid: "11111111-2222-4333-8444-555555555555",

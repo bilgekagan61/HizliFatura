@@ -6,7 +6,7 @@ import {
   filterGoogleSheetRowsByDate,
   mapGoogleSheetRows,
   parseSheetClipboard,
-} from "../sheet-mapper.mjs";
+} from "../server/sheet-mapper.mjs";
 
 const headers = [
   "Zaman damgası", "PERSONEL ADI", "RUHSAT SERİ NO", "PLAKA", "ŞEHİR", "TARİH", "SAAT", "İSTASYON",

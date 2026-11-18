@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script>
+      try {
+        if (localStorage.getItem("hizlifatura-density") === "siki") {
+          document.documentElement.classList.add("is-density-tight");
+        }
+      } catch (error) {}
+    </script>
+    <title>HızlıFatura | Faturalar</title>
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/archive.css" />
+    <link rel="stylesheet" href="css/invoice.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topnav">
+        <div class="topnav__start">
+          <button class="topnav__menu" id="topnavMenu" type="button" aria-expanded="false" aria-controls="topnavPages" aria-label="Sayfaları aç">
+            <i data-lucide="menu"></i>
+          </button>
+          <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
+            <svg class="topnav__mark" viewBox="0 0 64 48" aria-hidden="true" focusable="false">
+              <path fill="#1d4ed8" d="M4 6.5h22.4a2 2 0 0 1 1.42.59L37.2 16.3a2 2 0 0 1 .58 1.41V40a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V10.5a4 4 0 0 1 4-4Z"/>
+              <path fill="#dbeafe" d="M26.4 7.2V16a1.4 1.4 0 0 0 1.4 1.4H37L26.4 7.2Z"/>
+              <path stroke="#eff6ff" stroke-width="2.1" stroke-linecap="round" d="M12 23h14M12 28.5h10M12 34h12"/>
+              <path stroke="#1e40af" stroke-width="2.6" stroke-linecap="round" d="M44 20h16"/>
+              <path stroke="#3b82f6" stroke-width="2.6" stroke-linecap="round" d="M47 28h13"/>
+              <path stroke="#93c5fd" stroke-width="2.6" stroke-linecap="round" d="M50 36h10"/>
+            </svg>
+            <span>HızlıFatura</span>
+          </a>
+          <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
+            <a class="topnav__page" href="home.html">Ana Sayfa</a>
+            <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page" href="manual.html">Manuel Fatura</a>
+            <a class="topnav__page is-active" href="archive.html">Faturalar</a>
+            <a class="topnav__page" href="firms.html">Şirketler</a>
+            <a class="topnav__page" href="statistics.html">İstatistikler</a>
+          </nav>
+        </div>
+        <form class="topnav__search" role="search">
+          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
+        </form>
+        <div class="topnav__tools">
+          <div class="topnav__bell">
+            <button class="topnav__icon" id="bellButton" type="button" aria-expanded="false" aria-controls="bellPanel" aria-label="Bildirimler">
+              <i data-lucide="bell"></i>
+            </button>
+            <div class="topnav__panel" id="bellPanel" hidden>
+              <p class="topnav__panel-title">Son işlemler</p>
+              <p class="topnav__empty" id="bellEmpty" hidden>Yeni bildirim yok</p>
+              <ul id="bellList"></ul>
+            </div>
+          </div>
+          <a class="topnav__icon" href="help.html" aria-label="Yardım" title="Yardım">
+            <i data-lucide="circle-help"></i>
+          </a>
+          <a class="topnav__account" href="account.html">
+            <span class="topnav__avatar" id="topnavAvatar">HF</span>
+            <span class="topnav__account-copy">
+              <strong id="topnavUserName">Hesap</strong>
+              <span>Hesabım</span>
+            </span>
+          </a>
+          <button class="topnav__logout" type="button" data-logout>Çıkış</button>
+        </div>
+      </header>
+<main class="app__main">
+        <header class="topbar">
+          <div>
+            <h1>Faturalar</h1>
+            <p>Kayıtları inceleyin ve kendi firma hesaplarında GİB Portal taslağı oluşturun.</p>
+          </div>
+          <div class="topbar__stats" id="statusStrip">
+            <div class="topbar__metric"><span>Bugün</span><strong id="todayCount">0</strong></div>
+            <div class="topbar__metric"><span>Hazır</span><strong id="readyCount">0</strong></div>
+            <div class="topbar__metric"><span>Eksik</span><strong id="warningCount">0</strong></div>
+          </div>
+        </header>
+        <div class="app__content">
+          <div class="toolbar toolbar--band">
+            <label>
+              <span>Başlangıç</span>
+              <input id="archiveStartDate" type="date" />
+            </label>
+            <label>
+              <span>Bitiş</span>
+              <input id="archiveEndDate" type="date" />
+            </label>
+            <label>
+              <span>Firma</span>
+              <select id="archiveFirmFilter"></select>
+            </label>
+            <label class="field--search">
+              <span>Arama</span>
+              <input id="archiveSearch" type="search" placeholder="Ad, plaka, telefon" />
+            </label>
+            <button id="exportCsvBtn">
+              <i data-lucide="download"></i>
+              <span>CSV</span>
+            </button>
+            <button class="btn btn--danger" id="deleteSelectedBtn" disabled title="Seçilen fatura kayıtlarını siler.">
+              <i data-lucide="trash-2"></i>
+              <span id="deleteSelectedLabel">Seçilenleri Sil</span>
+            </button>
+            <button class="btn btn--primary" id="queueSelectedBtn" disabled title="Seçilen faturaları GİB Portalında düzenlenebilir taslak olarak oluşturur.">
+              <i data-lucide="send"></i>
+              <span id="queueSelectedLabel">GİB Taslağı Oluştur</span>
+            </button>
+          </div>
+          <section class="panel">
+            <div class="panel__header">
+              <h2>Fatura Kayıtları</h2>
+              <span id="archiveSummary" class="u-muted"></span>
+            </div>
+            <div class="table__wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="u-tiny"><input id="selectAllInvoices" type="checkbox" aria-label="Görünen faturaların tümünü seç" /></th>
+                    <th>Tarih</th>
+                    <th>No</th>
+                    <th>Durum</th>
+                    <th>Firma</th>
+                    <th>Alıcı</th>
+                    <th>Adres</th>
+                    <th>Plaka</th>
+                    <th class="u-num">Toplam</th>
+                    <th class="u-actions"></th>
+                  </tr>
+                </thead>
+                <tbody id="invoiceTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+        <dialog id="invoiceDialog">
+      <div class="dialog__head">
+        <h2>Fatura Görüntüleme</h2>
+        <div class="actions">
+          <button id="dialogPdfBtn">
+            <i data-lucide="file-down"></i>
+            <span>PDF İndir</span>
+          </button>
+          <button class="btn btn--ghost" id="dialogCloseBtn">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+      </div>
+      <div id="invoicePreview"></div>
+    </dialog>
+        <dialog id="gibDialog" class="gib">
+      <form id="gibForm">
+        <div class="dialog__head">
+          <h2>GİB Portal Bağlantısı</h2>
+          <button type="button" class="btn btn--ghost" id="gibCancelBtn" title="Kapat">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div class="gib__body">
+          <div class="gib__summary">
+            <div><span>Firma</span><strong id="gibFirmName"></strong></div>
+            <div><span>Ortam</span><strong id="gibEnvironment">TEST</strong></div>
+            <div><span>Fatura</span><strong id="gibInvoiceCount">0</strong></div>
+          </div>
+          <div id="gibCredentialGroups" class="gib__list"></div>
+          <div class="dialog__tool">
+            <button type="button" id="gibTestUserBtn">
+              <i data-lucide="refresh-cw"></i>
+              <span>Test Kullanıcısı Al</span>
+            </button>
+          </div>
+          <div id="gibFormStatus" class="form__status" role="status" aria-live="polite"></div>
+        </div>
+        <div class="dialog__actions">
+          <button type="button" class="btn btn--ghost" id="gibSecondaryCancelBtn">Vazgeç</button>
+          <button type="submit" class="btn btn--primary" id="gibSubmitBtn">
+            <i data-lucide="upload-cloud"></i>
+            <span id="gibSubmitLabel">Taslakları Oluştur</span>
+          </button>
+        </div>
+      </form>
+    </dialog>
+      </main>
+      <footer class="footer">
+        <nav class="footer__links" aria-label="Alt bağlantılar">
+          <a href="archive.html">Faturalar</a>
+          <a href="firms.html">Şirketler</a>
+          <a href="help.html">Yardım</a>
+          <a href="account.html">Hesabım</a>
+        </nav>
+        <p class="footer__copy">© 2026 HızlıFatura. Tüm hakları saklıdır.</p>
+      </footer>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script src="/vendor/html2pdf.js"></script>
+    <script src="/vendor/lucide.js"></script>
+    <script type="module" src="js/archive.js"></script>
+  </body>
+</html>

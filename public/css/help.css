@@ -1,0 +1,16 @@
+.help__body {
+  display: grid;
+  gap: 16px;
+  padding: 16px 18px 18px;
+}
+
+.help__body h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.help__body p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}

@@ -1,0 +1,176 @@
+.account-card {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.account-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px 12px;
+  background: #f8fafc;
+  border-right: 1px solid var(--line);
+}
+
+.account-menu__item {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.account-menu__item svg {
+  width: 16px;
+  height: 16px;
+}
+
+.account-menu__item:hover,
+.account-menu__item.is-active {
+  border-color: transparent;
+  background: #e8eefc;
+  color: #1d4ed8;
+}
+
+.account-body {
+  min-width: 0;
+  padding: 28px;
+}
+
+.account-section__kicker {
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.account-section h2 {
+  margin-top: 6px;
+  font-size: 28px;
+}
+
+.account-section__lead {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.account-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.account-form--stack {
+  grid-template-columns: 1fr;
+  max-width: 420px;
+}
+
+.account-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.account-form input[readonly] {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.account-form .form__status,
+.account-form__actions {
+  grid-column: 1 / -1;
+}
+
+.account-form__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.account-choice {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.account-choice label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.account-choice input {
+  width: 16px;
+  min-height: 16px;
+}
+
+.account-notices {
+  margin-top: 18px;
+}
+
+#exportInvoicesBtn {
+  margin-top: 18px;
+}
+
+html.is-density-tight .account-body {
+  padding: 14px;
+}
+
+html.is-density-tight .account-menu {
+  gap: 2px;
+  padding: 8px;
+}
+
+html.is-density-tight .account-section h2 {
+  font-size: 22px;
+}
+
+html.is-density-tight .account-form {
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (max-width: 800px) {
+  .account-card {
+    grid-template-columns: 1fr;
+  }
+
+  .account-menu {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .account-menu__item {
+    width: auto;
+  }
+
+  .account-body {
+    padding: 18px;
+  }
+
+  .account-form {
+    grid-template-columns: 1fr;
+  }
+}

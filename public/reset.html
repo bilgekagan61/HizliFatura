@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HızlıFatura | Parola sıfırlama</title>
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/login.css" />
+  </head>
+  <body class="page-login">
+    <main class="login login--reset">
+      <form class="login__card login__card--single" id="resetForm">
+        <p class="login__kicker">HızlıFatura</p>
+        <div class="login__heading">
+          <h2>Yeni parola</h2>
+          <p>Sıfırlama bağlantısındaki jetonla parolanızı belirleyin.</p>
+        </div>
+        <label>
+          <span>Yeni parola</span>
+          <input id="newPassword" type="password" autocomplete="new-password" minlength="8" required />
+        </label>
+        <label>
+          <span>Yeni parola tekrar</span>
+          <input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" required />
+        </label>
+        <div id="resetStatus" class="login__status" role="status" aria-live="polite"></div>
+        <button class="login__submit" type="submit">Parolayı kaydet</button>
+        <p class="login__note"><a href="login.html">Giriş ekranına dön</a></p>
+      </form>
+    </main>
+    <script type="module" src="js/reset.js"></script>
+  </body>
+</html>

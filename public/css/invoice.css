@@ -1,0 +1,156 @@
+.gib {
+  width: min(680px, calc(100vw - 32px));
+}
+
+.gib__body {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+.gib__list {
+  display: grid;
+  gap: 10px;
+  max-height: min(420px, 52vh);
+  overflow: auto;
+}
+
+.gib__group {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfdfd;
+}
+
+.gib__group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gib__group-head span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.gib__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gib__summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.gib__summary div {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border-right: 1px solid var(--line);
+}
+
+.gib__summary div:last-child {
+  border-right: 0;
+}
+
+.gib__summary span,
+.form__status {
+  color: var(--muted);
+}
+
+.form__status {
+  min-height: 20px;
+  font-size: 13px;
+}
+
+.dialog__tool {
+  display: flex;
+  justify-content: flex-start;
+}
+
+#invoicePreview {
+  padding: 18px;
+  overflow: auto;
+
+.invoice {
+  width: 100%;
+  background: white;
+  color: #102a28;
+  border: 1px solid #bfd2cf;
+  border-radius: 8px;
+  padding: 22px;
+}
+
+.invoice__title {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 2px solid #144d58;
+  padding-bottom: 14px;
+}
+
+.invoice__title h3 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.invoice__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.invoice__box {
+  border: 1px solid #d6e4e2;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.invoice__box h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #144d58;
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 8px;
+  font-size: 13px;
+  margin-top: 5px;
+}
+
+.kv span:first-child {
+  color: #60716f;
+}
+
+.invoice__lines {
+  width: 100%;
+  min-width: 0;
+  margin-top: 18px;
+  border: 1px solid #d6e4e2;
+}
+
+.invoice__lines th {
+  position: static;
+  background: #144d58;
+}
+
+.invoice__lines td,
+.invoice__lines th {
+  padding: 10px;
+}
+
+.invoice__note {
+  white-space: pre-line;
+  min-height: 54px;
+}

@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script>
+      try {
+        if (localStorage.getItem("hizlifatura-density") === "siki") {
+          document.documentElement.classList.add("is-density-tight");
+        }
+      } catch (error) {}
+    </script>
+    <title>HızlıFatura | Toplu Kesim</title>
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/bulk.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topnav">
+        <div class="topnav__start">
+          <button class="topnav__menu" id="topnavMenu" type="button" aria-expanded="false" aria-controls="topnavPages" aria-label="Sayfaları aç">
+            <i data-lucide="menu"></i>
+          </button>
+          <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
+            <svg class="topnav__mark" viewBox="0 0 64 48" aria-hidden="true" focusable="false">
+              <path fill="#1d4ed8" d="M4 6.5h22.4a2 2 0 0 1 1.42.59L37.2 16.3a2 2 0 0 1 .58 1.41V40a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V10.5a4 4 0 0 1 4-4Z"/>
+              <path fill="#dbeafe" d="M26.4 7.2V16a1.4 1.4 0 0 0 1.4 1.4H37L26.4 7.2Z"/>
+              <path stroke="#eff6ff" stroke-width="2.1" stroke-linecap="round" d="M12 23h14M12 28.5h10M12 34h12"/>
+              <path stroke="#1e40af" stroke-width="2.6" stroke-linecap="round" d="M44 20h16"/>
+              <path stroke="#3b82f6" stroke-width="2.6" stroke-linecap="round" d="M47 28h13"/>
+              <path stroke="#93c5fd" stroke-width="2.6" stroke-linecap="round" d="M50 36h10"/>
+            </svg>
+            <span>HızlıFatura</span>
+          </a>
+          <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
+            <a class="topnav__page" href="home.html">Ana Sayfa</a>
+            <a class="topnav__page is-active" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page" href="manual.html">Manuel Fatura</a>
+            <a class="topnav__page" href="archive.html">Faturalar</a>
+            <a class="topnav__page" href="firms.html">Şirketler</a>
+            <a class="topnav__page" href="statistics.html">İstatistikler</a>
+          </nav>
+        </div>
+        <form class="topnav__search" role="search">
+          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
+        </form>
+        <div class="topnav__tools">
+          <div class="topnav__bell">
+            <button class="topnav__icon" id="bellButton" type="button" aria-expanded="false" aria-controls="bellPanel" aria-label="Bildirimler">
+              <i data-lucide="bell"></i>
+            </button>
+            <div class="topnav__panel" id="bellPanel" hidden>
+              <p class="topnav__panel-title">Son işlemler</p>
+              <p class="topnav__empty" id="bellEmpty" hidden>Yeni bildirim yok</p>
+              <ul id="bellList"></ul>
+            </div>
+          </div>
+          <a class="topnav__icon" href="help.html" aria-label="Yardım" title="Yardım">
+            <i data-lucide="circle-help"></i>
+          </a>
+          <a class="topnav__account" href="account.html">
+            <span class="topnav__avatar" id="topnavAvatar">HF</span>
+            <span class="topnav__account-copy">
+              <strong id="topnavUserName">Hesap</strong>
+              <span>Hesabım</span>
+            </span>
+          </a>
+          <button class="topnav__logout" type="button" data-logout>Çıkış</button>
+        </div>
+      </header>
+<main class="app__main">
+        <header class="topbar">
+          <div>
+            <h1>Toplu Kesim</h1>
+            <p>Ham kayıtlar faturaya dönüştürülür.</p>
+          </div>
+          <div class="topbar__stats" id="statusStrip">
+            <div class="topbar__metric"><span>Bugün</span><strong id="todayCount">0</strong></div>
+            <div class="topbar__metric"><span>Hazır</span><strong id="readyCount">0</strong></div>
+            <div class="topbar__metric"><span>Eksik</span><strong id="warningCount">0</strong></div>
+          </div>
+        </header>
+        <div class="app__content">
+          <div class="toolbar toolbar--band">
+            <label>
+              <span>Fatura Tarihi</span>
+              <input id="bulkDate" type="date" />
+            </label>
+            <label>
+              <span>Varsayılan Firma</span>
+              <select id="bulkDefaultFirm"></select>
+            </label>
+            <button class="btn btn--primary" id="parseBulkBtn">
+              <i data-lucide="scan-text"></i>
+              <span>Çözümle</span>
+            </button>
+            <button id="openSheetsBtn">
+              <i data-lucide="file-spreadsheet"></i>
+              <span>Google Sheets'ten Al</span>
+            </button>
+            <button id="saveParsedBtn" disabled>
+              <i data-lucide="save"></i>
+              <span>Taslaklara Aktar</span>
+            </button>
+          </div>
+
+          <div class="layout-split">
+            <section class="panel">
+              <div class="panel__header">
+                <h2>Ham Kayıtlar</h2>
+                <button class="btn btn--ghost" id="loadSampleBtn">
+                  <i data-lucide="clipboard"></i>
+                  <span>Örnek</span>
+                </button>
+              </div>
+              <textarea id="bulkInput" spellcheck="false"></textarea>
+            </section>
+
+            <section class="panel">
+              <div class="panel__header">
+                <h2>Taslaklar</h2>
+                <div class="actions">
+                  <button class="btn btn--ghost" id="selectAllParsedBtn">
+                    <i data-lucide="check-square"></i>
+                    <span>Tümünü Seç</span>
+                  </button>
+                  <button class="btn btn--ghost" id="clearParsedBtn">
+                    <i data-lucide="trash-2"></i>
+                    <span>Temizle</span>
+                  </button>
+                </div>
+              </div>
+              <div class="table__wrap">
+                <table>
+                  <thead id="parsedTableHead"></thead>
+                  <tbody id="parsedTableBody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </div>
+        <dialog id="sheetsDialog" class="sheets">
+      <form id="sheetsForm">
+        <div class="dialog__head">
+          <h2>Google Sheets'ten Al</h2>
+          <button type="button" class="btn btn--ghost" id="sheetsCloseBtn" title="Kapat">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div class="sheets__body">
+          <div class="switcher sheets__mode" aria-label="Sheets veri kaynağı">
+            <button type="button" class="is-active" data-sheets-mode="paste">Kopyala/Yapıştır</button>
+            <button type="button" data-sheets-mode="link">Bağlantı</button>
+          </div>
+          <div id="sheetsPasteFields" class="sheets__source">
+            <div class="sheets__toolbar">
+              <span id="sheetsGridCount" class="u-muted">0 satır</span>
+              <button type="button" class="btn btn--ghost" id="sheetsGridClearBtn" title="Yapıştırılan hücreleri temizle">
+                <i data-lucide="trash-2"></i>
+              </button>
+            </div>
+            <div id="sheetsPasteGrid" class="sheets__grid" tabindex="0" aria-label="Kopyalanan Sheet hücreleri">
+              <table class="sheets__table">
+                <thead>
+                  <tr>
+                    <th class="sheets__index">#</th>
+                    <th>Zaman Damgası</th>
+                    <th>Plaka</th>
+                    <th>Şehir</th>
+                    <th>İstasyon</th>
+                    <th>Ad</th>
+                    <th>Soyad</th>
+                    <th>Telefon</th>
+                    <th>TC Kimlik No</th>
+                    <th class="u-num">Tutar</th>
+                    <th>Satış Kanalı</th>
+                  </tr>
+                </thead>
+                <tbody id="sheetsPasteGridBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="sheetsLinkFields" class="sheets__source sheets__link is-hidden">
+            <label>
+              <span>Google Sheets Bağlantısı</span>
+              <input id="sheetsUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/..." />
+            </label>
+            <label>
+              <span>Sayfa Adı</span>
+              <input id="sheetsTabName" type="text" placeholder="İlk sayfa" />
+            </label>
+          </div>
+          <label class="sheets__date">
+            <span>Kesilecek Kayıt Tarihi</span>
+            <input id="sheetsFilterDate" type="date" required />
+          </label>
+          <div id="sheetsFormStatus" class="form__status" role="status" aria-live="polite"></div>
+        </div>
+        <div class="dialog__actions">
+          <button type="button" class="btn btn--ghost" id="sheetsSecondaryCloseBtn">Vazgeç</button>
+          <button type="submit" class="btn btn--primary" id="sheetsImportBtn">
+            <i data-lucide="scan-text"></i>
+            <span id="sheetsImportLabel">Verileri Çözümle</span>
+          </button>
+        </div>
+      </form>
+    </dialog>
+      </main>
+      <footer class="footer">
+        <nav class="footer__links" aria-label="Alt bağlantılar">
+          <a href="archive.html">Faturalar</a>
+          <a href="firms.html">Şirketler</a>
+          <a href="help.html">Yardım</a>
+          <a href="account.html">Hesabım</a>
+        </nav>
+        <p class="footer__copy">© 2026 HızlıFatura. Tüm hakları saklıdır.</p>
+      </footer>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    
+    <script src="/vendor/lucide.js"></script>
+    <script type="module" src="js/bulk.js"></script>
+  </body>
+</html>

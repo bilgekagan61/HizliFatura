@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HızlıFatura | Giriş</title>
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/login.css" />
+  </head>
+  <body class="page-login">
+    <main class="login" id="loginScreen">
+      <div class="login__card">
+        <section class="login__brand" aria-label="HızlıFatura">
+          <div class="login__orb login__orb--top" aria-hidden="true"></div>
+          <div class="login__orb login__orb--ring" aria-hidden="true"></div>
+          <div class="login__orb login__orb--bottom" aria-hidden="true"></div>
+          <p class="login__brand-name">HızlıFatura</p>
+          <div class="login__copy">
+            <h1>Güvenli ve hızlı<br />erişim</h1>
+            <p>Fatura işlemlerine kaldığın yerden devam et.</p>
+          </div>
+          <p class="login__legal">© 2026 HızlıFatura</p>
+        </section>
+
+        <section class="login__panel">
+          <form class="login__form" id="loginForm">
+            <div class="login__brandmark">
+              <svg class="login__mark" viewBox="0 0 64 48" aria-hidden="true" focusable="false">
+                <path fill="#1d4ed8" d="M4 6.5h22.4a2 2 0 0 1 1.42.59L37.2 16.3a2 2 0 0 1 .58 1.41V40a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V10.5a4 4 0 0 1 4-4Z"/>
+                <path fill="#dbeafe" d="M26.4 7.2V16a1.4 1.4 0 0 0 1.4 1.4H37L26.4 7.2Z"/>
+                <path stroke="#eff6ff" stroke-width="2.1" stroke-linecap="round" d="M12 23h14M12 28.5h10M12 34h12"/>
+                <path stroke="#1e40af" stroke-width="2.6" stroke-linecap="round" d="M44 20h16"/>
+                <path stroke="#3b82f6" stroke-width="2.6" stroke-linecap="round" d="M47 28h13"/>
+                <path stroke="#93c5fd" stroke-width="2.6" stroke-linecap="round" d="M50 36h10"/>
+              </svg>
+              <span class="login__wordmark">HızlıFatura</span>
+            </div>
+            <p class="login__kicker">Fatura operasyon sistemi</p>
+
+            <div class="login__heading">
+              <h2>Sisteme giriş yapın</h2>
+              <p>Hesabınıza erişmek için bilgilerinizi girin.</p>
+            </div>
+
+            <label>
+              <span>E-posta</span>
+              <input id="loginEmail" type="email" autocomplete="username" placeholder="ad@sirket.com" required />
+            </label>
+
+            <label>
+              <span>Parola</span>
+              <div class="login__password">
+                <input id="loginPassword" type="password" autocomplete="current-password" minlength="8" required />
+                <button type="button" class="login__eye" id="togglePasswordBtn" title="Parolayı göster">
+                  <i data-lucide="eye"></i>
+                </button>
+              </div>
+            </label>
+
+            <label class="login__remember">
+              <input id="rememberLogin" type="checkbox" checked />
+              <span>Oturumu açık tut</span>
+            </label>
+            <button type="button" class="login__forgot">Şifremi unuttum</button>
+
+            <div id="loginStatus" class="login__status" role="status" aria-live="polite"></div>
+            <div id="loginResetLink" class="login__reset" hidden></div>
+
+            <button class="login__submit" type="submit">Giriş yap</button>
+
+            <p class="login__note">Giriş sunucuda doğrulanır. Parola en az 8 karakter olmalıdır.</p>
+          </form>
+        </section>
+      </div>
+    </main>
+    <script src="/vendor/lucide.js"></script>
+    <script type="module" src="js/login.js"></script>
+  </body>
+</html>

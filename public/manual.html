@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script>
+      try {
+        if (localStorage.getItem("hizlifatura-density") === "siki") {
+          document.documentElement.classList.add("is-density-tight");
+        }
+      } catch (error) {}
+    </script>
+    <title>HızlıFatura | Manuel Fatura</title>
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/manual.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topnav">
+        <div class="topnav__start">
+          <button class="topnav__menu" id="topnavMenu" type="button" aria-expanded="false" aria-controls="topnavPages" aria-label="Sayfaları aç">
+            <i data-lucide="menu"></i>
+          </button>
+          <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
+            <svg class="topnav__mark" viewBox="0 0 64 48" aria-hidden="true" focusable="false">
+              <path fill="#1d4ed8" d="M4 6.5h22.4a2 2 0 0 1 1.42.59L37.2 16.3a2 2 0 0 1 .58 1.41V40a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V10.5a4 4 0 0 1 4-4Z"/>
+              <path fill="#dbeafe" d="M26.4 7.2V16a1.4 1.4 0 0 0 1.4 1.4H37L26.4 7.2Z"/>
+              <path stroke="#eff6ff" stroke-width="2.1" stroke-linecap="round" d="M12 23h14M12 28.5h10M12 34h12"/>
+              <path stroke="#1e40af" stroke-width="2.6" stroke-linecap="round" d="M44 20h16"/>
+              <path stroke="#3b82f6" stroke-width="2.6" stroke-linecap="round" d="M47 28h13"/>
+              <path stroke="#93c5fd" stroke-width="2.6" stroke-linecap="round" d="M50 36h10"/>
+            </svg>
+            <span>HızlıFatura</span>
+          </a>
+          <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
+            <a class="topnav__page" href="home.html">Ana Sayfa</a>
+            <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page is-active" href="manual.html">Manuel Fatura</a>
+            <a class="topnav__page" href="archive.html">Faturalar</a>
+            <a class="topnav__page" href="firms.html">Şirketler</a>
+            <a class="topnav__page" href="statistics.html">İstatistikler</a>
+          </nav>
+        </div>
+        <form class="topnav__search" role="search">
+          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
+        </form>
+        <div class="topnav__tools">
+          <div class="topnav__bell">
+            <button class="topnav__icon" id="bellButton" type="button" aria-expanded="false" aria-controls="bellPanel" aria-label="Bildirimler">
+              <i data-lucide="bell"></i>
+            </button>
+            <div class="topnav__panel" id="bellPanel" hidden>
+              <p class="topnav__panel-title">Son işlemler</p>
+              <p class="topnav__empty" id="bellEmpty" hidden>Yeni bildirim yok</p>
+              <ul id="bellList"></ul>
+            </div>
+          </div>
+          <a class="topnav__icon" href="help.html" aria-label="Yardım" title="Yardım">
+            <i data-lucide="circle-help"></i>
+          </a>
+          <a class="topnav__account" href="account.html">
+            <span class="topnav__avatar" id="topnavAvatar">HF</span>
+            <span class="topnav__account-copy">
+              <strong id="topnavUserName">Hesap</strong>
+              <span>Hesabım</span>
+            </span>
+          </a>
+          <button class="topnav__logout" type="button" data-logout>Çıkış</button>
+        </div>
+      </header>
+<main class="app__main">
+        <header class="topbar">
+          <div>
+            <h1>Manuel Fatura</h1>
+            <p>Portal alanlarıyla bire bir kayıt oluşturulur.</p>
+          </div>
+          <div class="topbar__stats" id="statusStrip">
+            <div class="topbar__metric"><span>Bugün</span><strong id="todayCount">0</strong></div>
+            <div class="topbar__metric"><span>Hazır</span><strong id="readyCount">0</strong></div>
+            <div class="topbar__metric"><span>Eksik</span><strong id="warningCount">0</strong></div>
+          </div>
+        </header>
+        <div class="app__content">
+          <form id="manualForm" class="manual">
+            <section class="panel u-span-2">
+              <div class="panel__header">
+                <h2>Fatura Bilgileri</h2>
+              </div>
+              <div class="form__grid">
+                <label>
+                  <span>Düzenlenme Tarihi</span>
+                  <input name="issueDate" type="date" required />
+                </label>
+                <label>
+                  <span>Düzenlenme Saati</span>
+                  <input name="issueTime" type="time" step="1" required />
+                </label>
+                <label>
+                  <span>Firma</span>
+                  <select name="issuerKey" id="manualFirmSelect" required></select>
+                </label>
+                <label>
+                  <span>Fatura Tipi</span>
+                  <select name="invoiceType">
+                    <option>SATIŞ</option>
+                    <option>İADE</option>
+                  </select>
+                </label>
+              </div>
+            </section>
+
+            <section class="panel u-span-2">
+              <div class="panel__header">
+                <h2>Faturayı Kesen Firma</h2>
+              </div>
+              <div class="form__grid form__grid--issuer">
+                <label>
+                  <span>Ünvan</span>
+                  <input name="issuerName" id="manualIssuerName" required />
+                </label>
+                <label>
+                  <span>VKN</span>
+                  <input name="issuerVkn" id="manualIssuerVkn" inputmode="numeric" maxlength="10" />
+                </label>
+                <label>
+                  <span>Vergi Dairesi</span>
+                  <input name="issuerTaxOffice" id="manualIssuerTaxOffice" />
+                </label>
+                <label class="u-span-2">
+                  <span>Adres (Opsiyonel)</span>
+                  <input name="issuerAddress" id="manualIssuerAddress" />
+                </label>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel__header">
+                <h2>Alıcı Bilgileri</h2>
+                <div class="switcher">
+                  <button type="button" class="is-active" data-customer-type="person">Kişi</button>
+                  <button type="button" data-customer-type="company">Firma</button>
+                </div>
+              </div>
+              <input type="hidden" name="customerType" value="person" />
+              <div class="form__grid">
+                <label>
+                  <span>VKN/TCKN</span>
+                  <input name="taxId" inputmode="numeric" maxlength="11" placeholder="11111111111" />
+                </label>
+                <label class="manual__company is-hidden">
+                  <span>Ünvan</span>
+                  <input name="title" />
+                </label>
+                <label class="manual__person">
+                  <span>Adı</span>
+                  <input name="firstName" />
+                </label>
+                <label class="manual__person">
+                  <span>Soyadı</span>
+                  <input name="lastName" />
+                </label>
+                <label class="manual__company is-hidden">
+                  <span>Vergi Dairesi</span>
+                  <input name="taxOffice" />
+                </label>
+                <label data-sector="adres">
+                  <span>İlçe</span>
+                  <input name="district" value="MERKEZ" />
+                </label>
+                <label data-sector="adres">
+                  <span>İl</span>
+                  <input name="city" value="ANKARA" />
+                </label>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel__header">
+                <h2>Mal Hizmet Bilgileri</h2>
+              </div>
+              <div class="form__grid">
+                <label class="u-span-2" data-sector="hizmet">
+                  <span>Mal/Hizmet</span>
+                  <input name="serviceName" value="DANIŞMANLIK HİZMET BEDELİ" />
+                </label>
+                <label>
+                  <span>Miktar</span>
+                  <input name="quantity" type="number" min="1" step="1" value="1" required />
+                </label>
+                <label>
+                  <span>Birim</span>
+                  <select name="unit">
+                    <option>Adet</option>
+                  </select>
+                </label>
+                <label>
+                  <span>KDV Dahil Toplam</span>
+                  <input name="total" type="number" min="0" step="0.01" required />
+                </label>
+                <label>
+                  <span>KDV Oranı</span>
+                  <input name="vatRate" type="number" min="0" step="1" value="20" required />
+                </label>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel__header">
+                <h2>Not</h2>
+              </div>
+              <div class="form__grid">
+                <label data-sector="plaka">
+                  <span>Plaka</span>
+                  <input name="plate" />
+                </label>
+                <label data-sector="telefon">
+                  <span>Telefon</span>
+                  <input name="phone" inputmode="tel" />
+                </label>
+                <label data-sector="satis_kanali">
+                  <span>Satış kanalı</span>
+                  <input name="salesChannel" />
+                </label>
+              </div>
+              <div class="manual__totals">
+                <div><span>Matrah</span><strong id="manualNet">0,00 TL</strong></div>
+                <div><span>KDV</span><strong id="manualVat">0,00 TL</strong></div>
+                <div><span>Ödenecek</span><strong id="manualGross">0,00 TL</strong></div>
+              </div>
+              <button class="btn btn--primary btn--block" type="submit">
+                <i data-lucide="save"></i>
+                <span id="manualSubmitLabel">Faturayı Kaydet</span>
+              </button>
+            </section>
+          </form>
+        </div>
+        
+      </main>
+      <footer class="footer">
+        <nav class="footer__links" aria-label="Alt bağlantılar">
+          <a href="archive.html">Faturalar</a>
+          <a href="firms.html">Şirketler</a>
+          <a href="help.html">Yardım</a>
+          <a href="account.html">Hesabım</a>
+        </nav>
+        <p class="footer__copy">© 2026 HızlıFatura. Tüm hakları saklıdır.</p>
+      </footer>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    
+    <script src="/vendor/lucide.js"></script>
+    <script type="module" src="js/manual.js"></script>
+  </body>
+</html>

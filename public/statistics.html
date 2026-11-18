@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      try {
+        if (localStorage.getItem("hizlifatura-density") === "siki") {
+          document.documentElement.classList.add("is-density-tight");
+        }
+      } catch (error) {}
+    </script>
+    <title>HızlıFatura | İstatistikler</title>
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/statistics.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topnav">
+        <div class="topnav__start">
+          <button class="topnav__menu" id="topnavMenu" type="button" aria-expanded="false" aria-controls="topnavPages" aria-label="Sayfaları aç">
+            <i data-lucide="menu"></i>
+          </button>
+          <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
+            <svg class="topnav__mark" viewBox="0 0 64 48" aria-hidden="true" focusable="false">
+              <path fill="#1d4ed8" d="M4 6.5h22.4a2 2 0 0 1 1.42.59L37.2 16.3a2 2 0 0 1 .58 1.41V40a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V10.5a4 4 0 0 1 4-4Z"/>
+              <path fill="#dbeafe" d="M26.4 7.2V16a1.4 1.4 0 0 0 1.4 1.4H37L26.4 7.2Z"/>
+              <path stroke="#eff6ff" stroke-width="2.1" stroke-linecap="round" d="M12 23h14M12 28.5h10M12 34h12"/>
+              <path stroke="#1e40af" stroke-width="2.6" stroke-linecap="round" d="M44 20h16"/>
+              <path stroke="#3b82f6" stroke-width="2.6" stroke-linecap="round" d="M47 28h13"/>
+              <path stroke="#93c5fd" stroke-width="2.6" stroke-linecap="round" d="M50 36h10"/>
+            </svg>
+            <span>HızlıFatura</span>
+          </a>
+          <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
+            <a class="topnav__page" href="home.html">Ana Sayfa</a>
+            <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page" href="manual.html">Manuel Fatura</a>
+            <a class="topnav__page" href="archive.html">Faturalar</a>
+            <a class="topnav__page" href="firms.html">Şirketler</a>
+            <a class="topnav__page is-active" href="statistics.html">İstatistikler</a>
+          </nav>
+        </div>
+        <form class="topnav__search" action="archive.html" method="get" role="search">
+          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
+        </form>
+        <div class="topnav__tools">
+          <div class="topnav__bell">
+            <button class="topnav__icon" id="bellButton" type="button" aria-expanded="false" aria-controls="bellPanel" aria-label="Bildirimler">
+              <i data-lucide="bell"></i>
+            </button>
+            <div class="topnav__panel" id="bellPanel" hidden>
+              <p class="topnav__panel-title">Son işlemler</p>
+              <p class="topnav__empty" id="bellEmpty" hidden>Yeni bildirim yok</p>
+              <ul id="bellList"></ul>
+            </div>
+          </div>
+          <a class="topnav__icon" href="help.html" aria-label="Yardım" title="Yardım">
+            <i data-lucide="circle-help"></i>
+          </a>
+          <a class="topnav__account" href="account.html">
+            <span class="topnav__avatar" id="topnavAvatar">HF</span>
+            <span class="topnav__account-copy">
+              <strong id="topnavUserName">Hesap</strong>
+              <span>Hesabım</span>
+            </span>
+          </a>
+          <button class="topnav__logout" type="button" data-logout>Çıkış</button>
+        </div>
+      </header>
+      <main class="app__main">
+        <header class="topbar">
+          <div>
+            <h1>İstatistikler</h1>
+            <p>Kesilen faturaların adet ve tutar dağılımı.</p>
+          </div>
+        </header>
+        <div class="app__content">
+          <section class="panel">
+            <form class="stats__filters" id="statsFilters">
+              <label>
+                <span>Başlangıç</span>
+                <input id="statsStart" name="baslangic" type="date" />
+              </label>
+              <label>
+                <span>Bitiş</span>
+                <input id="statsEnd" name="bitis" type="date" />
+              </label>
+              <label>
+                <span>Firma</span>
+                <select id="statsFirm" name="firmaId">
+                  <option value="">Tüm firmalar</option>
+                </select>
+              </label>
+              <label>
+                <span>Durum</span>
+                <select id="statsStatus" name="durum">
+                  <option value="tumu" selected>Tümü</option>
+                  <option value="">Hazır ve sonrası</option>
+                  <option value="hazir">Hazır</option>
+                  <option value="gib_kontrol">GİB Kontrol</option>
+                  <option value="gib_test_taslagi">GİB Test Taslağı</option>
+                  <option value="gib_taslagi">GİB Taslağı</option>
+                  <option value="resmi_kesildi">Resmi Kesildi</option>
+                  <option value="kontrol">Kontrol</option>
+                </select>
+              </label>
+            </form>
+          </section>
+          <div class="stats__totals">
+            <article class="panel">
+              <span>Adet</span>
+              <strong id="statsCount">0</strong>
+            </article>
+            <article class="panel">
+              <span>Tutar</span>
+              <strong id="statsAmount">0,00 TL</strong>
+            </article>
+          </div>
+          <section class="panel stats__chart-panel" id="statsSinglePanel" hidden>
+            <div class="stats__head" id="statsChartHeader">
+              <h2 class="stats__title" id="statsChartTitle">Dağılım</h2>
+              <select id="statsCornerSelect" class="stats__corner" aria-label="Durum seç" hidden></select>
+            </div>
+            <p class="stats__selected" id="statsSelected" hidden></p>
+            <div class="stats__stage">
+              <button class="stats__nav" id="statsPrev" type="button" hidden aria-label="Önceki grafik">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M15 6 9 12l6 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <div class="stats__body">
+                <p class="stats__empty" id="statsEmpty" hidden>Bu süzgeçte fatura yok.</p>
+                <div class="stats__chart" id="statsChart"></div>
+              </div>
+              <button class="stats__nav" id="statsNext" type="button" hidden aria-label="Sonraki grafik">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+          </section>
+        </div>
+      </main>
+      <footer class="footer">
+        <nav class="footer__links" aria-label="Alt bağlantılar">
+          <a href="archive.html">Faturalar</a>
+          <a href="firms.html">Şirketler</a>
+          <a href="help.html">Yardım</a>
+          <a href="account.html">Hesabım</a>
+        </nav>
+        <p class="footer__copy">© 2026 HızlıFatura. Tüm hakları saklıdır.</p>
+      </footer>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script src="/vendor/lucide.js"></script>
+    <script type="module" src="js/statistics.js"></script>
+  </body>
+</html>

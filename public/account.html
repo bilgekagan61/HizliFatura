@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script>
+      try {
+        if (localStorage.getItem("hizlifatura-density") === "siki") {
+          document.documentElement.classList.add("is-density-tight");
+        }
+      } catch (error) {}
+    </script>
+    <title>HızlıFatura | Hesabım</title>
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/account.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topnav">
+        <div class="topnav__start">
+          <button class="topnav__menu" id="topnavMenu" type="button" aria-expanded="false" aria-controls="topnavPages" aria-label="Sayfaları aç">
+            <i data-lucide="menu"></i>
+          </button>
+          <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
+            <svg class="topnav__mark" viewBox="0 0 64 48" aria-hidden="true" focusable="false">
+              <path fill="#1d4ed8" d="M4 6.5h22.4a2 2 0 0 1 1.42.59L37.2 16.3a2 2 0 0 1 .58 1.41V40a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V10.5a4 4 0 0 1 4-4Z"/>
+              <path fill="#dbeafe" d="M26.4 7.2V16a1.4 1.4 0 0 0 1.4 1.4H37L26.4 7.2Z"/>
+              <path stroke="#eff6ff" stroke-width="2.1" stroke-linecap="round" d="M12 23h14M12 28.5h10M12 34h12"/>
+              <path stroke="#1e40af" stroke-width="2.6" stroke-linecap="round" d="M44 20h16"/>
+              <path stroke="#3b82f6" stroke-width="2.6" stroke-linecap="round" d="M47 28h13"/>
+              <path stroke="#93c5fd" stroke-width="2.6" stroke-linecap="round" d="M50 36h10"/>
+            </svg>
+            <span>HızlıFatura</span>
+          </a>
+          <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
+            <a class="topnav__page" href="home.html">Ana Sayfa</a>
+            <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page" href="manual.html">Manuel Fatura</a>
+            <a class="topnav__page" href="archive.html">Faturalar</a>
+            <a class="topnav__page" href="firms.html">Şirketler</a>
+            <a class="topnav__page" href="statistics.html">İstatistikler</a>
+          </nav>
+        </div>
+        <form class="topnav__search" role="search">
+          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
+        </form>
+        <div class="topnav__tools">
+          <div class="topnav__bell">
+            <button class="topnav__icon" id="bellButton" type="button" aria-expanded="false" aria-controls="bellPanel" aria-label="Bildirimler">
+              <i data-lucide="bell"></i>
+            </button>
+            <div class="topnav__panel" id="bellPanel" hidden>
+              <p class="topnav__panel-title">Son işlemler</p>
+              <p class="topnav__empty" id="bellEmpty" hidden>Yeni bildirim yok</p>
+              <ul id="bellList"></ul>
+            </div>
+          </div>
+          <a class="topnav__icon" href="help.html" aria-label="Yardım" title="Yardım">
+            <i data-lucide="circle-help"></i>
+          </a>
+          <a class="topnav__account is-active" href="account.html">
+            <span class="topnav__avatar" id="topnavAvatar">HF</span>
+            <span class="topnav__account-copy">
+              <strong id="topnavUserName">Hesap</strong>
+              <span>Hesabım</span>
+            </span>
+          </a>
+          <button class="topnav__logout" type="button" data-logout>Çıkış</button>
+        </div>
+      </header>
+<main class="app__main">
+        <header class="topbar">
+          <div>
+            <h1>Hesabım</h1>
+            <p>Kişisel bilgiler, güvenlik ve kayıtlar.</p>
+          </div>
+          <div class="topbar__stats" id="statusStrip">
+            <div class="topbar__metric"><span>Bugün</span><strong id="todayCount">0</strong></div>
+            <div class="topbar__metric"><span>Hazır</span><strong id="readyCount">0</strong></div>
+            <div class="topbar__metric"><span>Eksik</span><strong id="warningCount">0</strong></div>
+          </div>
+        </header>
+                <div class="app__content">
+          <div class="account-card">
+            <nav class="account-menu" aria-label="Hesap bölümleri">
+              <button class="account-menu__item is-active" type="button" data-section="profile" aria-current="true">
+                <i data-lucide="user"></i>
+                <span>Kişisel bilgiler</span>
+              </button>
+              <button class="account-menu__item" type="button" data-section="security">
+                <i data-lucide="shield"></i>
+                <span>Güvenlik</span>
+              </button>
+              <button class="account-menu__item" type="button" data-section="interface">
+                <i data-lucide="sliders-horizontal"></i>
+                <span>Arayüz ayarları</span>
+              </button>
+              <button class="account-menu__item" type="button" data-section="notices">
+                <i data-lucide="bell"></i>
+                <span>Bildirimler</span>
+              </button>
+              <button class="account-menu__item" type="button" data-section="data">
+                <i data-lucide="database"></i>
+                <span>Verilerim</span>
+              </button>
+            </nav>
+            <div class="account-body">
+              <section class="account-section" data-section="profile">
+                <p class="account-section__kicker">Hesabım</p>
+                <h2>Kişisel bilgiler</h2>
+                <p class="account-section__lead">Ad soyad düzenlenir. E-posta ve rol salt okunur.</p>
+                <form id="profileForm" class="account-form">
+                  <label>
+                    <span>Ad soyad</span>
+                    <input name="adSoyad" id="accountName" autocomplete="name" maxlength="120" required />
+                  </label>
+                  <label>
+                    <span>E-posta</span>
+                    <input id="accountEmail" type="email" readonly />
+                  </label>
+                  <label>
+                    <span>Rol</span>
+                    <input id="accountRole" readonly />
+                  </label>
+                  <p id="profileStatus" class="form__status" role="status"></p>
+                  <div class="account-form__actions">
+                    <button class="btn btn--primary" type="submit">Kaydet</button>
+                  </div>
+                </form>
+              </section>
+              <section class="account-section" data-section="security" hidden>
+                <p class="account-section__kicker">Hesabım</p>
+                <h2>Güvenlik</h2>
+                <p class="account-section__lead">Parola değişikliğinde mevcut parola doğrulanır. Yeni parola en az 8 karakterdir.</p>
+                <form id="passwordForm" class="account-form account-form--stack">
+                  <label><span>Mevcut parola</span><input name="currentPassword" type="password" autocomplete="current-password" required /></label>
+                  <label><span>Yeni parola</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" required /></label>
+                  <label><span>Yeni parola (tekrar)</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required /></label>
+                  <p id="passwordStatus" class="form__status" role="status"></p>
+                  <div class="account-form__actions">
+                    <button class="btn btn--primary" type="submit">Parolayı güncelle</button>
+                  </div>
+                </form>
+              </section>
+              <section class="account-section" data-section="interface" hidden>
+                <p class="account-section__kicker">Hesabım</p>
+                <h2>Arayüz ayarları</h2>
+                <p class="account-section__lead">Sıkı seçilince içerik aralığı daralır.</p>
+                <fieldset class="account-choice">
+                  <legend>İçerik aralığı</legend>
+                  <label><input type="radio" name="density" value="rahat" /> Rahat</label>
+                  <label><input type="radio" name="density" value="siki" /> Sıkı</label>
+                </fieldset>
+              </section>
+              <section class="account-section" data-section="notices" hidden>
+                <p class="account-section__kicker">Hesabım</p>
+                <h2>Bildirimler</h2>
+                <p class="account-section__lead">Bu hesaba ait son işlem kayıtları.</p>
+                <p class="topnav__empty" id="accountNoticeEmpty" hidden>Yeni bildirim yok</p>
+                <ul class="account-notices" id="accountNoticeList"></ul>
+              </section>
+              <section class="account-section" data-section="data" hidden>
+                <p class="account-section__kicker">Hesabım</p>
+                <h2>Verilerim</h2>
+                <p class="account-section__lead">Fatura kayıtları CSV olarak iner. Veritabanının tamamı dışa verilmez.</p>
+                <button class="btn btn--primary" id="exportInvoicesBtn" type="button">Faturaları CSV indir</button>
+                <p id="exportStatus" class="form__status" role="status"></p>
+              </section>
+            </div>
+          </div>
+        </div>
+
+      </main>
+      <footer class="footer">
+        <nav class="footer__links" aria-label="Alt bağlantılar">
+          <a href="archive.html">Faturalar</a>
+          <a href="firms.html">Şirketler</a>
+          <a href="help.html">Yardım</a>
+          <a href="account.html">Hesabım</a>
+        </nav>
+        <p class="footer__copy">© 2026 HızlıFatura. Tüm hakları saklıdır.</p>
+      </footer>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    
+    <script src="/vendor/lucide.js"></script>
+    <script type="module" src="js/account.js"></script>
+  </body>
+</html>

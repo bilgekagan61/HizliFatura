@@ -33,9 +33,11 @@ function portalPhone(value) {
   return digits;
 }
 
-export function validateGibDraft(invoice, firm) {
+export function validateGibDraft(invoice, firm, rules = null) {
   const errors = [];
   const issuerVkn = String(invoice.issuerVkn || firm?.vkn || "").replace(/\D/g, "");
+  const addressOpen = !rules || rules.adres?.shown !== false;
+  const phoneOpen = !rules || rules.telefon?.shown !== false;
   if (invoice.status !== "Hazır") errors.push("Fatura Hazır durumda değil");
   if (!firm || invoice.issuerKey !== firm.key) errors.push("Faturayı kesen firma eşleşmiyor");
   if (issuerVkn.length !== 10) errors.push("Kesen firma VKN eksik veya hatalı");
@@ -43,8 +45,8 @@ export function validateGibDraft(invoice, firm) {
   if (!/^\d{10,11}$/.test(String(invoice.taxId || ""))) errors.push("Alıcı TC/VKN eksik veya hatalı");
   if (invoice.taxIdProvided === false && invoice.taxId === DEFAULT_TAX_ID && invoice.taxIdConfirmed !== true) errors.push("Alıcı TC/VKN mesajda bulunamadı ve 11111111111 kullanımı onaylanmadı");
   if (!customerName(invoice)) errors.push("Alıcı adı veya unvanı eksik");
-  if (!invoice.city || !invoice.district) errors.push("Alıcı şehir veya ilçe bilgisi eksik");
-  if (invoice.phone && !/^05\d{9}$/.test(portalPhone(invoice.phone))) errors.push("Alıcı telefonu hatalı");
+  if (addressOpen && (!invoice.city || !invoice.district)) errors.push("Alıcı şehir veya ilçe bilgisi eksik");
+  if (phoneOpen && invoice.phone && !/^05\d{9}$/.test(portalPhone(invoice.phone))) errors.push("Alıcı telefonu hatalı");
   if (!(Number(invoice.total) > 0) || !(Number(invoice.net) > 0)) errors.push("Fatura tutarı hatalı");
   return errors;
 }

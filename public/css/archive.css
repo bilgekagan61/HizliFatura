@@ -1,0 +1,11 @@
+.field--search {
+  flex: 1;
+}
+
+#invoiceTableBody tr.is-target td {
+  background: #dbeafe;
+}
+
+#invoiceTableBody tr.is-target {
+  scroll-margin-top: 12px;
+}
