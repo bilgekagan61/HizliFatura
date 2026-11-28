@@ -25,6 +25,8 @@ coverage/
 dist/
 tmp/
 backups/
+*.dump
+*.backup
 .docx-work*/
 output/
 teslim/

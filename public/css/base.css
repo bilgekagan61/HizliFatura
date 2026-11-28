@@ -426,14 +426,40 @@ dialog::backdrop {
   opacity: 0;
   pointer-events: none;
   transition: 0.2s ease;
-  max-width: 420px;
+  max-width: min(420px, calc(100vw - 36px));
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
   z-index: 10;
 }
 
 #toast.is-visible {
   transform: translateY(0);
   opacity: 1;
+  pointer-events: auto;
 }
+
+.toast__message { overflow-wrap: anywhere; line-height: 1.5; }
+#toast .toast__close { min-height: 32px; flex: none; padding: 0 8px; border: 0; background: transparent; color: white; }
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  line-height: 1.5;
+}
+.notice[hidden] { display: none; }
+.notice--success { background: var(--ok-soft); border-color: #a9d8c8; color: var(--ok); }
+.notice--error { background: var(--danger-soft); border-color: #f0aca8; color: var(--danger); }
+.notice--warning { background: var(--warn-soft); color: #854d0e; }
+.notice__text { min-width: 0; overflow-wrap: anywhere; }
+.notice__close { flex: none; min-height: 32px; background: transparent; color: inherit; }
 
 @media (max-width: 1080px) {
   .home__layout {

@@ -5,12 +5,12 @@ param(
 $ErrorActionPreference = "Stop"
 $projectRoot = $PSScriptRoot
 $appUrl = "http://127.0.0.1:8787/"
-$stateUrl = "http://127.0.0.1:8787/api/state"
+$stateUrl = "http://127.0.0.1:8787/api/health"
 
 function Test-EfaturaServer {
   try {
     $response = Invoke-RestMethod -Uri $stateUrl -TimeoutSec 2
-    return $null -ne $response.state
+    return $response.ok -eq $true
   } catch {
     return $false
   }

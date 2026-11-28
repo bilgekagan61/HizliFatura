@@ -27,6 +27,121 @@ function showSection(name) {
   if (name === "notices") {
     void loadAccountNotifications().catch((error) => showNotificationError(error));
   }
+  if (name === 'sessions') void loadActiveSessions();
+}
+
+let sessionsLoading = false;
+let sessionsMutating = false;
+let hasOtherSessions = false;
+
+function setSessionControlsBusy(busy) {
+  document.querySelector('#refreshSessionsBtn').disabled = busy;
+  document.querySelector('#closeOtherSessionsBtn').disabled = busy || !hasOtherSessions;
+  document.querySelectorAll('[data-close-session]').forEach((button) => { button.disabled = busy; });
+}
+
+async function closeActiveSessions(session = null) {
+  if (sessionsLoading || sessionsMutating) return;
+  const message = session
+    ? session.current ? 'Bu oturum kapatılacak ve giriş ekranına döneceksiniz. Devam edilsin mi?'
+      : `${session.device || 'Seçilen tarayıcı'} oturumu kapatılsın mı?`
+    : 'Diğer tüm oturumlar kapatılacak. Bu oturum açık kalacak. Devam edilsin mi?';
+  if (!window.confirm(message)) return;
+  sessionsMutating = true;
+  setSessionControlsBusy(true);
+  const status = document.querySelector('#sessionsStatus');
+  status.textContent = 'Oturumlar kapatılıyor…';
+  let completed = false;
+  try {
+    const path = session ? `/api/hesap/oturumlar/${encodeURIComponent(session.id)}` : '/api/hesap/oturumlar';
+    const result = await api(path, { method: 'DELETE' });
+    if (result.current) {
+      location.replace('login.html');
+      return;
+    }
+    toast(session ? 'Oturum kapatıldı.' : `${result.closedCount} diğer oturum kapatıldı. Bu oturum açık kaldı.`);
+    completed = true;
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'Oturum kapatılamadı. Yeniden deneyin.';
+  } finally {
+    sessionsMutating = false;
+    setSessionControlsBusy(false);
+  }
+  if (completed) await loadActiveSessions();
+}
+
+function sessionTime(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Bilinmiyor' : date.toLocaleString('tr-TR', {
+    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+async function loadActiveSessions() {
+  if (sessionsLoading || sessionsMutating) return;
+  sessionsLoading = true;
+  const list = document.querySelector('#activeSessionList');
+  const status = document.querySelector('#sessionsStatus');
+  hasOtherSessions = false;
+  setSessionControlsBusy(true);
+  list.replaceChildren();
+  list.setAttribute('aria-busy', 'true');
+  status.textContent = 'Oturumlar yükleniyor…';
+  try {
+    const payload = await api('/api/hesap/oturumlar');
+    const sessions = payload.sessions || [];
+    hasOtherSessions = sessions.some((session) => !session.current);
+    for (const session of sessions) {
+      const item = document.createElement('li');
+      item.className = 'account-session';
+      const heading = document.createElement('div');
+      heading.className = 'account-session__heading';
+      const device = document.createElement('strong');
+      device.textContent = session.device || 'Bilinmeyen tarayıcı';
+      heading.append(device);
+      if (session.current) {
+        const badge = document.createElement('span');
+        badge.className = 'account-session__badge';
+        badge.textContent = 'Bu oturum';
+        heading.append(badge);
+      }
+      const details = document.createElement('dl');
+      details.className = 'account-session__details';
+      for (const [label, value] of [
+        ['Giriş zamanı', sessionTime(session.createdAt)],
+        ['Son etkinlik', sessionTime(session.lastActiveAt)],
+        ['Bağlantı adresi', session.ipAddress || 'Bilinmiyor'],
+      ]) {
+        const field = document.createElement('div');
+        const term = document.createElement('dt');
+        const description = document.createElement('dd');
+        term.textContent = label;
+        description.textContent = value;
+        field.append(term, description);
+        details.append(field);
+      }
+      item.append(heading, details);
+      const actions = document.createElement('div');
+      actions.className = 'account-session__actions';
+      const closeButton = document.createElement('button');
+      closeButton.type = 'button';
+      closeButton.className = 'btn btn--text account-session__close';
+      closeButton.dataset.closeSession = session.id;
+      closeButton.textContent = 'Oturumu kapat';
+      closeButton.setAttribute('aria-label', `${session.device || 'Tarayıcı'}${session.current ? ', bu oturum' : ''} oturumunu kapat`);
+      closeButton.addEventListener('click', () => { void closeActiveSessions(session); });
+      actions.append(closeButton);
+      item.append(actions);
+      list.append(item);
+    }
+    status.textContent = sessions.length ? `${sessions.length} aktif oturum` : 'Aktif oturum bulunamadı.';
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'Oturumlar yüklenemedi. Yeniden deneyin.';
+  } finally {
+    list.setAttribute('aria-busy', 'false');
+    sessionsLoading = false;
+    setSessionControlsBusy(false);
+  }
 }
 
 function showNotificationError(error) {
@@ -89,6 +204,8 @@ if (user) {
   document.querySelectorAll(".account-menu__item").forEach((button) => {
     button.addEventListener("click", () => showSection(button.dataset.section));
   });
+  document.querySelector('#refreshSessionsBtn').addEventListener('click', () => { void loadActiveSessions(); });
+  document.querySelector('#closeOtherSessionsBtn').addEventListener('click', () => { void closeActiveSessions(); });
 
   const profileForm = document.querySelector("#profileForm");
   const profileStatus = document.querySelector("#profileStatus");
@@ -130,9 +247,38 @@ if (user) {
         body: JSON.stringify({ currentPassword, newPassword }),
       });
       form.reset();
-      status.textContent = "Parola güncellendi.";
+      status.textContent = 'Parola güncellendi. Tüm oturumlar kapatıldı. Yeniden giriş yapın.';
+      location.replace('login.html');
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : "Parola güncellenemedi.";
+    }
+  });
+
+  const recoveryForm = document.querySelector('#adminRecoveryForm');
+  document.querySelector('#adminRecovery').hidden = user.roleCode !== 'sistem_yoneticisi';
+  recoveryForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const message = document.querySelector('#adminRecoveryStatus');
+    const link = document.querySelector('#adminRecoveryLink');
+    const submit = recoveryForm.querySelector('button[type="submit"]');
+    message.textContent = '';
+    link.hidden = true;
+    link.removeAttribute('href');
+    submit.disabled = true;
+    try {
+      const result = await api('/api/kullanicilar/sifre-sifirlama', {
+        method: 'POST',
+        body: JSON.stringify({ email: recoveryForm.email.value.trim(), currentPassword: recoveryForm.currentPassword.value }),
+      });
+      link.href = new URL(result.resetPath, location.href).href;
+      link.textContent = 'Sıfırlama bağlantısını aç';
+      link.hidden = false;
+      message.textContent = 'Bağlantı 30 dakika geçerlidir ve bir kez kullanılabilir. Yalnızca hesap sahibiyle paylaşın.';
+    } catch (error) {
+      message.textContent = error.message || 'Bağlantı oluşturulamadı.';
+    } finally {
+      recoveryForm.currentPassword.value = '';
+      submit.disabled = false;
     }
   });
 

@@ -2,7 +2,9 @@ import { api } from "./common.js";
 
 const form = document.querySelector("#resetForm");
 const status = document.querySelector("#resetStatus");
-const token = new URLSearchParams(location.search).get("token") || "";
+const token = new URLSearchParams(location.hash.slice(1)).get('token') || '';
+// Remove the secret from the address and browser history as soon as it is read.
+if (location.hash || location.search) history.replaceState(null, '', location.pathname);
 
 if (!token) {
   status.textContent = "Sıfırlama bağlantısı geçersiz veya süresi dolmuş.";

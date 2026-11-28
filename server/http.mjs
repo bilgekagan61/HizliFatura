@@ -1,3 +1,5 @@
+import { httpError } from './security.mjs';
+
 export function securityHeaders(contentType) {
   return {
     "Cache-Control": "no-store",
@@ -13,24 +15,46 @@ export function securityHeaders(contentType) {
 }
 
 export function sendJson(response, statusCode, payload, extraHeaders = {}) {
+  if (statusCode >= 500 && payload?.error) payload = { error: 'İşlem tamamlanamadı. Lütfen tekrar deneyin.' };
   response.writeHead(statusCode, { ...securityHeaders("application/json; charset=utf-8"), ...extraHeaders });
   response.end(JSON.stringify(payload));
 }
 
-export function readJson(request) {
+export function readJson(request, { maxBytes = 5_000_000 } = {}) {
   return new Promise((resolveBody, reject) => {
-    let body = "";
+    if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+      request.resume();
+      reject(httpError(415, 'İstek application/json biçiminde olmalıdır.'));
+      return;
+    }
+    let chunks = [];
+    let size = 0;
+    let failed = false;
+    const fail = (error) => {
+      failed = true;
+      chunks = [];
+      reject(error);
+    };
     request.on("data", (chunk) => {
-      body += chunk;
-      if (body.length > 5_000_000) reject(new Error("İstek boyutu çok büyük."));
+      if (failed) return;
+      size += Buffer.byteLength(chunk);
+      if (size > maxBytes) {
+        fail(httpError(413, 'İstek boyutu çok büyük.'));
+        return;
+      }
+      chunks.push(Buffer.from(chunk));
     });
     request.on("end", () => {
+      if (failed) return;
       try {
-        resolveBody(JSON.parse(body || "{}"));
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
+        resolveBody(body);
       } catch {
-        reject(new Error("Geçersiz JSON."));
+        fail(httpError(400, 'Geçersiz JSON nesnesi.'));
       }
     });
-    request.on("error", reject);
+    request.on('aborted', () => fail(httpError(400, 'İstek yarıda kesildi.')));
+    request.on("error", fail);
   });
 }

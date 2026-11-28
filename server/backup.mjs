@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { query } from "./db.mjs";
 import { createNotification } from "./notifications.mjs";
+import { connectionEnv, resolvePgTool } from "./pg-tools.mjs";
 
 function httpError(statusCode, message) {
   const error = new Error(message);
@@ -52,34 +52,6 @@ async function createBackupNotification(user, tur, baslik, mesaj) {
   }
 }
 
-function connectionEnv(databaseUrl) {
-  const url = new URL(databaseUrl);
-  return {
-    PGHOST: url.hostname,
-    PGPORT: url.port || "5432",
-    PGUSER: decodeURIComponent(url.username),
-    PGPASSWORD: decodeURIComponent(url.password),
-    PGDATABASE: decodeURIComponent(url.pathname.replace(/^\//, "").split("?")[0]),
-  };
-}
-
-function resolvePgDump() {
-  if (process.platform !== "win32") return "pg_dump";
-  const roots = [process.env.ProgramFiles, process.env["ProgramFiles(x86)"]]
-    .filter(Boolean)
-    .map((root) => join(root, "PostgreSQL"));
-  const found = [];
-  for (const root of roots) {
-    if (!existsSync(root)) continue;
-    for (const version of readdirSync(root)) {
-      const candidate = join(root, version, "bin", "pg_dump.exe");
-      if (existsSync(candidate)) found.push(candidate);
-    }
-  }
-  found.sort();
-  return found.at(-1) || "pg_dump";
-}
-
 function runDump(filePath) {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) return Promise.reject(new Error("Yedek alınamadı."));
@@ -90,7 +62,7 @@ function runDump(filePath) {
     return Promise.reject(new Error("Yedek alınamadı."));
   }
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(resolvePgDump(), ["--format=custom", "--file", filePath, "--no-password"], {
+    const child = spawn(resolvePgTool("pg_dump"), ["--format=custom", "--file", filePath, "--no-password"], {
       env: { ...process.env, ...extra },
       windowsHide: true,
     });

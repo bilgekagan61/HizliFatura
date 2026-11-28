@@ -77,7 +77,7 @@ function hasText(value) {
 
 function phoneLooksInvalid(value) {
   let digits = String(value || "").replace(/\D/g, "");
-  if (!digits) return false;
+  if (!digits) return hasText(value);
   if (digits.startsWith("90") && digits.length === 12) digits = digits.slice(2);
   if (digits.startsWith("0") && digits.length === 11) digits = digits.slice(1);
   return !(digits.length === 10 && digits.startsWith("5"));

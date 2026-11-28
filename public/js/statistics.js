@@ -1,4 +1,4 @@
-import { api, escapeHtml, formatMoney, loadFirms, localDateValue, requireSession, toast } from "./common.js";
+import { api, escapeHtml, formatMoney, loadFirms, localDateValue, requireSession } from "./common.js";
 
 const startInput = document.querySelector("#statsStart");
 const endInput = document.querySelector("#statsEnd");
@@ -17,6 +17,23 @@ const nextButton = document.querySelector("#statsNext");
 let requestId = 0;
 let activeStatus = "";
 let currentGroups = [];
+let firmsLoaded = false;
+let firmLoadPromise = null;
+
+function setStatisticsState(state, message = '') {
+  const notice = document.querySelector('#statsRequestState');
+  notice.hidden = state === 'ready';
+  notice.className = state === 'error' ? 'notice notice--error' : 'notice';
+  notice.setAttribute('aria-busy', String(state === 'loading'));
+  document.querySelector('#statsRequestMessage').textContent = message;
+  document.querySelector('#statsRetryBtn').hidden = state !== 'error';
+  if (state !== 'ready') {
+    chartPanel.hidden = true;
+    currentGroups = [];
+    document.querySelector('#statsCount').textContent = '—';
+    document.querySelector('#statsAmount').textContent = '—';
+  }
+}
 
 function chartMarkup(points, barMax) {
   const maxAmount = Math.max(...points.map((point) => point.amount), 0);
@@ -113,18 +130,33 @@ function renderStatistics(payload) {
 
 async function loadStatistics() {
   const current = ++requestId;
+  setStatisticsState('loading', 'İstatistikler yükleniyor…');
+  if (startInput.value && endInput.value && startInput.value > endInput.value) {
+    setStatisticsState('error', 'Başlangıç tarihi bitiş tarihinden sonra olamaz. Tarihleri düzeltin.');
+    return;
+  }
   const params = new URLSearchParams();
   if (startInput.value) params.set("baslangic", startInput.value);
   if (endInput.value) params.set("bitis", endInput.value);
   if (firmSelect.value) params.set("firmaId", firmSelect.value);
   if (statusSelect.value) params.set("durum", statusSelect.value);
   try {
+    if (!firmsLoaded) {
+      firmLoadPromise ||= loadFirms().finally(() => { firmLoadPromise = null; });
+      const firms = await firmLoadPromise;
+      if (current !== requestId) return;
+      const selected = firmSelect.value;
+      firmSelect.innerHTML = `<option value="">Tüm firmalar</option>${firms.filter((firm) => firm.id).map((firm) => `<option value="${escapeHtml(firm.id)}">${escapeHtml(firm.name)}</option>`).join('')}`;
+      firmSelect.value = selected;
+      firmsLoaded = true;
+    }
     const payload = await api(`/api/istatistik?${params.toString()}`);
     if (current !== requestId) return;
     renderStatistics(payload);
+    setStatisticsState('ready');
   } catch (error) {
     if (current !== requestId) return;
-    toast(error instanceof Error ? error.message : "İstatistikler yüklenemedi.");
+    setStatisticsState('error', error instanceof Error ? error.message : 'İstatistikler yüklenemedi. Tekrar deneyin.');
   }
 }
 
@@ -142,22 +174,22 @@ cornerSelect.addEventListener("change", () => {
 let reloadTimer = 0;
 const queueReload = () => {
   clearTimeout(reloadTimer);
+  requestId += 1;
+  setStatisticsState('loading', 'İstatistikler yükleniyor…');
   reloadTimer = setTimeout(() => {
     void loadStatistics();
   }, 250);
 };
 filters.addEventListener("change", queueReload);
 filters.addEventListener("input", queueReload);
+document.querySelector('#statsRetryBtn').addEventListener('click', () => {
+  clearTimeout(reloadTimer);
+  void loadStatistics();
+});
 
 const user = await requireSession();
 if (user) {
   startInput.value = monthStart();
   endInput.value = localDateValue();
-  try {
-    const firms = await loadFirms();
-    firmSelect.insertAdjacentHTML("beforeend", firms.filter((firm) => firm.id).map((firm) => `<option value="${escapeHtml(firm.id)}">${escapeHtml(firm.name)}</option>`).join(""));
-    await loadStatistics();
-  } catch (error) {
-    toast(error instanceof Error ? error.message : "İstatistikler yüklenemedi.");
-  }
+  await loadStatistics();
 }

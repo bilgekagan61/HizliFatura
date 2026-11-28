@@ -37,7 +37,7 @@
             <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
             <a class="topnav__page is-active" href="manual.html">Manuel Fatura</a>
             <a class="topnav__page" href="archive.html">Faturalar</a>
-            <a class="topnav__page" href="firms.html">Şirketler</a>
+            <a class="topnav__page" href="firms.html">Firmalar</a>
             <a class="topnav__page" href="statistics.html">İstatistikler</a>
           </nav>
         </div>
@@ -82,12 +82,17 @@
           </div>
         </header>
         <div class="app__content">
-          <form id="manualForm" class="manual">
+          <form id="manualForm" class="manual" novalidate>
+            <section id="manualValidation" class="manual-validation u-span-2" aria-labelledby="manualValidationTitle" tabindex="-1" hidden>
+              <h2 id="manualValidationTitle">Kontrol gereken alanlar</h2>
+              <p id="manualValidationHint"></p>
+              <ul id="manualValidationList"></ul>
+            </section>
             <section class="panel u-span-2">
               <div class="panel__header">
                 <h2>Fatura Bilgileri</h2>
               </div>
-              <div class="form__grid">
+              <div class="form__grid form__grid--invoice">
                 <label>
                   <span>Düzenlenme Tarihi</span>
                   <input name="issueDate" type="date" required />
@@ -113,23 +118,24 @@
             <section class="panel u-span-2">
               <div class="panel__header">
                 <h2>Faturayı Kesen Firma</h2>
+                <a id="manualFirmEditLink" class="btn btn--ghost" href="firms.html">Firma bilgilerini düzenle</a>
               </div>
               <div class="form__grid form__grid--issuer">
                 <label>
                   <span>Ünvan</span>
-                  <input name="issuerName" id="manualIssuerName" required />
+                  <input name="issuerName" id="manualIssuerName" readonly />
                 </label>
                 <label>
                   <span>VKN</span>
-                  <input name="issuerVkn" id="manualIssuerVkn" inputmode="numeric" maxlength="10" />
+                  <input name="issuerVkn" id="manualIssuerVkn" inputmode="numeric" maxlength="10" readonly />
                 </label>
                 <label>
                   <span>Vergi Dairesi</span>
-                  <input name="issuerTaxOffice" id="manualIssuerTaxOffice" />
+                  <input name="issuerTaxOffice" id="manualIssuerTaxOffice" readonly />
                 </label>
                 <label class="u-span-2">
                   <span>Adres (Opsiyonel)</span>
-                  <input name="issuerAddress" id="manualIssuerAddress" />
+                  <input name="issuerAddress" id="manualIssuerAddress" readonly />
                 </label>
               </div>
             </section>
@@ -144,11 +150,11 @@
               </div>
               <input type="hidden" name="customerType" value="person" />
               <div class="form__grid">
-                <label>
+                <label class="manual__field--id u-span-2">
                   <span>VKN/TCKN</span>
                   <input name="taxId" inputmode="numeric" maxlength="11" placeholder="11111111111" />
                 </label>
-                <label class="manual__company is-hidden">
+                <label class="manual__company is-hidden u-span-2">
                   <span>Ünvan</span>
                   <input name="title" />
                 </label>
@@ -184,37 +190,37 @@
                   <span>Mal/Hizmet</span>
                   <input name="serviceName" value="DANIŞMANLIK HİZMET BEDELİ" />
                 </label>
-                <label>
+                <label class="manual__field--quantity">
                   <span>Miktar</span>
                   <input name="quantity" type="number" min="1" step="1" value="1" required />
                 </label>
-                <label>
+                <label class="manual__field--unit">
                   <span>Birim</span>
                   <select name="unit">
                     <option>Adet</option>
                   </select>
                 </label>
-                <label>
+                <label class="manual__field--amount">
                   <span>KDV Dahil Toplam</span>
-                  <input name="total" type="number" min="0" step="0.01" required />
+                  <input name="total" type="number" min="0.01" step="0.01" required />
                 </label>
-                <label>
+                <label class="manual__field--rate">
                   <span>KDV Oranı</span>
-                  <input name="vatRate" type="number" min="0" step="1" value="20" required />
+                  <input name="vatRate" type="number" min="0" max="100" step="1" value="20" required />
                 </label>
               </div>
             </section>
 
-            <section class="panel">
+            <section class="panel u-span-2 manual__summary">
               <div class="panel__header">
-                <h2>Not</h2>
+                <h2>Ek Bilgiler ve Toplamlar</h2>
               </div>
               <div class="form__grid">
-                <label data-sector="plaka">
+                <label class="manual__field--plate" data-sector="plaka">
                   <span>Plaka</span>
                   <input name="plate" />
                 </label>
-                <label data-sector="telefon">
+                <label class="manual__field--phone" data-sector="telefon">
                   <span>Telefon</span>
                   <input name="phone" inputmode="tel" />
                 </label>
@@ -228,9 +234,16 @@
                 <div><span>KDV</span><strong id="manualVat">0,00 TL</strong></div>
                 <div><span>Ödenecek</span><strong id="manualGross">0,00 TL</strong></div>
               </div>
-              <button class="btn btn--primary btn--block" type="submit">
+              <div class="manual__feedback">
+                <label id="manualReviewConsent" class="manual__review-consent" hidden>
+                  <input name="acceptReview" type="checkbox" />
+                  <span>Uyarıları gördüm. Kontrol bekleyen taslak olarak kaydetmeyi onaylıyorum.</span>
+                </label>
+                <p id="manualStatus" class="form__status" role="status" aria-live="polite"></p>
+              </div>
+              <button id="manualSubmitBtn" class="btn btn--primary btn--block" type="submit" disabled>
                 <i data-lucide="save"></i>
-                <span id="manualSubmitLabel">Faturayı Kaydet</span>
+                <span id="manualSubmitLabel">Taslağı Kaydet</span>
               </button>
             </section>
           </form>
@@ -240,7 +253,7 @@
       <footer class="footer">
         <nav class="footer__links" aria-label="Alt bağlantılar">
           <a href="archive.html">Faturalar</a>
-          <a href="firms.html">Şirketler</a>
+          <a href="firms.html">Firmalar</a>
           <a href="help.html">Yardım</a>
           <a href="account.html">Hesabım</a>
         </nav>

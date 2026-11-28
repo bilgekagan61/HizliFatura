@@ -1,24 +1,92 @@
 /* 8. Manuel fatura */
 .manual {
   display: grid;
-  grid-template-columns: minmax(420px, 1fr) minmax(420px, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+  align-items: start;
 }
 
 .u-span-2 {
   grid-column: 1 / -1;
 }
 
-.form__grid {
+.manual .form__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(180px, 1fr));
-  gap: 12px;
-  padding: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+  padding: 18px;
+  align-items: start;
 }
 
-.is-hidden {
+.manual label {
+  min-width: 0;
+}
+
+.manual input,
+.manual select {
+  min-width: 0;
+  font-size: 14px;
+}
+
+.manual .form__grid--invoice {
+  grid-template-columns: 180px 150px minmax(180px, 360px) 150px;
+}
+
+.manual .form__grid--issuer {
+  grid-template-columns: minmax(220px, 520px) 180px minmax(180px, 280px);
+}
+
+.manual .form__grid--issuer .u-span-2 {
+  max-width: 760px;
+}
+
+.manual__field--id,
+.manual__field--phone {
+  width: 100%;
+  max-width: 190px;
+}
+
+.manual__field--quantity,
+.manual__field--rate {
+  width: 100%;
+  max-width: 110px;
+}
+
+.manual__field--unit,
+.manual__field--plate {
+  width: 100%;
+  max-width: 150px;
+}
+
+.manual__field--amount {
+  width: 100%;
+  max-width: 240px;
+}
+
+.manual input[name="total"],
+.manual input[name="quantity"],
+.manual input[name="vatRate"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.manual .is-hidden {
   display: none;
 }
+
+.manual input[readonly] { background: var(--surface-2); color: #475569; }
+.manual [aria-invalid="true"] { border-color: var(--danger); }
+.manual__field-warning { display: block; margin-top: 5px; color: var(--danger); font-size: 12px; line-height: 1.5; }
+.manual-validation { padding: 16px; border: 1px solid #e7ca80; border-radius: 8px; background: var(--warn-soft); }
+.manual-validation[hidden], .manual__review-consent[hidden] { display: none; }
+.manual-validation p { margin-top: 6px; font-size: 13px; }
+.manual-validation ul { margin-bottom: 0; padding-left: 20px; }
+.manual-validation button { white-space: normal; text-align: left; justify-content: flex-start; padding: 4px; min-height: 30px; border: 0; background: transparent; text-decoration: underline; color: #854d0e; }
+.manual__feedback { grid-column: 2; min-width: 0; padding: 0 18px; }
+.manual__feedback .form__status { overflow-wrap: anywhere; color: var(--danger); }
+.manual__review-consent { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
+.manual__review-consent input { flex: none; margin-top: 3px; }
+.manual__review-consent > span { color: #854d0e; line-height: 1.5; }
 
 .switcher {
   display: inline-flex;
@@ -39,7 +107,7 @@
 }
 
 .manual__totals {
-  margin: 0 14px 14px;
+  margin: 18px 18px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
@@ -63,13 +131,78 @@
 }
 
 .manual .btn--block {
-  margin: 0 14px 14px;
-  width: calc(100% - 28px);
+  margin: 0 18px 18px;
+  width: calc(100% - 36px);
 }
 
-@media (max-width: 1080px) {
-  .manual,
-  .form__grid {
+.manual__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+.manual__summary > .panel__header {
+  grid-column: 1 / -1;
+}
+
+.manual__summary > .form__grid {
+  grid-column: 1;
+  grid-row: 2 / 4;
+}
+
+.manual__summary > .manual__totals,
+.manual__summary > .btn--block {
+  grid-column: 2;
+}
+
+html.is-density-tight .manual {
+  gap: 10px;
+}
+
+html.is-density-tight .manual .form__grid {
+  gap: 10px 14px;
+  padding: 12px;
+}
+
+@media (max-width: 900px) {
+  .manual .form__grid--invoice,
+  .manual .form__grid--issuer {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .manual input[name="issueDate"] {
+    max-width: 190px;
+  }
+
+  .manual input[name="issueTime"] {
+    max-width: 160px;
+  }
+
+  .manual input[name="issuerVkn"] {
+    max-width: 180px;
+  }
+}
+
+@media (max-width: 720px) {
+  .manual {
     grid-template-columns: 1fr;
+  }
+
+  .manual__summary {
+    display: block;
+  }
+}
+
+@media (max-width: 480px) {
+  .manual .form__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .manual .panel__header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .manual .form__grid--issuer .u-span-2 {
+    grid-column: auto;
   }
 }

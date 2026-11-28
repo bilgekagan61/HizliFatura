@@ -37,7 +37,7 @@
             <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
             <a class="topnav__page" href="manual.html">Manuel Fatura</a>
             <a class="topnav__page" href="archive.html">Faturalar</a>
-            <a class="topnav__page" href="firms.html">Şirketler</a>
+            <a class="topnav__page" href="firms.html">Firmalar</a>
             <a class="topnav__page is-active" href="statistics.html">İstatistikler</a>
           </nav>
         </div>
@@ -87,13 +87,13 @@
                 <span>Bitiş</span>
                 <input id="statsEnd" name="bitis" type="date" />
               </label>
-              <label>
+              <label class="stats__filter--firm">
                 <span>Firma</span>
                 <select id="statsFirm" name="firmaId">
                   <option value="">Tüm firmalar</option>
                 </select>
               </label>
-              <label>
+              <label class="stats__filter--status">
                 <span>Durum</span>
                 <select id="statsStatus" name="durum">
                   <option value="tumu" selected>Tümü</option>
@@ -108,6 +108,10 @@
               </label>
             </form>
           </section>
+          <div id="statsRequestState" class="notice" role="status" aria-live="polite" hidden>
+            <span id="statsRequestMessage" class="notice__text"></span>
+            <button id="statsRetryBtn" type="button" hidden>Tekrar dene</button>
+          </div>
           <div class="stats__totals">
             <article class="panel">
               <span>Adet</span>
@@ -146,7 +150,7 @@
       <footer class="footer">
         <nav class="footer__links" aria-label="Alt bağlantılar">
           <a href="archive.html">Faturalar</a>
-          <a href="firms.html">Şirketler</a>
+          <a href="firms.html">Firmalar</a>
           <a href="help.html">Yardım</a>
           <a href="account.html">Hesabım</a>
         </nav>

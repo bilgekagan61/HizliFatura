@@ -37,7 +37,7 @@
             <a class="topnav__page is-active" href="bulk.html">Toplu Kesim</a>
             <a class="topnav__page" href="manual.html">Manuel Fatura</a>
             <a class="topnav__page" href="archive.html">Faturalar</a>
-            <a class="topnav__page" href="firms.html">Şirketler</a>
+            <a class="topnav__page" href="firms.html">Firmalar</a>
             <a class="topnav__page" href="statistics.html">İstatistikler</a>
           </nav>
         </div>
@@ -123,13 +123,24 @@
                 <div class="actions">
                   <button class="btn btn--ghost" id="selectAllParsedBtn">
                     <i data-lucide="check-square"></i>
-                    <span>Tümünü Seç</span>
+                    <span>Görünen seçimini değiştir</span>
                   </button>
+                  <button class="btn btn--ghost" id="selectReadyParsedBtn" type="button">Hazırları seç</button>
                   <button class="btn btn--ghost" id="clearParsedBtn">
                     <i data-lucide="trash-2"></i>
                     <span>Temizle</span>
                   </button>
                 </div>
+              </div>
+              <div class="bulk-review__toolbar">
+                <div class="switcher" role="group" aria-label="Taslak durumuna göre filtrele">
+                  <button type="button" class="is-active" data-draft-filter="all" aria-pressed="true">Tümü <span id="draftTotalCount">0</span></button>
+                  <button type="button" data-draft-filter="ready" aria-pressed="false">Hazır <span id="draftReadyCount">0</span></button>
+                  <button type="button" data-draft-filter="review" aria-pressed="false">Kontrol <span id="draftReviewCount">0</span></button>
+                  <button type="button" data-draft-filter="duplicate" aria-pressed="false">Mükerrer <span id="draftDuplicateCount">0</span></button>
+                </div>
+                <p id="draftSelectionStatus" class="u-muted" role="status" aria-live="polite">0 kayıt seçili</p>
+                <p class="bulk-review__hint">Uyarıları satırda inceleyin. Ayrıntılı düzenleme için Düzelt'i açın. Tek seferde en fazla 100 kayıt aktarılır; kontrol bekleyen kayıtlar kontrol durumunda saklanır.</p>
               </div>
               <div class="table__wrap">
                 <table>
@@ -140,6 +151,38 @@
             </section>
           </div>
         </div>
+        <dialog id="draftEditDialog" class="bulk-edit" aria-labelledby="draftEditTitle">
+          <form id="draftEditForm">
+            <div class="dialog__head">
+              <h2 id="draftEditTitle">Kaydı düzelt</h2>
+              <button type="button" class="btn btn--ghost" data-close-draft-edit aria-label="Pencereyi kapat">Kapat</button>
+            </div>
+            <div class="bulk-edit__body">
+              <div id="draftEditWarnings" class="bulk-edit__warnings" role="status"></div>
+              <div class="bulk-edit__grid">
+                <label class="bulk-edit__field--wide"><span>Firma</span><select name="issuerKey"></select></label>
+                <label class="bulk-edit__field--short"><span>Fatura tarihi</span><input name="issueDate" type="date" /></label>
+                <label class="bulk-edit__field--short"><span>Alıcı türü</span><select name="customerType"><option value="person">Kişi</option><option value="company">Firma</option></select></label>
+                <label class="bulk-edit__field--wide"><span>Ad soyad / unvan</span><input name="customerName" maxlength="250" /></label>
+                <label class="bulk-edit__field--short"><span>TC / VKN</span><input name="taxId" inputmode="numeric" maxlength="32" /></label>
+                <label class="bulk-edit__field--short"><span>KDV dahil toplam (TL)</span><input name="total" inputmode="decimal" placeholder="1.585,00" /></label>
+                <label data-edit-sector="adres"><span>Şehir</span><input name="city" maxlength="100" /></label>
+                <label data-edit-sector="adres"><span>İlçe</span><input name="district" maxlength="100" /></label>
+                <label class="bulk-edit__field--short" data-edit-sector="plaka"><span>Plaka</span><input name="plate" maxlength="32" /></label>
+                <label class="bulk-edit__field--short" data-edit-sector="telefon"><span>Telefon</span><input name="phone" inputmode="tel" maxlength="40" /></label>
+                <label class="bulk-edit__field--short" data-edit-sector="satis_kanali"><span>Satış kanalı</span><input name="salesChannel" maxlength="150" /></label>
+                <label class="bulk-edit__field--full" data-edit-sector="hizmet"><span>Hizmet adı</span><input name="serviceName" maxlength="250" /></label>
+              </div>
+              <label class="bulk-edit__confirm"><input name="taxIdConfirmed" type="checkbox" /> TC/VKN yoksa 11111111111 kullanılmasını onaylıyorum.</label>
+              <details id="draftSourceDetails"><summary>Kaynak kayıt</summary><pre id="draftSourceText"></pre></details>
+              <p class="bulk-review__hint">Değişiklikler önizlemeye uygulanır. Veritabanına kaydetmek için Taslaklara Aktar'ı kullanın.</p>
+            </div>
+            <div class="dialog__actions">
+              <button type="button" class="btn btn--ghost" data-close-draft-edit>Vazgeç</button>
+              <button type="submit" class="btn btn--primary">Düzeltmeleri uygula</button>
+            </div>
+          </form>
+        </dialog>
         <dialog id="sheetsDialog" class="sheets">
       <form id="sheetsForm">
         <div class="dialog__head">
@@ -210,7 +253,7 @@
       <footer class="footer">
         <nav class="footer__links" aria-label="Alt bağlantılar">
           <a href="archive.html">Faturalar</a>
-          <a href="firms.html">Şirketler</a>
+          <a href="firms.html">Firmalar</a>
           <a href="help.html">Yardım</a>
           <a href="account.html">Hesabım</a>
         </nav>

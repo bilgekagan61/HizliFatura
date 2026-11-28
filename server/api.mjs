@@ -12,8 +12,12 @@ import {
   createSession,
   destroySession,
   listUsers,
+  listActiveSessions,
+  revokeUserSession,
+  revokeOtherUserSessions,
   readCookie,
   requestPasswordReset,
+  issuePasswordReset,
   resetPassword,
   sessionCookie,
   userFromToken,
@@ -38,6 +42,9 @@ import {
   updateInvoice,
 } from "./records.mjs";
 import { readJson, sendJson } from "./http.mjs";
+import { createRateLimiter, validateApiRequest } from './security.mjs';
+
+const allowLoginFromAddress = createRateLimiter({ limit: 40 });
 
 const gibEnvironment = process.env.GIB_PORTAL_ENV === "PROD" ? "PROD" : "TEST";
 const gibProductionEnabled = process.env.GIB_ENABLE_PRODUCTION === "true";
@@ -149,7 +156,7 @@ async function pruneGibTestSessions() {
   await Promise.all(expiredSessionIds.map(releaseGibTestSession));
 }
 
-async function createGibTestSession() {
+async function createGibTestSession(userId) {
   await pruneGibTestSessions();
   const suggestedCredentials = await requestGibTestUser();
   const publicTestUsers = Array.from({ length: 10 }, (_, index) => `333333${String(index + 1).padStart(2, "0")}`);
@@ -163,6 +170,7 @@ async function createGibTestSession() {
       if (!token) continue;
       const sessionId = randomUUID();
       gibTestSessions.set(sessionId, {
+        userId: String(userId),
         client,
         token,
         userCode: credentials.userCode,
@@ -254,7 +262,7 @@ async function handleGibDrafts(request, response, user) {
     if (hasTestSession) {
       await pruneGibTestSessions();
       const session = gibTestSessions.get(testSessionId);
-      if (!session) {
+      if (!session || session.userId !== String(user.id)) {
         sendJson(response, 401, { error: "Test oturumunun süresi doldu. Yeni bir test kullanıcısı alın." });
         return;
       }
@@ -332,6 +340,12 @@ async function handleGibDrafts(request, response, user) {
 
 export async function handleApi(request, response, url) {
   if (!url.pathname.startsWith("/api/")) return false;
+  try {
+    validateApiRequest(request);
+  } catch (error) {
+    sendJson(response, error.statusCode || 500, { error: error.message });
+    return true;
+  }
 
   if (url.pathname === "/api/health" && request.method === "GET") {
     sendJson(response, 200, { ok: true, database: "postgresql" });
@@ -344,15 +358,19 @@ export async function handleApi(request, response, url) {
   }
 
   if (url.pathname === "/api/oturum" && request.method === "POST") {
+    if (!allowLoginFromAddress(request.socket.remoteAddress || 'local')) {
+      sendJson(response, 429, { error: 'Çok fazla giriş denemesi yapıldı. Birkaç dakika sonra tekrar deneyin.' });
+      return true;
+    }
     try {
-      const body = await readJson(request);
+      const body = await readJson(request, { maxBytes: 16_384 });
       const email = String(body.email || "").trim();
       const password = String(body.password || "");
-      if (!allowLoginAttempt(email.toLocaleLowerCase("tr-TR") || request.socket.remoteAddress || "local")) {
+      if (!allowLoginAttempt(`login:${email.toLowerCase()}`)) {
         sendJson(response, 429, { error: "Çok fazla giriş denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
         return true;
       }
-      if (!email || password.length < 8) {
+      if (!email || email.length > 254 || password.length < 8 || password.length > 1024) {
         sendJson(response, 400, { error: "E-posta ve en az 8 karakterli parola girin." });
         return true;
       }
@@ -361,10 +379,13 @@ export async function handleApi(request, response, url) {
         sendJson(response, 401, { error: "E-posta veya parola hatalı." });
         return true;
       }
-      const session = createSession(user, Boolean(body.remember));
+      const session = createSession(user, Boolean(body.remember), {
+        userAgent: request.headers['user-agent'],
+        ipAddress: request.socket.remoteAddress,
+      });
       sendJson(response, 200, { user }, { "Set-Cookie": sessionCookie(session.token, session.maxAgeSeconds) });
     } catch (error) {
-      sendJson(response, 500, { error: error instanceof Error ? error.message : "Giriş tamamlanamadı." });
+      sendJson(response, error.statusCode || 500, { error: error.message });
     }
     return true;
   }
@@ -377,15 +398,19 @@ export async function handleApi(request, response, url) {
 
   if (url.pathname === "/api/oturum/sifre-unuttum" && request.method === "POST") {
     try {
-      const body = await readJson(request);
+      const body = await readJson(request, { maxBytes: 16_384 });
       sendJson(response, 200, await requestPasswordReset(body.email));
-    } catch {
-      sendJson(response, 500, { error: "Sıfırlama isteği tamamlanamadı." });
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: 'Sıfırlama isteği tamamlanamadı.' });
     }
     return true;
   }
 
   if (url.pathname === "/api/oturum/sifre-sifirla" && request.method === "POST") {
+    if (!allowLoginAttempt(`reset:${request.socket.remoteAddress || "local"}`)) {
+      sendJson(response, 429, { error: "Çok fazla sıfırlama denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
+      return true;
+    }
     try {
       const body = await readJson(request);
       await resetPassword(body.token, body.newPassword);
@@ -399,6 +424,54 @@ export async function handleApi(request, response, url) {
 
   const user = await requireUser(request, response);
   if (!user) return true;
+
+  if (url.pathname === '/api/hesap/oturumlar' && request.method === 'GET') {
+    sendJson(response, 200, {
+      sessions: listActiveSessions(user.id, readCookie(request, 'hf_session')),
+    });
+    return true;
+  }
+
+  if (url.pathname === '/api/hesap/oturumlar' && request.method === 'DELETE') {
+    try {
+      const result = revokeOtherUserSessions(user.id, readCookie(request, 'hf_session'));
+      sendJson(response, 200, { ok: true, ...result });
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
+    return true;
+  }
+
+  const sessionRoute = url.pathname.match(/^\/api\/hesap\/oturumlar\/([A-Za-z0-9_-]{22})$/);
+  if (sessionRoute && request.method === 'DELETE') {
+    try {
+      const result = revokeUserSession(user.id, sessionRoute[1], readCookie(request, 'hf_session'));
+      sendJson(response, 200, { ok: true, ...result }, result.current ? { 'Set-Cookie': clearSessionCookie() } : {});
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
+    return true;
+  }
+
+  if (url.pathname === "/api/kullanicilar/sifre-sifirlama" && request.method === "POST") {
+    if (user.roleCode !== "sistem_yoneticisi") {
+      sendJson(response, 403, { error: "Bu işlem yalnızca sistem yöneticisine açıktır." });
+      return true;
+    }
+    if (!allowLoginAttempt(`admin-reset:${user.id}`)) {
+      sendJson(response, 429, { error: "Çok fazla sıfırlama denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
+      return true;
+    }
+    try {
+      const body = await readJson(request);
+      const result = await issuePasswordReset(user, body.email, body.currentPassword);
+      sendJson(response, 201, result);
+    } catch (error) {
+      const statusCode = error.statusCode || 500;
+      sendJson(response, statusCode, { error: statusCode === 500 ? "Sıfırlama bağlantısı oluşturulamadı." : error.message });
+    }
+    return true;
+  }
 
   if (url.pathname === "/api/bildirimler" && request.method === "GET") {
     try {
@@ -458,10 +531,14 @@ export async function handleApi(request, response, url) {
   }
 
   if (url.pathname === "/api/hesap" && request.method === "PUT") {
+    if (!allowLoginAttempt(`change-password:${user.id}`)) {
+      sendJson(response, 429, { error: 'Çok fazla parola denemesi yapıldı. Birkaç dakika sonra tekrar deneyin.' });
+      return true;
+    }
     try {
-      const body = await readJson(request);
+      const body = await readJson(request, { maxBytes: 16_384 });
       await changePassword(user.id, body.currentPassword, body.newPassword);
-      sendJson(response, 200, { ok: true });
+      sendJson(response, 200, { ok: true }, { 'Set-Cookie': clearSessionCookie() });
     } catch (error) {
       sendJson(response, error.statusCode || 500, { error: error.message });
     }
@@ -605,6 +682,7 @@ export async function handleApi(request, response, url) {
   }
 
   if (url.pathname === "/api/gib/test-user" && request.method === "POST") {
+    if (!requireWriter(user, response)) return true;
     if (gibEnvironment !== "TEST") {
       sendJson(response, 409, { error: "Geçici kullanıcı yalnızca GİB test ortamında alınabilir." });
       return true;
@@ -614,7 +692,7 @@ export async function handleApi(request, response, url) {
       return true;
     }
     try {
-      const credentials = await withTimeout(createGibTestSession(), 65_000, "GİB test hesabı hazırlama zaman aşımı");
+      const credentials = await withTimeout(createGibTestSession(user.id), 65_000, "GİB test hesabı hazırlama zaman aşımı");
       sendJson(response, 200, credentials);
     } catch (error) {
       sendJson(response, 502, { error: safeGibError(error) });
@@ -625,7 +703,8 @@ export async function handleApi(request, response, url) {
   if (url.pathname === "/api/gib/test-user" && request.method === "DELETE") {
     try {
       const { sessionId } = await readJson(request);
-      await releaseGibTestSession(String(sessionId || ""));
+      const id = String(sessionId || '');
+      if (gibTestSessions.get(id)?.userId === String(user.id)) await releaseGibTestSession(id);
       sendJson(response, 200, { ok: true });
     } catch {
       sendJson(response, 200, { ok: true });

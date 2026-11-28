@@ -1,10 +1,13 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { pool, query } from "./db.mjs";
+import { createPasswordRecovery } from "./password-recovery.mjs";
+import { createRateLimiter, httpError } from './security.mjs';
+export { requestPasswordReset } from "./password-recovery.mjs";
 
 const scryptAsync = promisify(scrypt);
 const sessions = new Map();
-const loginAttempts = new Map();
+export const allowLoginAttempt = createRateLimiter();
 const DISPLAY_NAMES = {
   bilge: "Bilge Kağan",
   elif: "Elif Kara",
@@ -31,45 +34,111 @@ export async function hashPassword(password) {
 }
 
 export async function verifyPassword(password, stored) {
+  if (typeof password !== 'string' || password.length > 1024) return false;
   const [method, salt, hash] = String(stored || "").split("$");
-  if (method !== "scrypt" || !salt || !hash) return false;
+  if (method !== "scrypt" || !/^[A-Za-z0-9_-]{22}$/.test(salt || '') || !/^[A-Za-z0-9_-]{86}$/.test(hash || '')) return false;
   const actual = Buffer.from(hash, "base64url");
   const candidate = await scryptAsync(password, salt, actual.length);
   return actual.length === candidate.length && timingSafeEqual(actual, candidate);
 }
 
 export function canWrite(user) {
-  return user?.roleCode !== "goruntuleme";
+  return Boolean(user?.id && user?.roleCode && user.roleCode !== 'goruntuleme');
 }
 
-export function allowLoginAttempt(key) {
+function pruneSessions() {
   const now = Date.now();
-  const recent = (loginAttempts.get(key) || []).filter((time) => now - time < 10 * 60 * 1000);
-  if (recent.length >= 8) {
-    loginAttempts.set(key, recent);
-    return false;
+  for (const [key, session] of sessions) {
+    if (session.expiresAt <= now || now - session.lastSeenAt >= 30 * 60 * 1000) sessions.delete(key);
   }
-  recent.push(now);
-  loginAttempts.set(key, recent);
-  return true;
 }
 
-export function createSession(user, remember) {
+function sessionDevice(userAgent) {
+  const agent = String(userAgent || '').slice(0, 512);
+  const browser = /Edg(?:e|A|iOS)?\//.test(agent) ? 'Microsoft Edge'
+    : /OPR\//.test(agent) ? 'Opera'
+    : /(?:Chrome|CriOS)\//.test(agent) ? 'Chrome'
+    : /(?:Firefox|FxiOS)\//.test(agent) ? 'Firefox'
+    : /Safari\//.test(agent) ? 'Safari' : 'Bilinmeyen tarayıcı';
+  const platform = /Android/.test(agent) ? 'Android'
+    : /iPhone|iPad|iPod/.test(agent) ? 'iOS / iPadOS'
+    : /Windows/.test(agent) ? 'Windows'
+    : /Macintosh|Mac OS X/.test(agent) ? 'macOS'
+    : /Linux/.test(agent) ? 'Linux' : '';
+  return platform ? `${browser} · ${platform}` : browser;
+}
+
+export function createSession(user, remember, { userAgent = '', ipAddress = '' } = {}) {
+  pruneSessions();
   const token = randomBytes(32).toString("base64url");
+  const now = Date.now();
   const maxAgeMs = remember ? 30 * 24 * 60 * 60 * 1000 : 12 * 60 * 60 * 1000;
-  sessions.set(token, { userId: user.id, expiresAt: Date.now() + maxAgeMs });
+  sessions.set(token, {
+    id: randomBytes(16).toString('base64url'),
+    userId: user.id,
+    createdAt: now,
+    expiresAt: now + maxAgeMs,
+    lastSeenAt: now,
+    device: sessionDevice(userAgent),
+    ipAddress: String(ipAddress || '').slice(0, 128),
+    remembered: Boolean(remember),
+  });
   return { token, maxAgeSeconds: Math.floor(maxAgeMs / 1000) };
+}
+
+export function listActiveSessions(userId, currentToken) {
+  pruneSessions();
+  // Never expose the session token: it is an authentication credential.
+  return [...sessions.entries()]
+    .filter(([, session]) => String(session.userId) === String(userId))
+    .map(([token, session]) => ({
+      id: session.id,
+      device: session.device,
+      ipAddress: session.ipAddress,
+      createdAt: new Date(session.createdAt).toISOString(),
+      lastActiveAt: new Date(session.lastSeenAt).toISOString(),
+      current: token === currentToken,
+      remembered: session.remembered,
+    }))
+    .sort((left, right) => Number(right.current) - Number(left.current)
+      || Date.parse(right.lastActiveAt) - Date.parse(left.lastActiveAt));
 }
 
 export function destroySession(token) {
   sessions.delete(token);
 }
 
+export function revokeUserSession(userId, sessionId, currentToken) {
+  pruneSessions();
+  for (const [token, session] of sessions) {
+    if (String(session.userId) !== String(userId) || session.id !== sessionId) continue;
+    sessions.delete(token);
+    return { current: token === currentToken };
+  }
+  // Missing and foreign sessions intentionally have the same response.
+  throw httpError(404, 'Oturum bulunamadı veya zaten kapatılmış.');
+}
+
+export function revokeOtherUserSessions(userId, currentToken) {
+  pruneSessions();
+  const current = sessions.get(currentToken);
+  if (!current || String(current.userId) !== String(userId)) {
+    throw httpError(401, 'Yeniden giriş yapın.');
+  }
+  let closedCount = 0;
+  for (const [token, session] of sessions) {
+    if (String(session.userId) !== String(userId) || token === currentToken) continue;
+    sessions.delete(token);
+    closedCount += 1;
+  }
+  return { closedCount };
+}
+
 export async function userFromToken(token) {
   if (!token) return null;
   const session = sessions.get(token);
   if (!session) return null;
-  if (session.expiresAt <= Date.now()) {
+  if (session.expiresAt <= Date.now() || Date.now() - session.lastSeenAt >= 30 * 60 * 1000) {
     sessions.delete(token);
     return null;
   }
@@ -79,78 +148,27 @@ export async function userFromToken(token) {
     JOIN rol ON rol.kod = kullanici.rol_id
     WHERE kullanici.id = $1
   `, [session.userId]);
-  return result.rows[0] ? publicUser(result.rows[0]) : null;
+  if (!result.rows[0] || !sessions.has(token)) return null;
+  session.lastSeenAt = Date.now();
+  return publicUser(result.rows[0]);
 }
 
-const RESET_MESSAGE = "Bu bilgisayarda sıfırlama bağlantısı oluşturuldu.";
-
-export async function requestPasswordReset(email) {
-  const login = String(email || "").trim();
-  if (!login) return { message: RESET_MESSAGE };
-  const result = await query(`
-    SELECT id
-    FROM kullanici
-    WHERE lower(eposta) = lower($1)
-    LIMIT 1
-  `, [login]);
-  const row = result.rows[0];
-  if (!row) return { message: RESET_MESSAGE };
-  const token = randomBytes(32).toString("base64url");
-  const tokenHash = await hashPassword(token);
-  await query(`
-    UPDATE kullanici
-    SET sifre_sifirlama_jetonu = $2,
-        sifre_sifirlama_bitis = now() + interval '30 minutes',
-        guncellenme = now()
-    WHERE id = $1
-  `, [row.id, tokenHash]);
-  return { message: RESET_MESSAGE, resetUrl: `reset.html?token=${encodeURIComponent(token)}` };
+export function invalidateUserSessions(userId) {
+  for (const [token, session] of sessions) {
+    if (String(session.userId) === String(userId)) sessions.delete(token);
+  }
 }
 
-export async function resetPassword(token, newPassword) {
-  const nextPassword = String(newPassword || "");
-  if (nextPassword.length < 8) {
-    const error = new Error("Yeni parola en az 8 karakter olmalıdır.");
-    error.statusCode = 400;
-    throw error;
-  }
-  const rawToken = String(token || "");
-  if (!rawToken) {
-    const error = new Error("Sıfırlama bağlantısı geçersiz veya süresi dolmuş.");
-    error.statusCode = 400;
-    throw error;
-  }
-  const result = await query(`
-    SELECT id, sifre_sifirlama_jetonu
-    FROM kullanici
-    WHERE sifre_sifirlama_jetonu IS NOT NULL
-      AND sifre_sifirlama_bitis > now()
-  `);
-  let userId = null;
-  for (const row of result.rows) {
-    if (await verifyPassword(rawToken, row.sifre_sifirlama_jetonu)) {
-      userId = row.id;
-      break;
-    }
-  }
-  if (!userId) {
-    const error = new Error("Sıfırlama bağlantısı geçersiz veya süresi dolmuş.");
-    error.statusCode = 400;
-    throw error;
-  }
-  await query(`
-    UPDATE kullanici
-    SET parola_ozeti = $2,
-        sifre_sifirlama_jetonu = NULL,
-        sifre_sifirlama_bitis = NULL,
-        guncellenme = now()
-    WHERE id = $1
-  `, [userId, await hashPassword(nextPassword)]);
-}
+export const { issuePasswordReset, resetPassword } = createPasswordRecovery({
+  query,
+  hashPassword,
+  verifyPassword,
+  invalidateSessions: invalidateUserSessions,
+});
 
 export async function changePassword(userId, currentPassword, newPassword) {
   const nextPassword = String(newPassword || "");
-  if (nextPassword.length < 8) {
+  if (nextPassword.length < 8 || nextPassword.length > 1024) {
     const error = new Error("Yeni parola en az 8 karakter olmalıdır.");
     error.statusCode = 400;
     throw error;
@@ -162,7 +180,11 @@ export async function changePassword(userId, currentPassword, newPassword) {
     error.statusCode = 400;
     throw error;
   }
-  await query("UPDATE kullanici SET parola_ozeti = $2 WHERE id = $1", [userId, await hashPassword(nextPassword)]);
+  const changed = await query(`UPDATE kullanici SET parola_ozeti = $2,
+    sifre_sifirlama_jetonu = NULL, sifre_sifirlama_bitis = NULL, guncellenme = now()
+    WHERE id = $1 AND parola_ozeti = $3 RETURNING id`, [userId, await hashPassword(nextPassword), row.parola_ozeti]);
+  if (!changed.rows.length) throw Object.assign(new Error('Parola değişti. Yeniden giriş yapın.'), { statusCode: 409 });
+  invalidateUserSessions(userId);
 }
 
 export async function updateDisplayName(userId, rawName) {
@@ -220,7 +242,10 @@ export async function authenticate(email, password) {
     LIMIT 1
   `, [login]);
   const row = result.rows[0];
-  if (!row || !(await verifyPassword(password, row.parola_ozeti))) return null;
+  // Unknown accounts still perform a password derivation rather than revealing
+  // their absence through a much faster response.
+  const verified = await verifyPassword(password, row?.parola_ozeti || `scrypt$${'A'.repeat(22)}$${'A'.repeat(86)}`);
+  if (!row || !verified) return null;
   return publicUser(row);
 }
 
@@ -298,15 +323,18 @@ export function readCookie(request, name) {
   const header = request.headers.cookie || "";
   for (const part of header.split(";")) {
     const [key, ...rest] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(rest.join("="));
+    if (key === name) {
+      try { return decodeURIComponent(rest.join("=")); } catch { return ''; }
+    }
   }
   return "";
 }
 
 export function sessionCookie(token, maxAgeSeconds) {
-  return `hf_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
+  const secure = process.env.APP_ORIGIN?.startsWith('https://') ? '; Secure' : '';
+  return `hf_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${secure}`;
 }
 
 export function clearSessionCookie() {
-  return "hf_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0";
+  return sessionCookie('', 0);
 }

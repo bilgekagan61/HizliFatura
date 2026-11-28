@@ -9,9 +9,7 @@ import {
   DEFAULT_TAX_ID,
   api,
   buildInvoiceRecord,
-  calculateTotals,
   customerDisplayName,
-  displayUpper,
   escapeHtml,
   formatDate,
   formatMoney,
@@ -25,15 +23,12 @@ import {
   withLocalDetails,
 } from "./common.js";
 import { FIELD_LABELS, fieldRulesOf } from "./fields.js";
+import { applyDraftEdits, draftSummary, filterDrafts } from './bulk-review.js';
 import {
-  detectPlate,
-  normalizePhone,
   parseBulkText,
-  parseTurkishNumber,
   revalidateDrafts,
   setParserFirms,
   sheetRowToDraft,
-  splitName,
 } from "./parse.js";
 
 const sampleInput = `155081
@@ -96,6 +91,9 @@ const FULL_SHEET_HEADERS = [
 let firms = [];
 let invoices = [];
 let parsedDrafts = [];
+let draftFilter = 'all';
+let editingDraftId = '';
+let savingDrafts = false;
 let googleSheetsConfig = { configured: false, clientId: "" };
 let googleSheetsAccessToken = "";
 let googleSheetsTokenExpiresAt = 0;
@@ -114,6 +112,8 @@ const nodes = {
   selectAllParsedBtn: document.querySelector("#selectAllParsedBtn"),
   clearParsedBtn: document.querySelector("#clearParsedBtn"),
   parsedTableBody: document.querySelector("#parsedTableBody"),
+  draftEditDialog: document.querySelector('#draftEditDialog'),
+  draftEditForm: document.querySelector('#draftEditForm'),
   sheetsDialog: document.querySelector("#sheetsDialog"),
   sheetsForm: document.querySelector("#sheetsForm"),
   sheetsPasteFields: document.querySelector("#sheetsPasteFields"),
@@ -298,7 +298,6 @@ function completeSheetsImport(rows, sourceLabel) {
   parsedDrafts = selectedRows.map((row, index) => sheetRowToDraft(row, index + 1));
   revalidateDrafts(parsedDrafts, invoices);
   renderParsedTable();
-  nodes.saveParsedBtn.disabled = parsedDrafts.length === 0;
   nodes.sheetsDialog.close();
   const skipped = rows.length - selectedRows.length;
   toast(skipped
@@ -426,106 +425,162 @@ function sectorValue(draft, field) {
 }
 
 function renderParsedTable() {
+  updateDraftSummary();
   const columns = visibleSectorColumns();
   const head = document.querySelector("#parsedTableHead");
   if (head) {
     head.innerHTML = `<tr>
       <th class="u-tiny"></th>
+      <th>#</th>
       <th>Durum</th>
+      <th>Tarih</th>
       <th>Firma</th>
       <th>Ad Soyad</th>
       <th>TC/VKN</th>
       ${columns.map((column) => `<th${column.field === "total" ? " class=\"u-num\"" : ""}>${escapeHtml(column.label)}</th>`).join("")}
       <th class="u-num">Toplam</th>
+      <th>İşlem</th>
     </tr>`;
   }
-  const colspan = 6 + columns.length;
-  if (!parsedDrafts.length) {
-    nodes.parsedTableBody.innerHTML = `<tr><td colspan="${colspan}" class="u-muted">Kayıt yok.</td></tr>`;
+  const colspan = 9 + columns.length;
+  const visible = filterDrafts(parsedDrafts, draftFilter);
+  if (!visible.length) {
+    nodes.parsedTableBody.innerHTML = `<tr><td colspan="${colspan}" class="u-muted">${parsedDrafts.length ? 'Bu filtrede kayıt yok.' : 'Kayıt yok.'}</td></tr>`;
     return;
   }
 
-  nodes.parsedTableBody.innerHTML = parsedDrafts
+  nodes.parsedTableBody.innerHTML = visible
     .map((draft) => {
-      const statusClass = draft.warnings.length ? "chip--warn" : "chip--ok";
       const rules = rulesForDraft(draft);
       const sectorCells = columns.map((column) => {
         if (!rules[column.code].shown) return `<td class="u-muted">—</td>`;
         return `<td>${editable(sectorValue(draft, column.field), column.field)}</td>`;
       }).join("");
-      return `<tr data-id="${draft.id}">
-        <td><input type="checkbox" ${draft.selected ? "checked" : ""} /></td>
-        <td><span class="chip ${statusClass}" title="${escapeHtml(draft.warnings.join(", "))}">${draft.warnings.length ? "Kontrol" : "Hazır"}</span></td>
-        <td>${editable(draft.issuerKey, "issuerKey")}</td>
+      return `<tr data-id="${escapeHtml(draft.id)}" class="${draft.warnings.length ? 'bulk-review__row-warning' : ''}">
+        <td><input type="checkbox" data-select-draft aria-label="${draft.rowNo}. kaydı seç" ${draft.selected ? "checked" : ""} ${draft.duplicate || savingDrafts ? 'disabled' : ''} /></td>
+        <td>${escapeHtml(draft.rowNo)}</td>
+        <td data-draft-feedback>${draftFeedback(draft)}</td>
+        <td>${escapeHtml(formatDate(draft.issueDate))}</td>
+        <td><select data-field="issuerKey" aria-label="${draft.rowNo}. kayıt firması">${draftFirmOptions(draft.issuerKey)}</select></td>
         <td>${editable(customerDisplayName(draft), "name")}</td>
         <td>${editable(draft.taxId, "taxId")}</td>
         ${sectorCells}
-        <td class="u-num">${editable(formatMoney(draft.total), "total")}</td>
+        <td class="u-num">${editable(draft.totalInput ?? formatMoney(draft.total), "total")}</td>
+        <td><button type="button" class="btn btn--ghost" data-edit-draft="${escapeHtml(draft.id)}">Düzelt</button></td>
       </tr>`;
     })
     .join("");
 }
 
 function editable(value, field) {
-  return `<div class="table__edit" contenteditable="true" data-field="${field}">${escapeHtml(value || "")}</div>`;
+  return `<div class="table__edit" contenteditable="plaintext-only" role="textbox" data-field="${field}" spellcheck="false">${escapeHtml(value ?? "")}</div>`;
 }
 
 function handleParsedEdit(event) {
+  if (savingDrafts) return;
   const target = event.target.closest("[data-field]");
   if (!target) return;
   const row = target.closest("tr");
   const draft = parsedDrafts.find((item) => item.id === row.dataset.id);
   if (!draft) return;
 
-  const value = target.textContent.trim();
+  const value = target.matches('select') ? target.value : target.textContent.trim();
   const field = target.dataset.field;
-  if (field === "name") {
-    if (draft.customerType === "company") {
-      draft.title = displayUpper(value);
-    } else {
-      const parts = splitName(value);
-      draft.firstName = parts.firstName;
-      draft.lastName = parts.lastName;
-    }
-  } else if (field === "taxId") {
-    const taxId = value.replace(/\D/g, "");
-    draft.taxId = taxId || DEFAULT_TAX_ID;
-    draft.taxIdProvided = Boolean(taxId) && taxId !== DEFAULT_TAX_ID;
-    draft.taxIdConfirmed = draft.taxId === DEFAULT_TAX_ID;
-    if (taxId.length === 10) {
-      draft.customerType = "company";
-      draft.title = draft.title || customerDisplayName(draft);
-    } else if (taxId.length === 11) {
-      draft.customerType = "person";
-    }
-  } else if (field === "address") {
-    const [district, city] = value.split("/").map((part) => displayUpper(part || ""));
-    draft.district = district;
-    draft.city = city;
-    draft.addressDetected = Boolean(district && city);
-  } else if (field === "total") {
-    draft.total = parseTurkishNumber(value);
-    Object.assign(draft, calculateTotals(draft.total, draft.vatRate));
-  } else if (field === "plate") {
-    draft.plate = detectPlate([value]);
-  } else if (field === "phone") {
-    draft.phone = normalizePhone(value.replace(/\D/g, ""));
-  } else if (field === "salesChannel") {
-    draft.salesChannel = displayUpper(value);
-  } else if (field === "serviceName") {
-    draft.serviceName = value;
-  } else if (field === "issuerKey") {
-    draft.issuerKey = displayUpper(value);
-  } else {
-    draft[field] = value;
+  let values = { [field === 'name' ? 'customerName' : field]: value };
+  if (field === 'address') {
+    const [district, city] = value.split('/').map((part) => part.trim());
+    values = { district: district || '', city: city || '' };
   }
+  Object.assign(draft, applyDraftEdits(draft, values));
   revalidateDrafts(parsedDrafts, invoices);
+  for (const visibleRow of nodes.parsedTableBody.querySelectorAll('tr[data-id]')) {
+    const item = parsedDrafts.find((draft) => draft.id === visibleRow.dataset.id);
+    visibleRow.querySelector('[data-draft-feedback]').innerHTML = draftFeedback(item);
+    visibleRow.classList.toggle('bulk-review__row-warning', Boolean(item.warnings.length));
+    visibleRow.querySelector('[data-select-draft]').disabled = item.duplicate;
+  }
+  updateDraftSummary();
 }
 
 function handleParsedCheck(event) {
+  if (!event.target.matches('[data-select-draft]')) {
+    if (event.target.matches('select[data-field]')) {
+      handleParsedEdit(event);
+      renderParsedTable();
+    }
+    return;
+  }
   const row = event.target.closest("tr");
   const draft = parsedDrafts.find((item) => item.id === row?.dataset.id);
   if (draft) draft.selected = event.target.checked;
+  updateDraftSummary();
+}
+
+function draftFirmOptions(current) {
+  return `<option value="">Firma seçin</option>${firms.filter((firm) => firm.id).map((firm) =>
+    `<option value="${escapeHtml(firm.key)}" ${firm.key === current ? 'selected' : ''}>${escapeHtml(firm.name)}</option>`).join('')}`;
+}
+
+function draftFeedback(draft) {
+  const label = draft.duplicate ? 'Mükerrer' : draft.warnings.length ? 'Kontrol' : 'Hazır';
+  return `<span class="chip ${draft.warnings.length ? 'chip--warn' : 'chip--ok'}">${label}</span>${draft.warnings.length
+    ? `<ul class="bulk-review__warnings">${draft.warnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join('')}</ul>` : ''}`;
+}
+
+function updateDraftSummary() {
+  const counts = draftSummary(parsedDrafts);
+  for (const [key, id] of Object.entries({ total: 'draftTotalCount', ready: 'draftReadyCount', review: 'draftReviewCount', duplicate: 'draftDuplicateCount' })) {
+    document.getElementById(id).textContent = counts[key];
+  }
+  document.querySelector('#draftSelectionStatus').textContent = `${counts.selected} aktarılabilir kayıt seçili${counts.selected > 100 ? ' — en fazla 100 kayıt seçin' : ''}`;
+  nodes.saveParsedBtn.disabled = savingDrafts || !counts.selected || counts.selected > 100;
+  document.querySelector('#selectReadyParsedBtn').disabled = savingDrafts || !counts.ready;
+  for (const button of [nodes.parseBulkBtn, nodes.openSheetsBtn, nodes.clearParsedBtn, nodes.selectAllParsedBtn]) button.disabled = savingDrafts;
+  const visible = filterDrafts(parsedDrafts, draftFilter).filter((draft) => !draft.duplicate);
+  nodes.selectAllParsedBtn.disabled = savingDrafts || !visible.length;
+  nodes.selectAllParsedBtn.querySelector('span').textContent = visible.length && visible.every((draft) => draft.selected)
+    ? 'Görünen seçimini kaldır' : 'Görünenleri seç';
+}
+
+function openDraftEditor(id) {
+  if (savingDrafts) return;
+  const draft = parsedDrafts.find((item) => item.id === id);
+  if (!draft) return;
+  editingDraftId = id;
+  const form = nodes.draftEditForm;
+  form.reset();
+  form.elements.issuerKey.innerHTML = draftFirmOptions(draft.issuerKey);
+  const values = { ...draft, customerName: customerDisplayName(draft), total: draft.totalInput ?? formatMoney(draft.total) };
+  for (const field of ['issuerKey', 'issueDate', 'customerType', 'customerName', 'taxId', 'total', 'city', 'district', 'plate', 'phone', 'salesChannel', 'serviceName']) {
+    form.elements[field].value = values[field] ?? '';
+  }
+  form.elements.taxIdConfirmed.checked = Boolean(draft.taxIdConfirmed);
+  document.querySelector('#draftEditTitle').textContent = `${draft.rowNo}. kaydı düzelt`;
+  document.querySelector('#draftEditWarnings').innerHTML = draftFeedback(draft);
+  document.querySelector('#draftSourceText').textContent = draft.raw || (draft.sourceRow ? `Tablo kaynak satırı: ${draft.sourceRow}` : 'Kaynak metin yok.');
+  applyDraftEditorFields();
+  nodes.draftEditDialog.showModal();
+}
+
+function applyDraftEditorFields() {
+  const rules = fieldRulesOf(firms.find((firm) => firm.key === nodes.draftEditForm.elements.issuerKey.value));
+  nodes.draftEditForm.querySelectorAll('[data-edit-sector]').forEach((node) => {
+    node.hidden = !rules[node.dataset.editSector].shown;
+    node.querySelectorAll('input').forEach((input) => { input.disabled = node.hidden; });
+  });
+}
+
+function applyDraftEditor(event) {
+  event.preventDefault();
+  const draft = parsedDrafts.find((item) => item.id === editingDraftId);
+  if (!draft || savingDrafts) return;
+  const values = Object.fromEntries(new FormData(nodes.draftEditForm));
+  values.taxIdConfirmed = nodes.draftEditForm.elements.taxIdConfirmed.checked;
+  Object.assign(draft, applyDraftEdits(draft, values));
+  revalidateDrafts(parsedDrafts, invoices);
+  nodes.draftEditDialog.close();
+  renderParsedTable();
+  toast(draft.warnings.length ? `Kayıt güncellendi; ${draft.warnings.length} uyarı kaldı.` : 'Kayıt düzeltildi ve hazır.');
 }
 
 function renderFirmOptions() {
@@ -544,6 +599,7 @@ async function loadGoogleSheetsConfig() {
 }
 
 async function saveSelectedDrafts() {
+  if (savingDrafts) return;
   setParserFirms(firms);
   revalidateDrafts(parsedDrafts, invoices);
   renderParsedTable();
@@ -554,6 +610,10 @@ async function saveSelectedDrafts() {
   }
   const duplicates = selected.filter((draft) => draft.duplicate);
   const candidates = selected.filter((draft) => !draft.duplicate);
+  if (candidates.length > 100) {
+    toast('Tek seferde en fazla 100 kayıt seçin.');
+    return;
+  }
   if (!candidates.length) {
     toast(`${duplicates.length} mükerrer kayıt taslaklara aktarılmadı.`);
     return;
@@ -562,7 +622,9 @@ async function saveSelectedDrafts() {
     ...draft,
     ...issuerDetailsFromDraft(draft, firms),
   }, invoices, index));
-  nodes.saveParsedBtn.disabled = true;
+  savingDrafts = true;
+  updateDraftSummary();
+  nodes.parsedTableBody.inert = true;
   try {
     const payload = await api("/api/faturalar", { method: "POST", body: JSON.stringify({ invoices: records }) });
     const saved = payload.invoices.map((invoice, index) => withLocalDetails(invoice, records[index]));
@@ -576,7 +638,9 @@ async function saveSelectedDrafts() {
   } catch (error) {
     toast(error instanceof Error ? error.message : "Faturalar kaydedilemedi.");
   } finally {
-    nodes.saveParsedBtn.disabled = parsedDrafts.length === 0;
+    savingDrafts = false;
+    nodes.parsedTableBody.inert = false;
+    renderParsedTable();
   }
 }
 
@@ -585,7 +649,6 @@ function bindBulk() {
     setParserFirms(firms);
     parsedDrafts = parseBulkText(nodes.bulkInput.value, nodes.bulkDate.value, nodes.bulkDefaultFirm.value, invoices);
     renderParsedTable();
-    nodes.saveParsedBtn.disabled = parsedDrafts.length === 0;
     toast(`${parsedDrafts.length} kayıt çözümlendi.`);
   });
   nodes.openSheetsBtn.addEventListener("click", openSheetsDialog);
@@ -605,9 +668,32 @@ function bindBulk() {
     toast("Örnek kayıtlar yüklendi.");
   });
   nodes.selectAllParsedBtn.addEventListener("click", () => {
-    parsedDrafts = parsedDrafts.map((draft) => ({ ...draft, selected: true }));
+    const visible = filterDrafts(parsedDrafts, draftFilter).filter((draft) => !draft.duplicate);
+    const select = !visible.every((draft) => draft.selected);
+    visible.forEach((draft) => { draft.selected = select; });
     renderParsedTable();
   });
+  document.querySelector('#selectReadyParsedBtn').addEventListener('click', () => {
+    let selected = 0;
+    parsedDrafts.forEach((draft) => { draft.selected = !draft.warnings.length && selected++ < 100; });
+    renderParsedTable();
+    if (selected > 100) toast('İlk 100 hazır kayıt seçildi. Aktardıktan sonra kalanları seçebilirsiniz.');
+  });
+  $$('[data-draft-filter]').forEach((button) => button.addEventListener('click', () => {
+    draftFilter = button.dataset.draftFilter;
+    $$('[data-draft-filter]').forEach((item) => {
+      item.classList.toggle('is-active', item === button);
+      item.setAttribute('aria-pressed', String(item === button));
+    });
+    renderParsedTable();
+  }));
+  nodes.parsedTableBody.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-edit-draft]');
+    if (button) openDraftEditor(button.dataset.editDraft);
+  });
+  nodes.draftEditForm.addEventListener('submit', applyDraftEditor);
+  nodes.draftEditForm.elements.issuerKey.addEventListener('change', applyDraftEditorFields);
+  $$('[data-close-draft-edit]').forEach((button) => button.addEventListener('click', () => nodes.draftEditDialog.close()));
   nodes.clearParsedBtn.addEventListener("click", () => {
     parsedDrafts = [];
     renderParsedTable();
@@ -615,7 +701,6 @@ function bindBulk() {
   });
   nodes.parsedTableBody.addEventListener("input", handleParsedEdit);
   nodes.parsedTableBody.addEventListener("change", handleParsedCheck);
-  nodes.parsedTableBody.addEventListener("focusout", () => renderParsedTable());
 }
 
 const sessionUser = await requireSession();

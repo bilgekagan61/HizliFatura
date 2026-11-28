@@ -4,7 +4,8 @@ import { extname, resolve, sep } from "node:path";
 import { ensureProfileColumn, seedBootstrapUsers } from "./server/accounts.mjs";
 import { handleApi } from "./server/api.mjs";
 import { pool } from "./server/db.mjs";
-import { securityHeaders } from "./server/http.mjs";
+import { securityHeaders, sendJson } from "./server/http.mjs";
+import { allowedOrigins } from './server/security.mjs';
 import { ensureAppSchema } from "./server/schema.mjs";
 
 const host = "127.0.0.1";
@@ -60,11 +61,21 @@ async function serveStatic(pathname, response) {
 }
 
 const server = createServer(async (request, response) => {
-  const url = new URL(request.url || "/", `http://${host}:${port}`);
-  if (await handleApi(request, response, url)) return;
-  const pathname = url.pathname === "/" ? "/login.html" : url.pathname;
-  await serveStatic(pathname, response);
+  try {
+    const url = new URL(request.url || "/", `http://${host}:${port}`);
+    if (await handleApi(request, response, url)) return;
+    const pathname = url.pathname === "/" ? "/login.html" : url.pathname;
+    await serveStatic(pathname, response);
+  } catch (error) {
+    console.error('İstek tamamlanamadı.', error.code || error.name);
+    if (!response.headersSent) sendJson(response, error.statusCode || (error instanceof URIError ? 400 : 500), { error: 'İstek tamamlanamadı.' });
+    else response.end();
+  }
 });
+
+allowedOrigins();
+server.requestTimeout = 30_000;
+server.headersTimeout = 10_000;
 
 await pool.query("SELECT 1");
 const seeded = await seedBootstrapUsers();

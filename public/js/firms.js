@@ -6,6 +6,7 @@ import {
   paintIcons,
   requireSession,
   scheduleFirmSave,
+  firmSaveStatus,
   toast,
   api,
 } from "./common.js";
@@ -127,7 +128,7 @@ function paintSummary(item, firm) {
   const title = item.querySelector(".firms__title");
   const vkn = item.querySelector(".firms__vkn");
   if (name) {
-    name.textContent = firm.name || "Yeni şirket";
+    name.textContent = firm.name || "Yeni firma";
     name.classList.toggle("is-muted", !firm.name);
   }
   if (title) {
@@ -137,7 +138,7 @@ function paintSummary(item, firm) {
   }
   if (vkn) vkn.textContent = firm.vkn || "";
   const remove = item.querySelector(".firms__delete");
-  if (remove) remove.setAttribute("aria-label", firm.name ? `${firm.name} sil` : "Şirketi sil");
+  if (remove) remove.setAttribute("aria-label", firm.name ? `${firm.name} sil` : "Firmayı sil");
 }
 
 function firmForm(firm) {
@@ -147,7 +148,11 @@ function firmForm(firm) {
       <label><span>Resmî Ünvan</span><input data-field="title" value="${escapeAttr(firm.title || "")}" /></label>
       <label><span>VKN</span><input data-field="vkn" inputmode="numeric" maxlength="10" value="${escapeAttr(firm.vkn)}" /></label>
       <label><span>Vergi Dairesi</span><input data-field="taxOffice" value="${escapeAttr(firm.taxOffice)}" /></label>
-      <label><span>Adres (Opsiyonel)</span><input data-field="address" value="${escapeAttr(firm.address)}" /></label>
+      <label class="firms__field--address"><span>Adres (Opsiyonel)</span><input data-field="address" value="${escapeAttr(firm.address)}" /></label>
+    </div>
+    <div class="firms__save-row">
+      <p class="firms__save-state" role="status" aria-live="polite">${escapeHtml(firmSaveStatus(firm)?.message || (firm.id ? 'Değişiklikler otomatik kaydedilir.' : 'Firma bilgilerini tamamlayınca otomatik kaydedilir.'))}</p>
+      <button type="button" class="btn btn--ghost" data-action="retry-firm-save" hidden>Tekrar dene</button>
     </div>
     ${fieldPanel(firm)}
   </div>`;
@@ -157,10 +162,10 @@ function firmItem(firm, targetId) {
   const open = firm.key === openKey;
   const marked = firm.id && String(firm.id) === targetId ? " is-target" : "";
   const anchor = firm.id ? ` id="firma-${escapeAttr(firm.id)}"` : "";
-  const name = firm.name ? escapeHtml(firm.name) : "Yeni şirket";
+  const name = firm.name ? escapeHtml(firm.name) : "Yeni firma";
   const nameClass = firm.name ? "firms__name" : "firms__name is-muted";
   const titleAttr = firm.title ? ` title="${escapeAttr(firm.title)}"` : "";
-  const deleteLabel = escapeAttr(firm.name ? `${firm.name} sil` : "Şirketi sil");
+  const deleteLabel = escapeAttr(firm.name ? `${firm.name} sil` : "Firmayı sil");
   return `<article class="firms__item${open ? " is-open" : ""}${marked}"${anchor} data-key="${escapeAttr(firm.key)}">
     <button class="firms__summary" type="button" data-action="toggle-firm" aria-expanded="${open ? "true" : "false"}">
       <span class="${nameClass}">${name}</span>
@@ -208,10 +213,11 @@ function renderFirms() {
   const visible = firms.filter((firm) => firmMatches(firm, query));
   list.innerHTML = visible.length
     ? visible.map((firm) => firmItem(firm, targetId)).join("")
-    : `<p class="firms__empty">${escapeHtml(query.trim() ? "Eşleşen şirket yok." : "Kayıtlı şirket yok.")}</p>`;
+    : `<p class="firms__empty">${escapeHtml(query.trim() ? "Eşleşen firma yok." : "Kayıtlı firma yok.")}</p>`;
   paintIcons();
   revealFirmTarget();
   restoreFocus();
+    firms.forEach((firm) => paintFirmSaveState(firm));
 }
 
 function toggleOpen(key) {
@@ -317,6 +323,33 @@ function adoptSavedFirm(item, previousKey, saved) {
   item.querySelector(".firms__lock")?.remove();
 }
 
+function paintFirmSaveState(firm) {
+  const item = itemByKey(firm.key);
+  if (!item) return;
+  const state = firmSaveStatus(firm);
+  const busy = ['pending', 'saving'].includes(state?.status);
+  const node = item.querySelector('.firms__save-state');
+  if (node && state) {
+    node.textContent = state.message;
+    node.dataset.state = state.status;
+  }
+  const retry = item.querySelector('[data-action="retry-firm-save"]');
+  if (retry) retry.hidden = state?.status !== 'error';
+  const remove = item.querySelector('.firms__delete');
+  if (remove) {
+    remove.disabled = busy;
+    remove.title = busy ? 'Kayıt işlemi bitince silebilirsiniz.' : 'Sil';
+  }
+}
+
+function queueFirmSave(firm) {
+  const previousKey = firm.key;
+  scheduleFirmSave(firm, (saved) => {
+    const item = itemByKey(previousKey) || itemByKey(saved.key);
+    if (item) adoptSavedFirm(item, previousKey, saved);
+  }, () => paintFirmSaveState(firm));
+}
+
 function handleFirmEdit(event) {
   const input = event.target.closest("input[data-field]");
   if (!input) return;
@@ -327,9 +360,7 @@ function handleFirmEdit(event) {
   firm[field] = field === "name" || field === "title" ? displayUpper(input.value) : input.value.trim();
   if (field === "vkn") firm.vkn = firm.vkn.replace(/\D/g, "").slice(0, 10);
   paintSummary(item, firm);
-  scheduleFirmSave(firm, (saved) => {
-    adoptSavedFirm(item, item.dataset.key, saved);
-  });
+  queueFirmSave(firm);
 }
 
 async function handleFirmDelete(event) {
@@ -338,7 +369,8 @@ async function handleFirmDelete(event) {
   const key = button.closest(".firms__item")?.dataset.key;
   const firm = firms.find((entry) => entry.key === key);
   if (!firm) return;
-  const firmName = firm.name || "bu taslak şirket";
+  if (['pending', 'saving'].includes(firmSaveStatus(firm)?.status)) return;
+  const firmName = firm.name || "bu taslak firma";
   const confirmation = firm.id
     ? `${firmName} firmasını silmek istiyor musunuz?\n\nBağlı faturalar silinmez. Firmaya bağlı fatura varsa silme işlemi engellenir.`
     : `${firmName} kaydını kaldırmak istiyor musunuz?`;
@@ -358,6 +390,12 @@ async function handleFirmDelete(event) {
 }
 
 function onListClick(event) {
+  const retry = event.target.closest('[data-action="retry-firm-save"]');
+  if (retry) {
+    const firm = firms.find((item) => item.key === retry.closest('.firms__item')?.dataset.key);
+    if (firm) queueFirmSave(firm);
+    return;
+  }
   if (event.target.closest("[data-action='delete-firm']")) {
     void handleFirmDelete(event);
     return;
@@ -376,7 +414,7 @@ if (user) {
   try {
     firms = await loadFirms();
   } catch (error) {
-    toast(error instanceof Error ? error.message : "Şirketler yüklenemedi.");
+    toast(error instanceof Error ? error.message : "Firmalar yüklenemedi.");
   }
   document.querySelector("#addFirmBtn").addEventListener("click", addFirm);
   document.querySelector("#firmSearch").addEventListener("input", (event) => {

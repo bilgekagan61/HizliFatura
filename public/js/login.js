@@ -19,16 +19,13 @@ toggle?.addEventListener("click", () => {
 
 document.querySelector(".login__forgot")?.addEventListener("click", async () => {
   const email = document.querySelector("#loginEmail").value.trim();
-  const linkWrap = document.querySelector("#loginResetLink");
   if (!email) {
     status.textContent = "E-posta girin.";
     status.classList.remove("is-ok");
-    if (linkWrap) linkWrap.hidden = true;
     return;
   }
   status.textContent = "";
   status.classList.remove("is-ok");
-  if (linkWrap) linkWrap.hidden = true;
   try {
     const result = await api("/api/oturum/sifre-unuttum", {
       method: "POST",
@@ -36,14 +33,6 @@ document.querySelector(".login__forgot")?.addEventListener("click", async () => 
     });
     status.textContent = result.message || "";
     status.classList.add("is-ok");
-    if (linkWrap && result.resetUrl) {
-      linkWrap.hidden = false;
-      linkWrap.replaceChildren();
-      const link = document.createElement("a");
-      link.href = result.resetUrl;
-      link.textContent = "Sıfırlama bağlantısını aç";
-      linkWrap.append(link);
-    }
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : "Sıfırlama isteği tamamlanamadı.";
   }

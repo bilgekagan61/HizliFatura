@@ -755,14 +755,21 @@ export function validateDraft(draft) {
   const warnings = sectorWarnings(draft, fieldRulesOf(firm));
   const issuer = issuerDetailsFromDraft(draft, firms);
   if (!draft.issueDate) warnings.push("Fatura tarihi bulunamadı");
-  if (!draft.issuerKey) warnings.push("Firma bulunamadı");
+  else {
+    const date = new Date(`${draft.issueDate}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.issueDate) || Number.isNaN(date.getTime())
+        || date.toISOString().slice(0, 10) !== draft.issueDate) warnings.push('Fatura tarihi geçersiz');
+  }
+  if (!firm) warnings.push("Firma bulunamadı");
   if (!issuer.issuerName) warnings.push("Kesen firma ünvanı yok");
   if (!issuer.issuerVkn) warnings.push("Kesen firma VKN yok");
   else if (!isValidVkn(issuer.issuerVkn)) warnings.push("Kesen firma VKN kontrol et");
   if (!issuer.issuerTaxOffice) warnings.push("Kesen firma vergi dairesi yok");
   if (draft.customerType === "company" && !draft.title) warnings.push("Alıcı unvanı bulunamadı");
   if (draft.customerType !== "company" && (!draft.firstName || !draft.lastName)) warnings.push("Ad soyad bulunamadı");
-  if (!draft.total) warnings.push("Fiyat bulunamadı");
+  if (!Number.isFinite(Number(draft.total)) || Number(draft.total) <= 0) warnings.push('Tutar sıfırdan büyük bir sayı olmalıdır');
+  const rules = fieldRulesOf(firm);
+  if (rules.plaka.shown && draft.plate && detectPlate([draft.plate]) !== normalizeText(draft.plate).replace(/\s/g, '')) warnings.push('Plaka kontrol et');
   if (!draft.taxId) warnings.push("TC/VKN yok");
   if (draft.taxId === DEFAULT_TAX_ID && draft.taxIdProvided !== true && draft.taxIdConfirmed !== true) warnings.push("TC/VKN yok, 11111111111 kullanılacak");
   if (draft.taxId && draft.taxId !== DEFAULT_TAX_ID) {

@@ -1,3 +1,146 @@
+.bulk-review__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+@media (max-width: 900px) {
+  .layout-split > .panel > .panel__header {
+    flex-wrap: wrap;
+  }
+
+  .layout-split .panel__header .actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  .layout-split .panel__header .actions button {
+    min-height: 40px;
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+.bulk-review__toolbar .switcher {
+  flex-wrap: wrap;
+}
+
+.bulk-review__hint {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.bulk-review__warnings {
+  margin: 8px 0 0;
+  padding-left: 16px;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.5;
+  min-width: 180px;
+  white-space: normal;
+}
+
+.bulk-review__row-warning {
+  background: #fffbeb;
+}
+
+#parsedTableBody select {
+  min-width: 145px;
+}
+
+#parsedTableBody .table__edit {
+  min-width: 80px;
+  padding: 5px;
+  border-radius: 4px;
+}
+
+#parsedTableBody .table__edit:focus {
+  outline: 2px solid var(--accent);
+  background: white;
+}
+
+.bulk-edit {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.bulk-edit__body {
+  padding: 18px;
+  display: grid;
+  gap: 18px;
+}
+
+.bulk-edit__grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.bulk-edit__grid label {
+  display: grid;
+  grid-column: span 3;
+  min-width: 0;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.bulk-edit__grid .bulk-edit__field--short {
+  grid-column: span 2;
+  width: 100%;
+  max-width: 220px;
+}
+
+.bulk-edit__grid .bulk-edit__field--wide {
+  grid-column: span 4;
+}
+
+.bulk-edit__grid .bulk-edit__field--full {
+  grid-column: 1 / -1;
+}
+
+.bulk-edit__grid input[name="total"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bulk-edit__grid [hidden] {
+  display: none;
+}
+
+.bulk-edit__confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.bulk-edit__confirm input {
+  width: 16px;
+  min-height: 16px;
+}
+
+#draftSourceText {
+  max-height: 200px;
+  overflow: auto;
+  padding: 12px;
+  background: #f1f5f9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .bulk-edit__grid { grid-template-columns: 1fr; }
+  .bulk-edit__grid label,
+  .bulk-edit__grid .bulk-edit__field--short,
+  .bulk-edit__grid .bulk-edit__field--wide {
+    grid-column: 1 / -1;
+  }
+}
+
 .sheets {
   width: min(760px, calc(100vw - 32px));
 }

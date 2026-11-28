@@ -37,7 +37,7 @@
             <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
             <a class="topnav__page" href="manual.html">Manuel Fatura</a>
             <a class="topnav__page" href="archive.html">Faturalar</a>
-            <a class="topnav__page" href="firms.html">Şirketler</a>
+            <a class="topnav__page" href="firms.html">Firmalar</a>
             <a class="topnav__page" href="statistics.html">İstatistikler</a>
           </nav>
         </div>
@@ -96,6 +96,10 @@
                 <i data-lucide="sliders-horizontal"></i>
                 <span>Arayüz ayarları</span>
               </button>
+              <button class="account-menu__item" type="button" data-section="sessions">
+                <i data-lucide="monitor-smartphone"></i>
+                <span>Aktif oturumlar</span>
+              </button>
               <button class="account-menu__item" type="button" data-section="notices">
                 <i data-lucide="bell"></i>
                 <span>Bildirimler</span>
@@ -119,7 +123,7 @@
                     <span>E-posta</span>
                     <input id="accountEmail" type="email" readonly />
                   </label>
-                  <label>
+                  <label class="account-form__field--role">
                     <span>Rol</span>
                     <input id="accountRole" readonly />
                   </label>
@@ -142,6 +146,17 @@
                     <button class="btn btn--primary" type="submit">Parolayı güncelle</button>
                   </div>
                 </form>
+                <div id="adminRecovery" hidden>
+                  <h3>Kullanıcı parolasını sıfırla</h3>
+                  <p>Hesap sahibi için tek kullanımlık bağlantı oluşturun.</p>
+                  <form id="adminRecoveryForm" class="account-form account-form--stack">
+                    <label><span>Kullanıcının e-posta adresi</span><input name="email" type="email" maxlength="254" autocomplete="off" required /></label>
+                    <label><span>Sizin mevcut parolanız</span><input name="currentPassword" type="password" maxlength="1024" autocomplete="current-password" required /></label>
+                    <p id="adminRecoveryStatus" class="form__status" role="status"></p>
+                    <a id="adminRecoveryLink" hidden></a>
+                    <div class="account-form__actions"><button class="btn btn--primary" type="submit">Sıfırlama bağlantısı oluştur</button></div>
+                  </form>
+                </div>
               </section>
               <section class="account-section" data-section="interface" hidden>
                 <p class="account-section__kicker">Hesabım</p>
@@ -152,6 +167,21 @@
                   <label><input type="radio" name="density" value="rahat" /> Rahat</label>
                   <label><input type="radio" name="density" value="siki" /> Sıkı</label>
                 </fieldset>
+              </section>
+              <section class="account-section" data-section="sessions" hidden>
+                <p class="account-section__kicker">Hesabım</p>
+                <div class="account-sessions__header">
+                  <h2>Aktif oturumlar</h2>
+                  <div class="account-sessions__actions">
+                    <button class="btn btn--text" id="refreshSessionsBtn" type="button">Yenile</button>
+                    <button class="btn btn--text account-session__close" id="closeOtherSessionsBtn" type="button" disabled>Diğer tüm oturumları kapat</button>
+                  </div>
+                </div>
+                <p class="account-section__lead">Hesabınızla giriş yapılan tarayıcıları ve son etkinlik zamanlarını görün.</p>
+                <p class="account-sessions__note">30 dakika işlem yapılmayan oturumlar otomatik kapanır. Aynı tarayıcıdaki sekmeler tek oturum olarak görünür.</p>
+                <p class="account-sessions__note">Diğer oturumları kapattığınızda bu oturum açık kalır. Kapatılan oturumlar sonraki işlemde yeniden giriş ister.</p>
+                <p id="sessionsStatus" class="form__status" role="status" aria-live="polite"></p>
+                <ul id="activeSessionList" class="account-sessions" aria-label="Aktif oturumlar"></ul>
               </section>
               <section class="account-section" data-section="notices" hidden>
                 <p class="account-section__kicker">Hesabım</p>
@@ -178,7 +208,7 @@
       <footer class="footer">
         <nav class="footer__links" aria-label="Alt bağlantılar">
           <a href="archive.html">Faturalar</a>
-          <a href="firms.html">Şirketler</a>
+          <a href="firms.html">Firmalar</a>
           <a href="help.html">Yardım</a>
           <a href="account.html">Hesabım</a>
         </nav>

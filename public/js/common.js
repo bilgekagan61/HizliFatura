@@ -1,16 +1,20 @@
+export { csvEscape } from './csv.js';
+import { createAutosave } from './autosave.js';
+
 export const SERVICE_NAME = "DANIŞMANLIK HİZMET BEDELİ";
 export const DEFAULT_TAX_ID = "11111111111";
 export const DEFAULT_CITY = "ANKARA";
 export const DEFAULT_DISTRICT = "MERKEZ";
 export const DEFAULT_VAT_RATE = 20;
 
-const firmSaveTimers = new Map();
+const firmAutosave = createAutosave(persistFirm);
 
 export async function api(path, options = {}) {
   const response = await fetch(path, {
     ...options,
     headers: {
       Accept: "application/json",
+      'X-HF-Request': '1',
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
     },
@@ -99,13 +103,38 @@ export async function redirectIfSignedIn() {
   }
 }
 
-export function toast(message) {
+export function toast(message, { duration = 0 } = {}) {
   const node = document.querySelector("#toast");
   if (!node) return;
-  node.textContent = message;
+  const text = document.createElement('span');
+  text.className = 'toast__message';
+  text.textContent = message;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'toast__close';
+  close.textContent = 'Kapat';
+  close.setAttribute('aria-label', 'Bildirimi kapat');
+  close.addEventListener('click', () => { clearTimeout(toast.timer); node.classList.remove('is-visible'); });
+  node.replaceChildren(text, close);
   node.classList.add("is-visible");
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => node.classList.remove("is-visible"), 2400);
+  if (duration > 0) toast.timer = setTimeout(() => node.classList.remove("is-visible"), duration);
+}
+
+export function showNotice(node, message, kind = 'success') {
+  if (!node) return;
+  node.className = `notice notice--${kind}`;
+  const text = document.createElement('span');
+  text.className = 'notice__text';
+  text.textContent = message;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'notice__close';
+  close.textContent = 'Kapat';
+  close.setAttribute('aria-label', 'Mesajı kapat');
+  close.addEventListener('click', () => { node.hidden = true; });
+  node.replaceChildren(text, close);
+  node.hidden = false;
 }
 
 export function localDateValue(date = new Date()) {
@@ -176,10 +205,6 @@ export function escapeHtml(value) {
 
 export function escapeAttr(value) {
   return escapeHtml(value).replace(/`/g, "&#096;");
-}
-
-export function csvEscape(value) {
-  return `"${String(value ?? "").replace(/"/g, '""')}"`;
 }
 
 export function slug(value) {
@@ -258,16 +283,12 @@ export async function persistFirm(firm) {
   return firm;
 }
 
-export function scheduleFirmSave(firm, afterSave) {
-  clearTimeout(firmSaveTimers.get(firm.key));
-  firmSaveTimers.set(firm.key, setTimeout(async () => {
-    try {
-      const saved = await persistFirm(firm);
-      if (saved && afterSave) afterSave(saved);
-    } catch (error) {
-      toast(error instanceof Error ? error.message : "Firma kaydedilemedi.");
-    }
-  }, 400));
+export function scheduleFirmSave(firm, afterSave, onState) {
+  firmAutosave.schedule(firm, afterSave, onState);
+}
+
+export function firmSaveStatus(firm) {
+  return firmAutosave.status(firm);
 }
 
 export function withLocalDetails(saved, source) {
@@ -740,5 +761,7 @@ function initTopnav() {
   });
 }
 
-applyDensity(readDensity());
-initTopnav();
+if (typeof document !== 'undefined') {
+  applyDensity(readDensity());
+  initTopnav();
+}

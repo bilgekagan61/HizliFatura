@@ -15,6 +15,7 @@ import {
   localDateValue,
   paintIcons,
   requireSession,
+  showNotice,
   slug,
   toast,
 } from "./common.js";
@@ -286,7 +287,7 @@ async function releaseGibTestSessions() {
     try {
       await fetch("/api/gib/test-user", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "application/json", 'X-HF-Request': '1' },
         body: JSON.stringify({ sessionId }),
       });
     } catch {
@@ -304,7 +305,7 @@ async function loadGibTestUser() {
     for (const { firm } of groups) {
       const response = await fetch("/api/gib/test-user", {
         method: "POST",
-        headers: { Accept: "application/json" },
+        headers: { Accept: "application/json", 'X-HF-Request': '1' },
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "GİB test kullanıcısı alınamadı.");
@@ -343,7 +344,7 @@ async function submitGibDrafts(event) {
       try {
         const response = await fetch("/api/gib/drafts", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          headers: { "Content-Type": "application/json", Accept: "application/json", 'X-HF-Request': '1' },
           body: JSON.stringify({
             firmKey: firm.key,
             userCode,
@@ -676,9 +677,19 @@ function bindArchive() {
 
 const sessionUser = await requireSession();
 if (sessionUser) {
-  requestedInvoiceId = new URLSearchParams(location.search).get("id")?.trim() || "";
-  nodes.archiveStartDate.value = localDateValue();
-  nodes.archiveEndDate.value = localDateValue();
+  const pageParams = new URLSearchParams(location.search);
+  requestedInvoiceId = pageParams.get("id")?.trim() || "";
+  const saved = pageParams.get('saved');
+  const savedDate = /^\d{4}-\d{2}-\d{2}$/.test(pageParams.get('date') || '') ? pageParams.get('date') : '';
+  nodes.archiveStartDate.value = savedDate || localDateValue();
+  nodes.archiveEndDate.value = savedDate || localDateValue();
+  if (['created', 'updated'].includes(saved)) {
+    const message = saved === 'updated' ? 'Fatura taslağı güncellendi.' : 'Fatura taslağı kaydedildi.';
+    const review = pageParams.get('review') === '1';
+    showNotice(document.querySelector('#archiveNotice'), review ? `${message} Kontrol bekleyen alanları düzenleyebilirsiniz.` : message, review ? 'warning' : 'success');
+    for (const key of ['saved', 'review', 'date']) pageParams.delete(key);
+    history.replaceState(null, '', `${location.pathname}${pageParams.size ? `?${pageParams}` : ''}${location.hash}`);
+  }
   try {
     firms = await loadFirms();
     renderFirmFilter();

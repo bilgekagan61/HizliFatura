@@ -5,11 +5,33 @@
   padding: 14px;
 }
 
+#statsRetryBtn[hidden] { display: none; }
+
 .stats__filters label {
   display: grid;
   gap: 6px;
-  min-width: min(220px, 100%);
-  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 180px;
+}
+
+.stats__filters .stats__filter--firm {
+  flex-basis: 320px;
+}
+
+.stats__filters .stats__filter--status {
+  flex-basis: 200px;
+}
+
+@media (max-width: 520px) {
+  .stats__filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stats__filters input[type="date"] {
+    max-width: 190px;
+  }
 }
 
 .stats__filters > label > span {

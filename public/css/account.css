@@ -70,21 +70,29 @@
 
 .account-form {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 320px) minmax(0, 360px);
+  width: 100%;
+  max-width: 694px;
   gap: 14px;
   margin-top: 22px;
 }
 
 .account-form--stack {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   max-width: 420px;
 }
 
 .account-form label {
   display: grid;
+  min-width: 0;
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
+}
+
+.account-form__field--role {
+  width: 100%;
+  max-width: 240px;
 }
 
 .account-form input[readonly] {
@@ -138,6 +146,86 @@
   margin-top: 18px;
 }
 
+.account-sessions__header,
+.account-session__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.account-sessions__note {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.account-sessions__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-session__close {
+  color: #b91c1c;
+}
+
+.account-session__close:hover {
+  color: #991b1b;
+  background: #fef2f2;
+}
+
+.account-session__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.account-sessions {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin-top: 18px;
+}
+
+.account-session {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.account-session__badge {
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.account-session__details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+}
+
+.account-session__details dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.account-session__details dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
 html.is-density-tight .account-body {
   padding: 14px;
 }
@@ -177,6 +265,7 @@ html.is-density-tight .account-form {
   }
 
   .account-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 420px;
   }
 }

@@ -1,0 +1,88 @@
+import { createHash, randomBytes } from "node:crypto";
+
+export const PASSWORD_RECOVERY_MESSAGE = "Parolanızı sıfırlamak için sistem yöneticinizle iletişime geçin.";
+
+function httpError(statusCode, message) {
+  return Object.assign(new Error(message), { statusCode });
+}
+
+function tokenDigest(token) {
+  return `reset-v1:${createHash("sha256").update(token).digest("hex")}`;
+}
+
+// Keep the public response independent of whether an account exists.
+export function requestPasswordReset() {
+  return { message: PASSWORD_RECOVERY_MESSAGE };
+}
+
+export function createPasswordRecovery({ query, hashPassword, verifyPassword, invalidateSessions }) {
+  async function issuePasswordReset(actor, email, currentPassword) {
+    if (actor?.roleCode !== "sistem_yoneticisi") {
+      throw httpError(403, "Sıfırlama bağlantısını yalnızca sistem yöneticisi oluşturabilir.");
+    }
+    const login = String(email || "").trim();
+    if (!login || login.length > 254) throw httpError(400, "Geçerli bir e-posta adresi girin.");
+    const secret = String(currentPassword || "");
+    if (!secret || secret.length > 1024) throw httpError(400, "Mevcut parolanızı girin.");
+
+    const admin = await query("SELECT parola_ozeti FROM kullanici WHERE id = $1", [actor.id]);
+    if (!admin.rows[0] || !(await verifyPassword(secret, admin.rows[0].parola_ozeti))) {
+      throw httpError(403, "Mevcut parola doğrulanamadı.");
+    }
+
+    const token = randomBytes(32).toString("base64url");
+    const result = await query(`
+      WITH updated AS (
+        UPDATE kullanici
+        SET sifre_sifirlama_jetonu = $2,
+            sifre_sifirlama_bitis = now() + interval '30 minutes',
+            guncellenme = now()
+        WHERE lower(eposta) = lower($1)
+        RETURNING id
+      )
+      INSERT INTO islem_kaydi (kullanici_id, islem, varlik_turu, varlik_id, sonuc, ozet)
+      SELECT $3, 'parola_sifirlama_baglantisi', 'kullanici', id, 'basarili',
+             'Yönetici tek kullanımlık parola sıfırlama bağlantısı oluşturdu.'
+      FROM updated
+      RETURNING varlik_id AS id
+    `, [login, tokenDigest(token), actor.id]);
+    if (!result.rows.length) throw httpError(404, "Kullanıcı bulunamadı.");
+    return { resetPath: `reset.html#token=${token}`, expiresInMinutes: 30 };
+  }
+
+  async function resetPassword(token, newPassword) {
+    const rawToken = String(token || "");
+    if (!/^[A-Za-z0-9_-]{43}$/.test(rawToken)) {
+      throw httpError(400, "Sıfırlama bağlantısı geçersiz veya süresi dolmuş.");
+    }
+    const nextPassword = String(newPassword || "");
+    if (nextPassword.length < 8 || nextPassword.length > 1024) {
+      throw httpError(400, "Yeni parola 8 ile 1024 karakter arasında olmalıdır.");
+    }
+    const passwordHash = await hashPassword(nextPassword);
+    // Consume the token and change the password in the same statement. Concurrent
+    // requests cannot reuse a token or overwrite a newer recovery request.
+    const result = await query(`
+      WITH updated AS (
+        UPDATE kullanici
+        SET parola_ozeti = $2,
+            sifre_sifirlama_jetonu = NULL,
+            sifre_sifirlama_bitis = NULL,
+            guncellenme = now()
+        WHERE sifre_sifirlama_jetonu = $1
+          AND sifre_sifirlama_bitis > now()
+        RETURNING id
+      )
+      INSERT INTO islem_kaydi (kullanici_id, islem, varlik_turu, varlik_id, sonuc, ozet)
+      SELECT id, 'parola_sifirla', 'kullanici', id, 'basarili', 'Parola sıfırlandı.'
+      FROM updated
+      RETURNING kullanici_id AS id
+    `, [tokenDigest(rawToken), passwordHash]);
+    if (!result.rows.length) {
+      throw httpError(400, "Sıfırlama bağlantısı geçersiz veya süresi dolmuş.");
+    }
+    for (const row of result.rows) invalidateSessions(row.id);
+  }
+
+  return { issuePasswordReset, resetPassword };
+}

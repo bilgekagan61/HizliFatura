@@ -1,0 +1,184 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { handleApi } from '../server/api.mjs';
+import { sendJson } from '../server/http.mjs';
+import { pool } from '../server/db.mjs';
+import { createSession, hashPassword } from '../server/accounts.mjs';
+
+test('HTTP API security flow', async (t) => {
+  const oldPort = process.env.PORT;
+  const oldOrigin = process.env.APP_ORIGIN;
+  delete process.env.APP_ORIGIN;
+  const server = createServer(async (request, response) => {
+    try {
+      await handleApi(request, response, new URL(request.url, 'http://localhost'));
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  process.env.PORT = String(server.address().port);
+  const base = `http://127.0.0.1:${process.env.PORT}`;
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    if (oldPort === undefined) delete process.env.PORT; else process.env.PORT = oldPort;
+    if (oldOrigin === undefined) delete process.env.APP_ORIGIN; else process.env.APP_ORIGIN = oldOrigin;
+  });
+  const adminHash = await hashPassword('admin-password');
+  let actor = { id: '1', kullanici_adi: 'admin', rol_id: 'sistem_yoneticisi', rol_ad: 'Yönetici' };
+  let resetDigest;
+  let consumed = false;
+  t.mock.method(pool, 'query', async (sql, params) => {
+    if (sql.includes('WHERE kullanici.id = $1')) return { rows: [{ ...actor, id: String(params[0]) }] };
+    if (sql.includes('WHERE lower(kullanici.eposta)')) return { rows: [{ ...actor, parola_ozeti: adminHash }] };
+    if (sql.startsWith('SELECT parola_ozeti')) return { rows: [{ parola_ozeti: adminHash }] };
+    if (sql.includes('WHERE lower(eposta)')) {
+      resetDigest = params[1];
+      return { rows: [{ id: '2' }] };
+    }
+    if (sql.includes('WHERE sifre_sifirlama_jetonu = $1')) {
+      if (params[0] !== resetDigest || consumed) return { rows: [] };
+      consumed = true;
+      return { rows: [{ id: '2' }] };
+    }
+    throw new Error('unexpected database query');
+  });
+  const headers = { 'Content-Type': 'application/json', 'X-HF-Request': '1', Origin: base };
+  const post = (path, body, extra = {}) => fetch(base + path, { method: 'POST', headers: { ...headers, ...extra }, body: JSON.stringify(body) });
+
+  await t.test('forged origins, missing headers and wrong body types are rejected', async () => {
+    assert.equal((await post('/api/oturum', {}, { Origin: 'https://attacker.example' })).status, 403);
+    assert.equal((await post('/api/oturum', {}, { 'X-HF-Request': '' })).status, 403);
+    assert.equal((await post('/api/oturum', {}, { 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal((await post('/api/oturum', null)).status, 400);
+  });
+  await t.test('public recovery does not issue a reset token', async () => {
+    const response = await post('/api/oturum/sifre-unuttum', { email: 'user@example.test' });
+    assert.equal(response.status, 200);
+    assert.deepEqual(Object.keys(await response.json()), ['message']);
+    assert.equal(resetDigest, undefined);
+  });
+  await t.test('anonymous and view-only accounts cannot issue links', async () => {
+    assert.equal((await post('/api/kullanicilar/sifre-sifirlama', {})).status, 401);
+    const session = createSession({ id: '1' }, false);
+    actor = { ...actor, rol_id: 'goruntuleme' };
+    assert.equal((await post('/api/kullanicilar/sifre-sifirlama', {}, { Cookie: `hf_session=${session.token}` })).status, 403);
+    actor = { ...actor, rol_id: 'sistem_yoneticisi' };
+  });
+  await t.test('administrator reauthenticates and issues a usable single-use link', async () => {
+    const session = createSession({ id: '1' }, false);
+    const cookie = { Cookie: `hf_session=${session.token}` };
+    assert.equal((await post('/api/kullanicilar/sifre-sifirlama', { email: 'user@example.test', currentPassword: 'wrong' }, cookie)).status, 403);
+    const issued = await post('/api/kullanicilar/sifre-sifirlama', { email: 'user@example.test', currentPassword: 'admin-password' }, cookie);
+    assert.equal(issued.status, 201);
+    const result = await issued.json();
+    const token = result.resetPath.split('#token=')[1];
+    const targetSession = createSession({ id: '2' }, false);
+    assert.equal((await post('/api/oturum/sifre-sifirla', { token, newPassword: 'new-password' })).status, 200);
+    assert.equal((await post('/api/oturum/sifre-sifirla', { token, newPassword: 'other-password' })).status, 400);
+    const current = await fetch(base + '/api/oturum', { headers: { Cookie: `hf_session=${targetSession.token}` } });
+    assert.equal((await current.json()).user, null);
+  });
+
+  await t.test('active session API requires authentication and isolates users', async () => {
+    assert.equal((await fetch(base + '/api/hesap/oturumlar')).status, 401);
+    const own = createSession({ id: '90' }, false, { ipAddress: '192.0.2.90' });
+    const other = createSession({ id: '91' }, false, { ipAddress: '192.0.2.91' });
+    // A query parameter cannot change which user's sessions are returned.
+    const response = await fetch(base + '/api/hesap/oturumlar?userId=91', { headers: { Cookie: `hf_session=${own.token}` } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const payload = await response.json();
+    assert.equal(payload.sessions.length, 1);
+    assert.equal(payload.sessions[0].ipAddress, '192.0.2.90');
+    assert.equal(payload.sessions[0].current, true);
+    assert.ok(!JSON.stringify(payload).includes(own.token));
+    const others = await fetch(base + '/api/hesap/oturumlar', { headers: { Cookie: `hf_session=${other.token}` } });
+    assert.equal((await others.json()).sessions[0].ipAddress, '192.0.2.91');
+  });
+
+  await t.test('login records browser metadata and logout removes that session', async () => {
+    const login = await post('/api/oturum', { email: 'admin@example.test', password: 'admin-password' }, {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36',
+      'X-Forwarded-For': 'attacker-controlled-address',
+    });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const getSessions = () => fetch(base + '/api/hesap/oturumlar', { headers: { Cookie: cookie } });
+    const payload = await (await getSessions()).json();
+    assert.equal(payload.sessions[0].device, 'Chrome · Windows');
+    assert.equal(payload.sessions[0].ipAddress, '127.0.0.1');
+    const logout = await fetch(base + '/api/oturum', { method: 'DELETE', headers: { ...headers, Cookie: cookie } });
+    assert.equal(logout.status, 200);
+    assert.equal((await getSessions()).status, 401);
+  });
+
+  const sessionList = async (session) => {
+    const response = await fetch(base + '/api/hesap/oturumlar', { headers: { Cookie: `hf_session=${session.token}` } });
+    return (await response.json()).sessions;
+  };
+  const removeSession = (session, path, extra = {}) => fetch(base + path, {
+    method: 'DELETE', headers: { ...headers, Cookie: `hf_session=${session.token}`, ...extra },
+  });
+
+  await t.test('session revocation requires authentication and CSRF protection', async () => {
+    const current = createSession({ id: 'revoke-api-owner' }, false);
+    const [row] = await sessionList(current);
+    const path = `/api/hesap/oturumlar/${row.id}`;
+    assert.equal((await fetch(base + path, { method: 'DELETE', headers })).status, 401);
+    assert.equal((await fetch(base + '/api/hesap/oturumlar', { method: 'DELETE', headers })).status, 401);
+    assert.equal((await removeSession(current, path, { 'X-HF-Request': '' })).status, 403);
+    assert.equal((await removeSession(current, '/api/hesap/oturumlar', { Origin: 'https://attacker.example' })).status, 403);
+    assert.equal((await sessionList(current)).length, 1);
+  });
+
+  await t.test('single revocation cannot affect another user and invalidates the chosen cookie', async () => {
+    const current = createSession({ id: 'single-api-owner' }, false);
+    const target = createSession({ id: 'single-api-owner' }, true);
+    const foreign = createSession({ id: 'single-api-foreign' }, false);
+    const [foreignRow] = await sessionList(foreign);
+    assert.equal((await removeSession(current, `/api/hesap/oturumlar/${foreignRow.id}`)).status, 404);
+    assert.equal((await removeSession(current, `/api/hesap/oturumlar/${target.token}`)).status, 404);
+    const rows = await sessionList(current);
+    const targetRow = rows.find((row) => !row.current);
+    const closed = await removeSession(current, `/api/hesap/oturumlar/${targetRow.id}`);
+    assert.equal(closed.status, 200);
+    assert.equal(closed.headers.get('set-cookie'), null);
+    assert.deepEqual(await closed.json(), { ok: true, current: false });
+    const revoked = await fetch(base + '/api/hesap/oturumlar', { headers: { Cookie: `hf_session=${target.token}` } });
+    assert.equal(revoked.status, 401);
+    assert.equal((await sessionList(current)).length, 1);
+    assert.equal((await sessionList(foreign)).length, 1);
+    assert.equal((await removeSession(current, `/api/hesap/oturumlar/${targetRow.id}`)).status, 404);
+    const self = await removeSession(current, `/api/hesap/oturumlar/${rows.find((row) => row.current).id}`);
+    assert.equal(self.status, 200);
+    assert.match(self.headers.get('set-cookie'), /hf_session=;.*Max-Age=0/);
+    assert.equal((await self.json()).current, true);
+    assert.equal((await removeSession(current, '/api/hesap/oturumlar')).status, 401);
+  });
+
+  await t.test('bulk revocation keeps the current session and other users signed in', async () => {
+    const current = createSession({ id: 'bulk-api-owner' }, false);
+    const target = createSession({ id: 'bulk-api-owner' }, true);
+    createSession({ id: 'bulk-api-owner' }, false);
+    const foreign = createSession({ id: 'bulk-api-foreign' }, false);
+    actor = { ...actor, rol_id: 'goruntuleme' };
+    const response = await removeSession(current, '/api/hesap/oturumlar');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('set-cookie'), null);
+    assert.deepEqual(await response.json(), { ok: true, closedCount: 2 });
+    const remaining = await sessionList(current);
+    assert.equal(remaining.length, 1);
+    assert.equal(remaining[0].current, true);
+    assert.equal((await sessionList(foreign)).length, 1);
+    const revoked = await fetch(base + '/api/hesap/oturumlar', { headers: { Cookie: `hf_session=${target.token}` } });
+    assert.equal(revoked.status, 401);
+    const repeated = await removeSession(current, '/api/hesap/oturumlar');
+    assert.deepEqual(await repeated.json(), { ok: true, closedCount: 0 });
+    actor = { ...actor, rol_id: 'sistem_yoneticisi' };
+  });
+});
