@@ -1,9 +1,12 @@
 import {
-  extractSpreadsheetGid,
-  extractSpreadsheetId,
-  filterGoogleSheetRowsByDate,
-  mapGoogleSheetRows,
+  mapEditedSheetRows,
+  mapSheetGridColumn,
+  moveSheetGridColumn,
   parseSheetClipboard,
+  prepareSheetGrid,
+  removeSheetGridColumn,
+  REQUIRED_SHEET_FIELDS,
+  SHEET_FIELDS,
 } from "/sheet-mapper.mjs";
 import {
   DEFAULT_TAX_ID,
@@ -16,14 +19,15 @@ import {
   issuerDetailsFromDraft,
   loadFirms,
   localDateValue,
-  normalizeText,
   paintIcons,
   requireSession,
   toast,
   withLocalDetails,
 } from "./common.js";
-import { FIELD_LABELS, fieldRulesOf } from "./fields.js";
+import { FIELD_LABELS, fieldRulesOf, isSheetDraft } from "./fields.js";
+import { invoiceNote } from './invoice-details.js';
 import { applyDraftEdits, draftSummary, filterDrafts } from './bulk-review.js';
+import { bindSheetColumnDrag } from './sheet-column-drag.js';
 import {
   parseBulkText,
   revalidateDrafts,
@@ -77,16 +81,7 @@ FEVZİ ÜNVER
 TC:24397745832
 KESTEL`;
 
-const SHEET_GRID_COLUMNS = ["timestamp", "plate", "city", "district", "firstName", "lastName", "phone", "taxId", "total", "issuer"];
-const SHEET_GRID_HEADERS = [
-  "Zaman damgası", "Plaka", "Şehir", "İstasyon", "Ödeme yapan kişi adı",
-  "Ödeme yapan kişi soy adı", "Telefon numarası", "TC Kimlik No", "Tutar", "Satış kanalı",
-];
-const FULL_SHEET_HEADERS = [
-  "Zaman damgası", "PERSONEL ADI", "RUHSAT SERİ NO", "PLAKA", "ŞEHİR", "TARİH", "SAAT", "İSTASYON",
-  "ÇAĞRI KANALI", "ÖDEME YAPAN KİŞİ ADI", "ÖDEME YAPAN KİŞİ SOY ADI", "RANDEVUYA GİDECEK KİŞİ ADI SOY ADI",
-  "TELEFON NUMARASI", "TC KİMLİK NO", "TUTAR", "MAİL ADRESİ", "SATIŞ KANALI", "MUAYENE TÜRÜ",
-];
+const SHEET_PAGE_SIZE = 40;
 
 let firms = [];
 let invoices = [];
@@ -94,16 +89,17 @@ let parsedDrafts = [];
 let draftFilter = 'all';
 let editingDraftId = '';
 let savingDrafts = false;
-let googleSheetsConfig = { configured: false, clientId: "" };
-let googleSheetsAccessToken = "";
-let googleSheetsTokenExpiresAt = 0;
-let sheetsImportMode = "paste";
-let sheetsGridRows = [];
+let sheetsPage = 0;
+let editingSheetColumn = null;
+let cancelSheetColumnDrag;
+let sheetsGrid = prepareSheetGrid([]);
 
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const nodes = {
   bulkDate: document.querySelector("#bulkDate"),
   bulkDefaultFirm: document.querySelector("#bulkDefaultFirm"),
+  bulkSeparator: document.querySelector("#bulkSeparator"),
+  bulkServiceName: document.querySelector("#bulkServiceName"),
   bulkInput: document.querySelector("#bulkInput"),
   parseBulkBtn: document.querySelector("#parseBulkBtn"),
   openSheetsBtn: document.querySelector("#openSheetsBtn"),
@@ -116,291 +112,253 @@ const nodes = {
   draftEditForm: document.querySelector('#draftEditForm'),
   sheetsDialog: document.querySelector("#sheetsDialog"),
   sheetsForm: document.querySelector("#sheetsForm"),
-  sheetsPasteFields: document.querySelector("#sheetsPasteFields"),
+  sheetsServiceName: document.querySelector("#sheetsServiceName"),
+  sheetsHeaderMode: document.querySelector("#sheetsHeaderMode"),
   sheetsPasteGrid: document.querySelector("#sheetsPasteGrid"),
+  sheetsGridHeader: document.querySelector("#sheetsGridHeader"),
+  sheetsColumnDialog: document.querySelector("#sheetsColumnDialog"),
+  sheetsColumnForm: document.querySelector("#sheetsColumnForm"),
+  sheetsRemoveColumnBtn: document.querySelector("#sheetsRemoveColumnBtn"),
+  sheetsCancelColumnBtn: document.querySelector("#sheetsCancelColumnBtn"),
   sheetsPasteGridBody: document.querySelector("#sheetsPasteGridBody"),
   sheetsGridCount: document.querySelector("#sheetsGridCount"),
+  sheetsGridPager: document.querySelector("#sheetsGridPager"),
+  sheetsPageLabel: document.querySelector("#sheetsPageLabel"),
+  sheetsPreviousPage: document.querySelector("#sheetsPreviousPage"),
+  sheetsNextPage: document.querySelector("#sheetsNextPage"),
+  sheetsAddColumnBtn: document.querySelector("#sheetsAddColumnBtn"),
+  sheetsAddRowBtn: document.querySelector("#sheetsAddRowBtn"),
   sheetsGridClearBtn: document.querySelector("#sheetsGridClearBtn"),
-  sheetsLinkFields: document.querySelector("#sheetsLinkFields"),
-  sheetsUrl: document.querySelector("#sheetsUrl"),
-  sheetsTabName: document.querySelector("#sheetsTabName"),
-  sheetsFilterDate: document.querySelector("#sheetsFilterDate"),
   sheetsFormStatus: document.querySelector("#sheetsFormStatus"),
-  sheetsImportBtn: document.querySelector("#sheetsImportBtn"),
-  sheetsImportLabel: document.querySelector("#sheetsImportLabel"),
   sheetsCloseBtn: document.querySelector("#sheetsCloseBtn"),
   sheetsSecondaryCloseBtn: document.querySelector("#sheetsSecondaryCloseBtn"),
 };
 
 function openSheetsDialog() {
-  setSheetsImportMode("paste");
+  sheetsPage = 0;
+  nodes.sheetsFormStatus.textContent = "";
+  nodes.sheetsServiceName.value = nodes.bulkServiceName.value;
   renderSheetsGrid();
   nodes.sheetsDialog.showModal();
   nodes.sheetsPasteGrid.focus();
 }
 
-async function importGoogleSheet(event) {
-  event.preventDefault();
-  if (sheetsImportMode === "paste") {
-    importPastedSheetData();
-    return;
-  }
-
-  const spreadsheetId = extractSpreadsheetId(nodes.sheetsUrl.value);
-  if (!spreadsheetId) {
-    nodes.sheetsFormStatus.textContent = "Geçerli bir Google Sheets bağlantısı girin.";
-    return;
-  }
-  if (!googleSheetsConfig.configured || !googleSheetsConfig.clientId) {
-    nodes.sheetsFormStatus.textContent = "Google OAuth istemci kimliği ayarlanmadan özel tablo okunamaz.";
-    return;
-  }
-
-  setSheetsImportBusy(true, "Google hesabı bekleniyor...");
-  try {
-    const accessToken = await authorizeGoogleSheets();
-    const range = await resolveGoogleSheetRange(spreadsheetId, nodes.sheetsUrl.value, nodes.sheetsTabName.value, accessToken);
-    setSheetsImportBusy(true, "Satırlar okunuyor...");
-
-    const endpoint = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}?majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`;
-    const response = await fetch(endpoint, {
-      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      if (response.status === 401) {
-        googleSheetsAccessToken = "";
-        googleSheetsTokenExpiresAt = 0;
-      }
-      throw new Error(payload?.error?.message || "Google Sheets verileri alınamadı.");
-    }
-
-    const rows = mapGoogleSheetRows(payload.values, { spreadsheetId, range, defaultTaxId: DEFAULT_TAX_ID });
-    completeSheetsImport(rows, "Google Sheets");
-  } catch (error) {
-    nodes.sheetsFormStatus.textContent = googleSheetsErrorMessage(error);
-  } finally {
-    setSheetsImportBusy(false);
-  }
+function updateServiceName(value) {
+  const serviceName = value.trim().replace(/\s+/g, " ");
+  nodes.bulkServiceName.value = serviceName;
+  nodes.sheetsServiceName.value = serviceName;
+  for (const draft of parsedDrafts) draft.serviceName = serviceName;
+  revalidateDrafts(parsedDrafts, invoices);
+  renderParsedTable();
 }
 
-function importPastedSheetData() {
+function importEditedSheetData(event) {
+  event.preventDefault();
   nodes.sheetsFormStatus.textContent = "";
   try {
-    const populatedRows = sheetsGridRows.filter(hasSheetsGridData);
-    if (!populatedRows.length) throw new Error("Sheet hücrelerini tabloya yapıştırın.");
-    const values = [SHEET_GRID_HEADERS, ...populatedRows.map((row) => SHEET_GRID_COLUMNS.map((field) => row[field] || ""))];
-    const rows = mapGoogleSheetRows(values, {
-      defaultTaxId: DEFAULT_TAX_ID,
-      range: "PASTE",
-      sourceType: "sheet-paste",
-      sourceKeyPrefix: "SHEET_PASTE",
-    });
-    completeSheetsImport(rows, "Yapıştırılan veriler");
+    const rows = mapEditedSheetRows(sheetsGrid, { defaultTaxId: DEFAULT_TAX_ID });
+    if (!rows.length) throw new Error("Fatura alanlarına eşlenmiş dolu bir satır ekleyin.");
+    parsedDrafts = rows.map((row, index) => sheetRowToDraft(row, index + 1));
+    updateServiceName(nodes.sheetsServiceName.value);
+    nodes.sheetsDialog.close();
+    toast(`${rows.length} Sheets kaydı çözümlendi.`);
   } catch (error) {
-    nodes.sheetsFormStatus.textContent = googleSheetsErrorMessage(error);
+    nodes.sheetsFormStatus.textContent = error.message;
   }
 }
 
 function handleSheetsGridPaste(event) {
+  if (event.target.closest("input, select")) return;
   const text = event.clipboardData?.getData("text/plain") || "";
   if (!text.trim()) return;
+  const cell = event.target.closest("[data-sheet-cell]");
+  if (cell && !/[\t\r\n]/.test(text)) return;
   event.preventDefault();
-  nodes.sheetsFormStatus.textContent = "";
-  try {
-    const pastedValues = preparePastedSheetValues(parseSheetClipboard(text));
-    const mappedRows = mapGoogleSheetRows(pastedValues, {
-      defaultTaxId: DEFAULT_TAX_ID,
-      range: "GRID",
-      sourceType: "sheet-paste",
-      sourceKeyPrefix: "SHEET_GRID",
+  const values = parseSheetClipboard(text);
+  if (!values.length) return;
+  const grid = sheetsGrid;
+  const prepared = prepareSheetGrid(values, nodes.sheetsHeaderMode.value);
+  const pasteIntoGrid = cell && !prepared.hasHeader
+    && (grid.rows.some(hasSheetsGridData) || prepared.columns.length <= grid.columns.length);
+  if (pasteIntoGrid) {
+    const startRow = Number(cell.closest("[data-grid-row]").dataset.gridRow);
+    const startCol = Number(cell.dataset.sheetCell);
+    values.forEach((valuesRow, offset) => {
+      const index = startRow + offset;
+      grid.rows[index] ||= [];
+      valuesRow.forEach((value, column) => { grid.rows[index][startCol + column] = value; });
     });
-    sheetsGridRows = mappedRows.map(sheetMappedRowToGridRow);
-    renderSheetsGrid();
-    nodes.sheetsFormStatus.textContent = `${sheetsGridRows.length} satır hücrelere yerleştirildi.`;
-  } catch (error) {
-    nodes.sheetsFormStatus.textContent = googleSheetsErrorMessage(error);
+    const width = startCol + values.reduce((max, row) => Math.max(max, row.length), 0);
+    while (grid.columns.length < width) grid.columns.push({ label: `Sütun ${grid.columns.length + 1}`, field: "" });
+  } else {
+    sheetsGrid = prepared;
+    sheetsPage = 0;
   }
+  renderSheetsGrid();
+  nodes.sheetsPasteGrid.focus();
+  nodes.sheetsFormStatus.textContent = `${values.length - (prepared.hasHeader && !pasteIntoGrid ? prepared.firstDataRow - 1 : 0)} satır tabloya yapıştırıldı.`;
 }
 
-function preparePastedSheetValues(values) {
-  if (!values.length) return values;
-  const firstRow = values[0].map((cell) => normalizeText(cell));
-  const hasHeaders = firstRow.includes("ZAMAN DAMGASI")
-    && firstRow.some((cell) => cell === "SATIS KANALI")
-    && firstRow.some((cell) => cell.includes("ODEME YAPAN KISI"));
-  if (hasHeaders) return values;
-
-  const width = Math.max(...values.map((row) => row.length));
-  if (width >= FULL_SHEET_HEADERS.length) return [FULL_SHEET_HEADERS, ...values];
-  if (width >= SHEET_GRID_HEADERS.length) return [SHEET_GRID_HEADERS, ...values];
-  return values;
-}
-
-function sheetMappedRowToGridRow(row) {
-  return {
-    timestamp: row.timestamp || formatDate(row.issueDate),
-    plate: row.plate || "",
-    city: row.city || "",
-    district: row.district || "",
-    firstName: row.firstName || "",
-    lastName: row.lastName || "",
-    phone: row.phone || "",
-    taxId: row.taxId || DEFAULT_TAX_ID,
-    total: row.total || "",
-    issuer: row.issuer || "",
-  };
+function sheetColumnLabel(column) {
+  return REQUIRED_SHEET_FIELDS.includes(column.field) ? SHEET_FIELDS[column.field] : column.label;
 }
 
 function renderSheetsGrid() {
-  const rows = sheetsGridRows.length ? sheetsGridRows : Array.from({ length: 6 }, () => ({}));
-  nodes.sheetsPasteGridBody.innerHTML = rows.map((row, rowIndex) => `
-    <tr data-grid-row="${rowIndex}">
-      <td>${rowIndex + 1}</td>
-      ${SHEET_GRID_COLUMNS.map((field) => `<td contenteditable="true" data-grid-field="${field}" spellcheck="false">${escapeHtml(row[field] || "")}</td>`).join("")}
-    </tr>`).join("");
+  cancelSheetColumnDrag?.();
+  const grid = sheetsGrid;
+  nodes.sheetsGridHeader.innerHTML = `<th scope="col" class="sheets__index">#</th>${grid.columns.map((column, index) => {
+    const required = REQUIRED_SHEET_FIELDS.includes(column.field);
+    const title = escapeHtml(sheetColumnLabel(column));
+    const label = required
+      ? `<span class="sheets__column-label" title="${title}">${title}</span><span class="sheets__column-lock" role="img" aria-label="Zorunlu sütun"></span>`
+      : `<button type="button" class="sheets__column-label sheets__column-edit" data-sheet-edit aria-label="${title} sütununu düzenle" title="${title} sütununu düzenle">${title}</button>`;
+    return `<th scope="col" data-sheet-column="${index}">
+      <div class="sheets__column-box${required ? ' is-required' : ''}">
+        <button type="button" class="sheets__column-handle" data-sheet-handle aria-label="${title} sütununu taşı" aria-describedby="sheetsReorderHint" title="Sürükleyerek taşı">
+          <span class="sheets__grip" aria-hidden="true">${'<i></i>'.repeat(6)}</span>
+        </button>
+        ${label}
+      </div>
+    </th>`;
+  }).join("")}`;
+  renderSheetsRows();
+}
+
+function renderSheetsRows() {
+  const grid = sheetsGrid;
+  const totalRows = Math.max(grid.rows.length, 6);
+  const pageCount = Math.ceil(totalRows / SHEET_PAGE_SIZE);
+  sheetsPage = Math.max(0, Math.min(sheetsPage, pageCount - 1));
+  const first = sheetsPage * SHEET_PAGE_SIZE;
+  const count = Math.min(SHEET_PAGE_SIZE, totalRows - first);
+  nodes.sheetsPasteGridBody.innerHTML = Array.from({ length: count }, (_, offset) => {
+    const rowIndex = first + offset;
+    const row = grid.rows[rowIndex] || [];
+    const rowNumber = grid.firstDataRow + rowIndex;
+    return `<tr data-grid-row="${rowIndex}">
+      <th scope="row">${rowNumber}</th>
+      ${grid.columns.map((column, index) => `<td contenteditable="plaintext-only" tabindex="0" data-sheet-cell="${index}" spellcheck="false" aria-label="${rowNumber}. satır, ${escapeHtml(sheetColumnLabel(column))}">${escapeHtml(row[index] ?? "")}</td>`).join("")}
+    </tr>`;
+  }).join("");
+  nodes.sheetsGridPager.classList.toggle("is-hidden", pageCount <= 1);
+  nodes.sheetsPreviousPage.disabled = sheetsPage === 0;
+  nodes.sheetsNextPage.disabled = sheetsPage + 1 >= pageCount;
+  nodes.sheetsPageLabel.textContent = `${sheetsPage + 1} / ${pageCount}`;
   updateSheetsGridCount();
 }
 
 function handleSheetsGridEdit(event) {
-  const cell = event.target.closest("[data-grid-field]");
+  const cell = event.target.closest("[data-sheet-cell]");
   const row = cell?.closest("[data-grid-row]");
   if (!cell || !row) return;
   const rowIndex = Number(row.dataset.gridRow);
-  while (sheetsGridRows.length <= rowIndex) sheetsGridRows.push({});
-  sheetsGridRows[rowIndex][cell.dataset.gridField] = cell.textContent.replace(/\s+/g, " ").trim();
+  const grid = sheetsGrid;
+  while (grid.rows.length <= rowIndex) grid.rows.push([]);
+  grid.rows[rowIndex][Number(cell.dataset.sheetCell)] = cell.textContent;
   updateSheetsGridCount();
 }
 
 function hasSheetsGridData(row) {
-  return SHEET_GRID_COLUMNS.some((field) => String(row?.[field] || "").trim());
+  return row.some((value) => String(value ?? "").trim());
 }
 
 function updateSheetsGridCount() {
-  const count = sheetsGridRows.filter(hasSheetsGridData).length;
+  const count = sheetsGrid.rows.filter(hasSheetsGridData).length;
   nodes.sheetsGridCount.textContent = `${count} satır`;
 }
 
 function clearSheetsGrid() {
-  sheetsGridRows = [];
-  renderSheetsGrid();
+  sheetsGrid.rows = [];
+  sheetsPage = 0;
+  renderSheetsRows();
   nodes.sheetsFormStatus.textContent = "";
   nodes.sheetsPasteGrid.focus();
 }
 
-function completeSheetsImport(rows, sourceLabel) {
-  const filterDate = nodes.sheetsFilterDate.value;
-  if (!filterDate) throw new Error("Kesilecek kayıt tarihini seçin.");
-  const selectedRows = filterGoogleSheetRowsByDate(rows, filterDate);
-  if (!rows.length) throw new Error("Aktarılabilecek dolu Sheet satırı bulunamadı.");
-  if (!selectedRows.length) throw new Error(`${formatDate(filterDate)} tarihli Sheet kaydı bulunamadı.`);
-
-  parsedDrafts = selectedRows.map((row, index) => sheetRowToDraft(row, index + 1));
-  revalidateDrafts(parsedDrafts, invoices);
-  renderParsedTable();
-  nodes.sheetsDialog.close();
-  const skipped = rows.length - selectedRows.length;
-  toast(skipped
-    ? `${selectedRows.length} kayıt çözümlendi, diğer tarihlerdeki ${skipped} kayıt atlandı.`
-    : `${selectedRows.length} ${sourceLabel} satırı çözümlendi.`);
+function addSheetColumn() {
+  const grid = sheetsGrid;
+  grid.columns.push({ label: `Yeni sütun ${grid.columns.length + 1}`, field: "" });
+  renderSheetsGrid();
+  nodes.sheetsGridHeader.querySelector("th:last-child [data-sheet-edit]").focus();
+  openSheetColumnEditor(grid.columns.length - 1);
 }
 
-async function resolveGoogleSheetRange(spreadsheetId, sheetUrl, tabName, accessToken) {
-  const explicitName = String(tabName || "").trim();
-  if (explicitName) return `'${explicitName.replaceAll("'", "''")}'!A:R`;
-
-  const gid = extractSpreadsheetGid(sheetUrl);
-  if (!gid) return "A:R";
-  const endpoint = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties(sheetId,title)`;
-  const response = await fetch(endpoint, {
-    headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload?.error?.message || "Google Sheets sayfaları alınamadı.");
-  const sheet = (payload.sheets || []).find((item) => String(item?.properties?.sheetId) === gid);
-  if (!sheet?.properties?.title) throw new Error("Bağlantıda seçili Google Sheets sayfası bulunamadı.");
-  return `'${String(sheet.properties.title).replaceAll("'", "''")}'!A:R`;
+function addSheetRow() {
+  const grid = sheetsGrid;
+  const rowIndex = grid.rows.length;
+  grid.rows.push([]);
+  sheetsPage = Math.floor(rowIndex / SHEET_PAGE_SIZE);
+  renderSheetsRows();
+  nodes.sheetsPasteGridBody.querySelector(`[data-grid-row="${rowIndex}"] [data-sheet-cell]`)?.focus();
 }
 
-function setSheetsImportMode(mode) {
-  sheetsImportMode = mode === "link" ? "link" : "paste";
-  $$("[data-sheets-mode]").forEach((button) => {
-    button.classList.toggle("is-active", button.dataset.sheetsMode === sheetsImportMode);
-  });
-  nodes.sheetsPasteFields.classList.toggle("is-hidden", sheetsImportMode !== "paste");
-  nodes.sheetsLinkFields.classList.toggle("is-hidden", sheetsImportMode !== "link");
-  nodes.sheetsImportLabel.textContent = sheetsImportMode === "paste" ? "Verileri Çözümle" : "Google'a Bağlan ve Getir";
-  nodes.sheetsFormStatus.textContent = sheetsImportMode === "link" && !googleSheetsConfig.configured
-    ? "Google bağlantısı henüz ayarlanmadı."
-    : "";
+function openSheetColumnEditor(index) {
+  const grid = sheetsGrid;
+  const column = grid.columns[index];
+  if (!column || REQUIRED_SHEET_FIELDS.includes(column.field) || nodes.sheetsColumnDialog.open) return;
+  editingSheetColumn = { grid, column, index };
+  const { columnLabel, columnField } = nodes.sheetsColumnForm.elements;
+  columnLabel.value = column.label;
+  columnField.innerHTML = `<option value="">Faturada kullanma</option>${Object.entries(SHEET_FIELDS).map(([field, label]) => {
+    const currentIndex = grid.columns.findIndex((item) => item.field === field);
+    const locked = REQUIRED_SHEET_FIELDS.includes(field) && currentIndex >= 0
+      && grid.rows.some((row) => String(row[currentIndex] ?? '').trim());
+    return `<option value="${field}"${locked ? ' disabled' : ''}>${label}</option>`;
+  }).join('')}`;
+  columnField.value = column.field;
+  nodes.sheetsColumnDialog.showModal();
+  columnLabel.select();
 }
 
-async function authorizeGoogleSheets() {
-  if (googleSheetsAccessToken && googleSheetsTokenExpiresAt > Date.now() + 60_000) return googleSheetsAccessToken;
-  await loadGoogleIdentityServices();
-
-  return new Promise((resolve, reject) => {
-    const client = window.google.accounts.oauth2.initTokenClient({
-      client_id: googleSheetsConfig.clientId,
-      scope: "https://www.googleapis.com/auth/spreadsheets.readonly",
-      callback: (response) => {
-        if (!response?.access_token) {
-          reject(new Error(response?.error_description || "Google hesabına bağlanılamadı."));
-          return;
-        }
-        googleSheetsAccessToken = response.access_token;
-        googleSheetsTokenExpiresAt = Date.now() + (Number(response.expires_in) || 3600) * 1000;
-        resolve(googleSheetsAccessToken);
-      },
-      error_callback: (error) => reject(new Error(error?.message || "Google giriş penceresi kapatıldı.")),
-    });
-    client.requestAccessToken({ prompt: "select_account" });
-  });
-}
-
-function loadGoogleIdentityServices() {
-  if (window.google?.accounts?.oauth2) return Promise.resolve();
-  const existing = document.querySelector("script[data-google-identity]");
-  if (existing) {
-    return new Promise((resolve, reject) => {
-      existing.addEventListener("load", resolve, { once: true });
-      existing.addEventListener("error", () => reject(new Error("Google bağlantı bileşeni yüklenemedi.")), { once: true });
-    });
+function applySheetColumnEdit(event) {
+  event.preventDefault();
+  if (!editingSheetColumn) return;
+  const { grid, column, index } = editingSheetColumn;
+  const { columnLabel, columnField } = nodes.sheetsColumnForm.elements;
+  const label = columnLabel.value.trim();
+  if (!label) {
+    columnLabel.value = '';
+    columnLabel.reportValidity();
+    return;
   }
-
-  return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.dataset.googleIdentity = "true";
-    script.addEventListener("load", resolve, { once: true });
-    script.addEventListener("error", () => reject(new Error("Google bağlantı bileşeni yüklenemedi.")), { once: true });
-    document.head.append(script);
-  });
+  if (columnField.selectedOptions[0]?.disabled) return;
+  const target = grid.columns.findIndex((item) => columnField.value && item.field === columnField.value);
+  if (!mapSheetGridColumn(grid, index, columnField.value)) return;
+  column.label = label;
+  if (target >= 0 && target !== index && REQUIRED_SHEET_FIELDS.includes(column.field)) {
+    grid.columns[target].label = SHEET_FIELDS[grid.columns[target].field] || `Sütun ${target + 1}`;
+  }
+  nodes.sheetsColumnDialog.close();
+  renderSheetsGrid();
+  focusSheetColumn(index);
 }
 
-function setSheetsImportBusy(busy, status = "") {
-  nodes.sheetsImportBtn.disabled = busy;
-  nodes.sheetsImportLabel.textContent = busy
-    ? "Bekleyin"
-    : sheetsImportMode === "paste" ? "Verileri Çözümle" : "Google'a Bağlan ve Getir";
-  if (status) nodes.sheetsFormStatus.textContent = status;
+function removeEditedSheetColumn() {
+  if (!editingSheetColumn) return;
+  const { grid, index } = editingSheetColumn;
+  if (!removeSheetGridColumn(grid, index)) return;
+  nodes.sheetsColumnDialog.close();
+  renderSheetsGrid();
+  focusSheetColumn(Math.min(index, grid.columns.length - 1));
 }
 
-function googleSheetsErrorMessage(error) {
-  const message = error instanceof Error ? error.message : "Google Sheets verileri alınamadı.";
-  if (/403|permission|access|forbidden|izin/i.test(message)) return "Bu Google hesabının tabloyu görüntüleme izni yok veya Sheets API etkin değil.";
-  if (/404|not found|bulunamad/i.test(message)) return "Google Sheets dosyası veya yazılan sayfa adı bulunamadı.";
-  return message;
+function moveSheetColumn(from, to) {
+  const grid = sheetsGrid;
+  if (!grid.columns[from] || !grid.columns[to] || from === to) return;
+  moveSheetGridColumn(grid, from, to);
+  renderSheetsGrid();
+  focusSheetColumn(to);
+  nodes.sheetsFormStatus.textContent = `${sheetColumnLabel(grid.columns[to])} sütunu ${to + 1}. sıraya taşındı.`;
 }
 
+function focusSheetColumn(index) {
+  const handle = nodes.sheetsGridHeader.querySelector(`[data-sheet-column="${index}"] [data-sheet-handle]`);
+  (handle || nodes.sheetsAddColumnBtn).focus();
+}
 
 const SECTOR_COLUMNS = [
   { code: "adres", field: "address", label: "Adres" },
-  { code: "plaka", field: "plate", label: "Plaka" },
-  { code: "telefon", field: "phone", label: "Tel" },
   { code: "satis_kanali", field: "salesChannel", label: FIELD_LABELS.satis_kanali },
-  { code: "hizmet", field: "serviceName", label: "Hizmet" },
 ];
 
 function rulesForDraft(draft) {
@@ -408,19 +366,13 @@ function rulesForDraft(draft) {
 }
 
 function visibleSectorColumns() {
-  const involved = parsedDrafts.length
-    ? parsedDrafts.map((draft) => firms.find((firm) => firm.key === draft.issuerKey))
-    : firms;
-  const source = involved.length ? involved : [null];
-  return SECTOR_COLUMNS.filter((column) => source.some((firm) => fieldRulesOf(firm)[column.code].shown));
+  const rules = parsedDrafts.length ? parsedDrafts.map(rulesForDraft) : (firms.length ? firms : [null]).map(fieldRulesOf);
+  return SECTOR_COLUMNS.filter((column) => rules.some((rule) => rule[column.code].shown));
 }
 
 function sectorValue(draft, field) {
   if (field === "address") return [draft.district, draft.city].filter(Boolean).join("/");
-  if (field === "plate") return draft.plate;
-  if (field === "phone") return draft.phone;
   if (field === "salesChannel") return draft.salesChannel;
-  if (field === "serviceName") return draft.serviceName;
   return "";
 }
 
@@ -437,12 +389,14 @@ function renderParsedTable() {
       <th>Firma</th>
       <th>Ad Soyad</th>
       <th>TC/VKN</th>
-      ${columns.map((column) => `<th${column.field === "total" ? " class=\"u-num\"" : ""}>${escapeHtml(column.label)}</th>`).join("")}
+      ${columns.map((column) => `<th>${escapeHtml(column.label)}</th>`).join("")}
+      <th>Mal/Hizmet</th>
+      <th>Fatura Notu</th>
       <th class="u-num">Toplam</th>
       <th>İşlem</th>
     </tr>`;
   }
-  const colspan = 9 + columns.length;
+  const colspan = 11 + columns.length;
   const visible = filterDrafts(parsedDrafts, draftFilter);
   if (!visible.length) {
     nodes.parsedTableBody.innerHTML = `<tr><td colspan="${colspan}" class="u-muted">${parsedDrafts.length ? 'Bu filtrede kayıt yok.' : 'Kayıt yok.'}</td></tr>`;
@@ -465,6 +419,8 @@ function renderParsedTable() {
         <td>${editable(customerDisplayName(draft), "name")}</td>
         <td>${editable(draft.taxId, "taxId")}</td>
         ${sectorCells}
+        <td>${editable(draft.serviceName, "serviceName")}</td>
+        <td class="bulk__invoice-note">${escapeHtml(invoiceNote(draft))}</td>
         <td class="u-num">${editable(draft.totalInput ?? formatMoney(draft.total), "total")}</td>
         <td><button type="button" class="btn btn--ghost" data-edit-draft="${escapeHtml(draft.id)}">Düzelt</button></td>
       </tr>`;
@@ -550,8 +506,8 @@ function openDraftEditor(id) {
   const form = nodes.draftEditForm;
   form.reset();
   form.elements.issuerKey.innerHTML = draftFirmOptions(draft.issuerKey);
-  const values = { ...draft, customerName: customerDisplayName(draft), total: draft.totalInput ?? formatMoney(draft.total) };
-  for (const field of ['issuerKey', 'issueDate', 'customerType', 'customerName', 'taxId', 'total', 'city', 'district', 'plate', 'phone', 'salesChannel', 'serviceName']) {
+  const values = { ...draft, note: invoiceNote(draft), customerName: customerDisplayName(draft), total: draft.totalInput ?? formatMoney(draft.total) };
+  for (const field of ['issuerKey', 'issueDate', 'customerType', 'customerName', 'taxId', 'total', 'city', 'district', 'note', 'salesChannel', 'serviceName']) {
     form.elements[field].value = values[field] ?? '';
   }
   form.elements.taxIdConfirmed.checked = Boolean(draft.taxIdConfirmed);
@@ -563,7 +519,7 @@ function openDraftEditor(id) {
 }
 
 function applyDraftEditorFields() {
-  const rules = fieldRulesOf(firms.find((firm) => firm.key === nodes.draftEditForm.elements.issuerKey.value));
+  const rules = rulesForDraft({ issuerKey: nodes.draftEditForm.elements.issuerKey.value });
   nodes.draftEditForm.querySelectorAll('[data-edit-sector]').forEach((node) => {
     node.hidden = !rules[node.dataset.editSector].shown;
     node.querySelectorAll('input').forEach((input) => { input.disabled = node.hidden; });
@@ -590,14 +546,6 @@ function renderFirmOptions() {
   if (current && saved.some((firm) => firm.key === current)) nodes.bulkDefaultFirm.value = current;
 }
 
-async function loadGoogleSheetsConfig() {
-  try {
-    googleSheetsConfig = await api("/api/google-sheets/config");
-  } catch {
-    googleSheetsConfig = { configured: false, clientId: "" };
-  }
-}
-
 async function saveSelectedDrafts() {
   if (savingDrafts) return;
   setParserFirms(firms);
@@ -616,6 +564,15 @@ async function saveSelectedDrafts() {
   }
   if (!candidates.length) {
     toast(`${duplicates.length} mükerrer kayıt taslaklara aktarılmadı.`);
+    return;
+  }
+  if (candidates.some((draft) => !draft.serviceName?.trim())) {
+    toast("Seçili kayıtlar için Hizmet adı alanına bir açıklama yazın.");
+    nodes.bulkServiceName.focus();
+    return;
+  }
+  if (candidates.some((draft) => isSheetDraft(draft) && draft.warnings.length)) {
+    toast("Seçili Sheets kayıtlarında uyarı var. Kayıtları düzeltin veya Hazırları seç düğmesini kullanın.");
     return;
   }
   const records = candidates.map((draft, index) => buildInvoiceRecord({
@@ -645,26 +602,39 @@ async function saveSelectedDrafts() {
 }
 
 function bindBulk() {
+  nodes.bulkServiceName.addEventListener("change", () => updateServiceName(nodes.bulkServiceName.value));
   nodes.parseBulkBtn.addEventListener("click", () => {
     setParserFirms(firms);
-    parsedDrafts = parseBulkText(nodes.bulkInput.value, nodes.bulkDate.value, nodes.bulkDefaultFirm.value, invoices);
-    renderParsedTable();
+    parsedDrafts = parseBulkText(nodes.bulkInput.value, nodes.bulkDate.value, nodes.bulkDefaultFirm.value, invoices, nodes.bulkSeparator.value);
+    updateServiceName(nodes.bulkServiceName.value);
     toast(`${parsedDrafts.length} kayıt çözümlendi.`);
   });
   nodes.openSheetsBtn.addEventListener("click", openSheetsDialog);
-  nodes.sheetsForm.addEventListener("submit", (event) => { void importGoogleSheet(event); });
+  nodes.sheetsForm.addEventListener("submit", importEditedSheetData);
   nodes.sheetsPasteGrid.addEventListener("paste", handleSheetsGridPaste);
   nodes.sheetsPasteGridBody.addEventListener("input", handleSheetsGridEdit);
-  nodes.sheetsGridClearBtn.addEventListener("click", clearSheetsGrid);
-  $$("[data-sheets-mode]").forEach((button) => {
-    button.addEventListener("click", () => setSheetsImportMode(button.dataset.sheetsMode));
+  cancelSheetColumnDrag = bindSheetColumnDrag(nodes.sheetsGridHeader, nodes.sheetsPasteGrid, moveSheetColumn);
+  nodes.sheetsGridHeader.addEventListener('click', (event) => {
+    const edit = event.target.closest('[data-sheet-edit]');
+    if (edit) openSheetColumnEditor(Number(edit.closest('[data-sheet-column]').dataset.sheetColumn));
   });
+  nodes.sheetsDialog.addEventListener('close', cancelSheetColumnDrag);
+  nodes.sheetsColumnDialog.addEventListener('close', () => { if (!nodes.sheetsColumnDialog.open) editingSheetColumn = null; });
+  nodes.sheetsColumnForm.addEventListener('submit', applySheetColumnEdit);
+  nodes.sheetsRemoveColumnBtn.addEventListener('click', removeEditedSheetColumn);
+  nodes.sheetsCancelColumnBtn.addEventListener('click', () => nodes.sheetsColumnDialog.close());
+  nodes.sheetsAddColumnBtn.addEventListener("click", addSheetColumn);
+  nodes.sheetsAddRowBtn.addEventListener("click", addSheetRow);
+  nodes.sheetsGridClearBtn.addEventListener("click", clearSheetsGrid);
+  nodes.sheetsPreviousPage.addEventListener("click", () => { sheetsPage -= 1; renderSheetsRows(); });
+  nodes.sheetsNextPage.addEventListener("click", () => { sheetsPage += 1; renderSheetsRows(); });
   [nodes.sheetsCloseBtn, nodes.sheetsSecondaryCloseBtn].forEach((button) => {
     button.addEventListener("click", () => nodes.sheetsDialog.close());
   });
   nodes.saveParsedBtn.addEventListener("click", () => { void saveSelectedDrafts(); });
   nodes.loadSampleBtn.addEventListener("click", () => {
-    nodes.bulkInput.value = sampleInput;
+    const marker = nodes.bulkSeparator.value.trim();
+    nodes.bulkInput.value = marker ? sampleInput.replaceAll("\n\n", `\n${marker}\n`) : sampleInput;
     toast("Örnek kayıtlar yüklendi.");
   });
   nodes.selectAllParsedBtn.addEventListener("click", () => {
@@ -710,7 +680,6 @@ if (sessionUser) {
     firms = await loadFirms();
     setParserFirms(firms);
     invoices = (await api("/api/faturalar")).invoices || [];
-    await loadGoogleSheetsConfig();
   } catch (error) {
     toast(error instanceof Error ? error.message : "Toplu kesim verileri yüklenemedi.");
   }

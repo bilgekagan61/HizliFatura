@@ -23,10 +23,43 @@
 }
 
 .manual input,
-.manual select {
+.manual select,
+.manual textarea {
   min-width: 0;
   font-size: 14px;
 }
+
+.manual textarea { min-height: 68px; resize: vertical; }
+
+.manual__panel-hint { margin: 0 18px 14px; color: var(--muted); font-size: 13px; }
+
+.manual__line + .manual__line { border-top: 1px solid var(--line); }
+
+.manual__line-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 18px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.manual__line-head button { min-height: 28px; padding: 3px 8px; }
+
+.manual__line-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.manual__line-totals div { display: grid; gap: 3px; }
+.manual__line-totals span { color: var(--muted); }
+.manual__line input[type="number"] { text-align: right; font-variant-numeric: tabular-nums; }
 
 .manual .form__grid--invoice {
   grid-template-columns: 180px 150px minmax(180px, 360px) 150px;
@@ -40,53 +73,28 @@
   max-width: 760px;
 }
 
-.manual__field--id,
-.manual__field--phone {
+.manual__field--id {
   width: 100%;
   max-width: 190px;
-}
-
-.manual__field--quantity,
-.manual__field--rate {
-  width: 100%;
-  max-width: 110px;
-}
-
-.manual__field--unit,
-.manual__field--plate {
-  width: 100%;
-  max-width: 150px;
-}
-
-.manual__field--amount {
-  width: 100%;
-  max-width: 240px;
-}
-
-.manual input[name="total"],
-.manual input[name="quantity"],
-.manual input[name="vatRate"] {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 
 .manual .is-hidden {
   display: none;
 }
 
-.manual input[readonly] { background: var(--surface-2); color: #475569; }
+.manual input[readonly] { background: var(--surface-2); color: var(--muted); }
 .manual [aria-invalid="true"] { border-color: var(--danger); }
 .manual__field-warning { display: block; margin-top: 5px; color: var(--danger); font-size: 12px; line-height: 1.5; }
-.manual-validation { padding: 16px; border: 1px solid #e7ca80; border-radius: 8px; background: var(--warn-soft); }
+.manual-validation { padding: 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--warn-soft); }
 .manual-validation[hidden], .manual__review-consent[hidden] { display: none; }
 .manual-validation p { margin-top: 6px; font-size: 13px; }
 .manual-validation ul { margin-bottom: 0; padding-left: 20px; }
-.manual-validation button { white-space: normal; text-align: left; justify-content: flex-start; padding: 4px; min-height: 30px; border: 0; background: transparent; text-decoration: underline; color: #854d0e; }
+.manual-validation button { white-space: normal; text-align: left; justify-content: flex-start; padding: 4px; min-height: 30px; border: 0; background: transparent; text-decoration: underline; color: var(--warn); }
 .manual__feedback { grid-column: 2; min-width: 0; padding: 0 18px; }
 .manual__feedback .form__status { overflow-wrap: anywhere; color: var(--danger); }
 .manual__review-consent { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
 .manual__review-consent input { flex: none; margin-top: 3px; }
-.manual__review-consent > span { color: #854d0e; line-height: 1.5; }
+.manual__review-consent > span { color: var(--warn); line-height: 1.5; }
 
 .switcher {
   display: inline-flex;
@@ -102,7 +110,7 @@
 }
 
 .switcher button.is-active {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: white;
 }
 
@@ -130,10 +138,14 @@
   color: var(--muted);
 }
 
-.manual .btn--block {
-  margin: 0 18px 18px;
-  width: calc(100% - 36px);
+.manual__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 18px 18px;
 }
+
+.manual__actions .btn--primary { flex: 1; }
 
 .manual__summary {
   display: grid;
@@ -150,7 +162,7 @@
 }
 
 .manual__summary > .manual__totals,
-.manual__summary > .btn--block {
+.manual__summary > .manual__actions {
   grid-column: 2;
 }
 

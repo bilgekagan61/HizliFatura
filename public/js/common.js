@@ -3,7 +3,6 @@ import { createAutosave } from './autosave.js';
 
 export const SERVICE_NAME = "DANIŞMANLIK HİZMET BEDELİ";
 export const DEFAULT_TAX_ID = "11111111111";
-export const DEFAULT_CITY = "ANKARA";
 export const DEFAULT_DISTRICT = "MERKEZ";
 export const DEFAULT_VAT_RATE = 20;
 
@@ -159,8 +158,9 @@ export function formatMoney(value) {
   return new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value) || 0);
 }
 
-export function formatCurrency(value) {
-  return `${formatMoney(value)} TL`;
+export function formatCurrency(value, currency = "TRY") {
+  const code = typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : 'TRY';
+  return `${formatMoney(value)} ${code === 'TRY' ? 'TL' : code}`;
 }
 
 export function roundMoney(value) {
@@ -352,51 +352,6 @@ export async function fillStatusStrip() {
   }
 }
 
-export const DENSITY_KEY = "hizlifatura-density";
-
-const RESULT_LABELS = {
-  basarili: "Başarılı",
-  reddedildi: "Reddedildi",
-  yetkisiz: "Yetkisiz",
-  hata: "Hata",
-};
-
-export function applyDensity(value) {
-  document.documentElement.classList.toggle("is-density-tight", value === "siki");
-}
-
-function readDensity() {
-  try {
-    return localStorage.getItem(DENSITY_KEY) === "siki" ? "siki" : "rahat";
-  } catch {
-    return document.documentElement.classList.contains("is-density-tight") ? "siki" : "rahat";
-  }
-}
-
-export async function loadActions() {
-  const payload = await api("/api/islem-kayitlari");
-  return Array.isArray(payload.records) ? payload.records : [];
-}
-
-export function renderActionList(list, emptyNode, records) {
-  if (!list) return;
-  if (!records.length) {
-    list.innerHTML = "";
-    if (emptyNode) {
-      emptyNode.hidden = false;
-      emptyNode.textContent = "Yeni bildirim yok";
-    }
-    return;
-  }
-  if (emptyNode) emptyNode.hidden = true;
-  list.innerHTML = records.map((record) => {
-    const when = record.createdAt ? new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short" }).format(new Date(record.createdAt)) : "";
-    const result = RESULT_LABELS[record.result] || record.result || "";
-    const meta = [when, result].filter(Boolean).join(" · ");
-    return `<li><strong>${escapeHtml(record.summary || record.action || "İşlem")}</strong><span>${escapeHtml(meta)}</span></li>`;
-  }).join("");
-}
-
 const NOTIFICATION_LABELS = {
   bilgi: "Bilgi",
   uyari: "Uyarı",
@@ -523,14 +478,6 @@ function invoiceSearchMarker(invoice) {
   return invoice.plate || invoice.officialNo || invoice.localNo || invoice.id || "";
 }
 
-function firmSearchMeta(firm) {
-  const name = String(firm.name || "").trim();
-  const title = String(firm.title || "").trim();
-  if (title && title !== name) return title;
-  if (firm.vkn) return `VKN ${firm.vkn}`;
-  return "";
-}
-
 function searchResultItem(href, title, detail, extra) {
   const line = extra
     ? `<span class="topnav__result-line"><span>${escapeHtml(detail)}</span><span>${escapeHtml(extra)}</span></span>`
@@ -540,28 +487,15 @@ function searchResultItem(href, title, detail, extra) {
   return `<li><a class="topnav__result" href="${escapeAttr(href)}"><strong>${escapeHtml(title)}</strong>${line}</a></li>`;
 }
 
-function searchGroup(title, body) {
-  return `<section class="topnav__results-group"><p class="topnav__results-title">${escapeHtml(title)}</p>${body}</section>`;
-}
-
-function renderSearchResults(invoices, firms) {
-  if (!invoices.length && !firms.length) return `<p class="topnav__empty">Sonuç yok</p>`;
-  const invoiceBody = invoices.length
-    ? `<ul>${invoices.map((invoice) => searchResultItem(
+function renderSearchResults(invoices) {
+  if (!invoices.length) return '<p class="topnav__empty">Fatura bulunamadı.</p>';
+  const results = invoices.map((invoice) => searchResultItem(
       `archive.html?id=${encodeURIComponent(invoice.id)}`,
       customerDisplayName(invoice) || "Adsız alıcı",
       invoiceSearchMarker(invoice),
-      formatCurrency(invoice.total),
-    )).join("")}</ul>`
-    : `<p class="topnav__empty">Sonuç yok</p>`;
-  const firmBody = firms.length
-    ? `<ul>${firms.map((firm) => searchResultItem(
-      `firms.html#firma-${encodeURIComponent(firm.id)}`,
-      firm.name || "Adsız firma",
-      firmSearchMeta(firm),
-    )).join("")}</ul>`
-    : `<p class="topnav__empty">Sonuç yok</p>`;
-  return `${searchGroup("Faturalar", invoiceBody)}${searchGroup("Firmalar", firmBody)}`;
+      formatCurrency(invoice.total, invoice.portalDetails?.currency),
+  )).join("");
+  return `<section class="topnav__results-group"><p class="topnav__results-title">Faturalar</p><ul>${results}</ul></section>`;
 }
 
 function ensureSearchPanel(form) {
@@ -603,14 +537,10 @@ async function runTopSearch(form) {
   const token = ++topSearchToken;
   try {
     const params = new URLSearchParams({ q: query });
-    const [invoicePayload, firmPayload] = await Promise.all([
-      api(`/api/faturalar?${params}`),
-      api(`/api/firmalar?${params}`),
-    ]);
+    const invoicePayload = await api(`/api/faturalar?${params}`);
     if (token !== topSearchToken) return;
     const invoices = Array.isArray(invoicePayload.invoices) ? invoicePayload.invoices : [];
-    const firms = Array.isArray(firmPayload.firms) ? firmPayload.firms : [];
-    showSearchResults(form, renderSearchResults(invoices, firms));
+    showSearchResults(form, renderSearchResults(invoices));
   } catch (error) {
     if (token !== topSearchToken) return;
     const message = error instanceof Error ? error.message : "Arama tamamlanamadı.";
@@ -631,10 +561,7 @@ function bindTopSearch(form) {
     event.preventDefault();
     void runTopSearch(form);
   });
-  form.querySelector('input[name="q"]')?.addEventListener("input", () => {
-    const panel = form.querySelector("#topnavResults");
-    if (panel && !panel.hidden) closeSearchResults();
-  });
+  form.querySelector('input[name="q"]')?.addEventListener("input", closeSearchResults);
 }
 
 function closeTopnavPanels() {
@@ -762,6 +689,5 @@ function initTopnav() {
 }
 
 if (typeof document !== 'undefined') {
-  applyDensity(readDensity());
   initTopnav();
 }

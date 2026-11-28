@@ -3,13 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <script>
-      try {
-        if (localStorage.getItem("hizlifatura-density") === "siki") {
-          document.documentElement.classList.add("is-density-tight");
-        }
-      } catch (error) {}
-    </script>
+    <script src="js/appearance.js"></script>
     <title>HızlıFatura | Yardım</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/help.css" />
@@ -41,7 +35,7 @@
           </nav>
         </div>
         <form class="topnav__search" role="search">
-          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <input type="search" name="q" placeholder="Fatura ara" aria-label="Fatura ara" autocomplete="off" />
           <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
         </form>
         <div class="topnav__tools">
@@ -86,7 +80,7 @@
             <div class="help__body">
               <article><h3>Giriş</h3><p>E-posta ve parola ile oturum açılır. Oturum sunucuda çerez olarak tutulur. Parola en az 8 karakterdir.</p></article>
               <article><h3>Ana Sayfa</h3><p>Günün kayıt sayısı, hazır ve kontrol bekleyen faturalar ile son kayıtlar burada görünür. Diğer ekranlara buradan geçilir.</p></article>
-              <article><h3>Toplu Kesim</h3><p>Ham metin yapıştırılır veya Google Sheets tablosundan alınır. Çözümle düğmesi satırları taslağa çevirir. Seçilen taslaklar fatura kayıtlarına aktarılır.</p></article>
+              <article><h3>Toplu Kesim</h3><p>Ham metni ya da Sheets veya Excel’den kopyaladığınız tablo hücrelerini yapıştırın. Verileri çözümledikten sonra seçili taslakları fatura kayıtlarına aktarabilirsiniz.</p></article>
               <article><h3>Manuel Fatura</h3><p>Tarih, kesen firma, alıcı ve tutar alanları tek tek doldurulur. Kayıt fatura listesine yazılır.</p></article>
               <article><h3>Faturalar</h3><p>Kayıtlar tarih, firma ve arama ile süzülür. Görüntüleme, düzenleme, PDF, silme ve GİB taslağı bu ekrandadır.</p></article>
               <article><h3>Firmalar</h3><p>Kesici firma için kısa ad, resmî ünvan, 10 haneli VKN ve vergi dairesi zorunludur. Adres isteğe bağlıdır. Bu alanlar dolunca kayıt sunucuya yazılır.</p></article>

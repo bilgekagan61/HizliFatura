@@ -3,13 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <script>
-      try {
-        if (localStorage.getItem("hizlifatura-density") === "siki") {
-          document.documentElement.classList.add("is-density-tight");
-        }
-      } catch (error) {}
-    </script>
+    <script src="js/appearance.js"></script>
     <title>HızlıFatura | Faturalar</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/archive.css" />
@@ -43,7 +37,7 @@
           </nav>
         </div>
         <form class="topnav__search" role="search">
-          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <input type="search" name="q" placeholder="Fatura ara" aria-label="Fatura ara" autocomplete="off" />
           <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
         </form>
         <div class="topnav__tools">
@@ -113,6 +107,10 @@
               <i data-lucide="send"></i>
               <span id="queueSelectedLabel">GİB Taslağı Oluştur</span>
             </button>
+            <button class="btn" id="verifyIssuedBtn" type="button" disabled>
+              <i data-lucide="refresh-cw"></i>
+              <span>Portal Onayını Kontrol Et</span>
+            </button>
           </div>
           <section class="panel">
             <div class="panel__header">
@@ -130,7 +128,6 @@
                     <th>Firma</th>
                     <th>Alıcı</th>
                     <th>Adres</th>
-                    <th>Plaka</th>
                     <th class="u-num">Toplam</th>
                     <th class="u-actions"></th>
                   </tr>
@@ -155,10 +152,10 @@
       </div>
       <div id="invoicePreview"></div>
     </dialog>
-        <dialog id="gibDialog" class="gib">
+        <dialog id="gibDialog" class="gib" aria-labelledby="gibDialogTitle">
       <form id="gibForm">
         <div class="dialog__head">
-          <h2>GİB Portal Bağlantısı</h2>
+          <h2 id="gibDialogTitle">GİB Portal Bağlantısı</h2>
           <button type="button" class="btn btn--ghost" id="gibCancelBtn" title="Kapat">
             <i data-lucide="x"></i>
           </button>
@@ -170,12 +167,6 @@
             <div><span>Fatura</span><strong id="gibInvoiceCount">0</strong></div>
           </div>
           <div id="gibCredentialGroups" class="gib__list"></div>
-          <div class="dialog__tool">
-            <button type="button" id="gibTestUserBtn">
-              <i data-lucide="refresh-cw"></i>
-              <span>Test Kullanıcısı Al</span>
-            </button>
-          </div>
           <div id="gibFormStatus" class="form__status" role="status" aria-live="polite"></div>
         </div>
         <div class="dialog__actions">

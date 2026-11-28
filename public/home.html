@@ -3,13 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <script>
-      try {
-        if (localStorage.getItem("hizlifatura-density") === "siki") {
-          document.documentElement.classList.add("is-density-tight");
-        }
-      } catch (error) {}
-    </script>
+    <script src="js/appearance.js"></script>
     <title>HızlıFatura | Ana Sayfa</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/home.css" />
@@ -42,7 +36,7 @@
           </nav>
         </div>
         <form class="topnav__search" role="search">
-          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <input type="search" name="q" placeholder="Fatura ara" aria-label="Fatura ara" autocomplete="off" />
           <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
         </form>
         <div class="topnav__tools">
@@ -75,7 +69,11 @@
             <h1>Ana Sayfa</h1>
             <p>Fatura operasyonunun güncel durumu.</p>
           </div>
-          
+          <a class="home__credits" href="account.html#kontorlerim">
+            <i data-lucide="wallet" aria-hidden="true"></i>
+            <span>Kalan kontör</span>
+            <strong id="homeCreditBalance" aria-live="polite">…</strong>
+          </a>
         </header>
         <div class="app__content">
           <div class="home__lead">
@@ -170,7 +168,7 @@
                 </a>
                 <a class="home__action" href="bulk.html?sheets=1">
                   <span class="home__action-icon"><i data-lucide="file-spreadsheet"></i></span>
-                  <span><strong>Sheets'ten al</strong><small>Tablo verisini içeri aktar</small></span>
+                  <span><strong>Tablo yapıştır</strong><small>Kopyalanan hücreleri içeri aktar</small></span>
                   <i data-lucide="chevron-right"></i>
                 </a>
                 <a class="home__action" href="firms.html">
@@ -186,7 +184,6 @@
                 </div>
                 <div class="home__row"><span>Yerel sunucu</span><strong class="status--ok">Çalışıyor</strong></div>
                 <div class="home__row"><span>GİB bağlantısı</span><strong class="status--test">Test</strong></div>
-                <div class="home__row"><span>Google Sheets</span><strong id="dashboardSheetsState">Hazır</strong></div>
                 <div class="home__row"><span>Son yedek</span><strong id="dashboardBackupState">Henüz yedek alınmadı</strong></div>
                 <div class="home__backup" id="backupActions" hidden>
                   <button class="btn" type="button" id="backupButton">Yedek al</button>

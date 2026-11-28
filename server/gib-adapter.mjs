@@ -1,6 +1,8 @@
+import { invoiceLines, invoiceNote } from '../public/js/invoice-details.js';
+
 const DEFAULT_TAX_ID = "11111111111";
 
-function portalDate(value) {
+export function portalDate(value) {
   const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return match ? `${match[3]}/${match[2]}/${match[1]}` : String(value || "");
 }
@@ -39,6 +41,7 @@ export function validateGibDraft(invoice, firm, rules = null) {
   const addressOpen = !rules || rules.adres?.shown !== false;
   const phoneOpen = !rules || rules.telefon?.shown !== false;
   if (invoice.status !== "Hazır") errors.push("Fatura Hazır durumda değil");
+  if (portalInvoiceType(invoice.invoiceType) === 'IADE') errors.push('İade faturasını ilgili fatura referansıyla e-Arşiv Portal üzerinden düzenleyin');
   if (!firm || invoice.issuerKey !== firm.key) errors.push("Faturayı kesen firma eşleşmiyor");
   if (issuerVkn.length !== 10) errors.push("Kesen firma VKN eksik veya hatalı");
   if (!(invoice.issuerTaxOffice || firm?.taxOffice)) errors.push("Kesen firma vergi dairesi eksik");
@@ -47,22 +50,16 @@ export function validateGibDraft(invoice, firm, rules = null) {
   if (!customerName(invoice)) errors.push("Alıcı adı veya unvanı eksik");
   if (addressOpen && (!invoice.city || !invoice.district)) errors.push("Alıcı şehir veya ilçe bilgisi eksik");
   if (phoneOpen && invoice.phone && !/^05\d{9}$/.test(portalPhone(invoice.phone))) errors.push("Alıcı telefonu hatalı");
+  if (invoiceLines(invoice).some((line) => !String(line.name ?? "").trim())) errors.push("Mal/Hizmet açıklaması eksik");
   if (!(Number(invoice.total) > 0) || !(Number(invoice.net) > 0)) errors.push("Fatura tutarı hatalı");
   return errors;
 }
 
 export function toGibPortalInvoice(invoice) {
-  const quantity = Number(invoice.quantity) || 1;
+  const details = invoice.portalDetails;
   const net = Number(invoice.net) || 0;
   const vat = Number(invoice.vat) || 0;
   const gross = Number(invoice.total) || 0;
-  const serviceName = String(invoice.serviceName || "HİZMET BEDELİ").trim();
-  const itemName = invoice.plate ? `${serviceName} - PLAKA: ${invoice.plate}` : serviceName;
-  const phoneNumber = portalPhone(invoice.phone);
-  const note = [
-    invoice.plate ? `PLAKA: ${invoice.plate}` : "",
-    phoneNumber ? `TELEFON: ${phoneNumber}` : "",
-  ].filter(Boolean).join(" | ");
   const isCompany = invoice.customerType === "company";
 
   return {
@@ -72,8 +69,10 @@ export function toGibPortalInvoice(invoice) {
     time: portalTime(invoice.issueTime),
     invoiceType: portalInvoiceType(invoice.invoiceType),
     hangiTip: "5000/30000",
-    currency: "TRY",
-    currencyRate: "0",
+    currency: details?.currency || "TRY",
+    currencyRate: details?.currencyRate ? String(details.currencyRate) : "0",
+    dispatchNumber: details?.dispatchNumber || "",
+    dispatchDate: portalDate(details?.dispatchDate || ""),
     taxIDOrTRID: String(invoice.taxId || DEFAULT_TAX_ID),
     title: isCompany ? String(invoice.title || "") : "",
     name: isCompany ? "" : String(invoice.firstName || ""),
@@ -81,22 +80,27 @@ export function toGibPortalInvoice(invoice) {
     fullAddress: String(invoice.addressLine || `${invoice.district || ""} / ${invoice.city || ""}`).trim(),
     district: String(invoice.district || ""),
     city: String(invoice.city || ""),
-    country: "Türkiye",
-    phoneNumber,
-    note,
+    country: details?.country || "Türkiye",
+    note: invoiceNote(invoice),
     email: String(invoice.email || ""),
     taxOffice: String(invoice.taxOffice || ""),
-    items: [{
-      name: itemName,
-      quantity,
-      unitType: "C62",
-      unitPrice: net / quantity,
-      price: net,
-      VATRate: Number(invoice.vatRate) || 0,
-      VATAmount: vat,
-    }],
+    items: invoiceLines(invoice).map((line) => {
+      return {
+        name: line.name,
+        quantity: line.quantity,
+        unitType: line.unit,
+        unitPrice: line.unitPrice,
+        lineAmount: line.lineAmount,
+        price: line.net,
+        discountRate: line.discountRate,
+        discountAmount: line.discountAmount,
+        VATRate: line.vatRate,
+        VATAmount: line.vat,
+      };
+    }),
+    lineTotal: details?.totals?.lineAmount ?? net,
     grandTotal: net,
-    totalDiscount: 0,
+    totalDiscount: details?.totals?.discountAmount ?? 0,
     totalVAT: vat,
     grandTotalInclVAT: gross,
     paymentTotal: gross,

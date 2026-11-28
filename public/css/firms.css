@@ -58,13 +58,13 @@
 
 .firms__summary:hover {
   border-color: transparent;
-  background: #f4f8f9;
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
 .firms__item.is-open .firms__summary,
 .firms__item.is-open .firms__summary:hover {
-  background: #f3fafa;
+  background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
   color: var(--ink);
   border-color: transparent;
@@ -72,8 +72,8 @@
 
 .firms__item.is-target .firms__summary,
 .firms__item.is-target .firms__summary:hover {
-  background: #eff6ff;
-  box-shadow: inset 3px 0 0 #1d4ed8;
+  background: var(--link-soft);
+  box-shadow: inset 3px 0 0 var(--link);
   color: var(--ink);
   border-color: transparent;
 }
@@ -145,7 +145,7 @@
   gap: 10px;
   padding: 12px 14px 14px;
   border-top: 1px solid var(--line);
-  background: #fbfdfd;
+  background: var(--surface-hover);
 }
 
 .firms__fields {
@@ -176,7 +176,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
 }
 
 .firms__fields-panel[hidden] {
@@ -219,34 +219,34 @@
 .firms__pill {
   min-height: 32px;
   padding: 4px 14px;
-  border: 1px solid #b9cbe0;
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
-  background: #fff;
-  color: #1e3a5f;
+  background: var(--surface);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
 }
 
 .firms__pill:hover {
-  border-color: #1d4ed8;
-  color: #1d4ed8;
+  border-color: var(--link);
+  color: var(--link);
 }
 
 .firms__pill.is-on {
-  border-color: #1d4ed8;
-  background: #1d4ed8;
+  border-color: var(--link-fill);
+  background: var(--link-fill);
   color: #fff;
 }
 
 .firms__pill.is-on:hover {
-  border-color: #1e40af;
-  background: #1e40af;
+  border-color: var(--link-fill-hover);
+  background: var(--link-fill-hover);
   color: #fff;
 }
 
 .firms__pill:focus-visible {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid var(--link);
   outline-offset: 2px;
 }
 

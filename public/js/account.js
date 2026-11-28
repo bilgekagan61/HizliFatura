@@ -1,7 +1,5 @@
 import {
-  DENSITY_KEY,
   api,
-  applyDensity,
   bindNotificationList,
   csvEscape,
   customerDisplayName,
@@ -14,6 +12,9 @@ import {
   requireSession,
   toast,
 } from "./common.js";
+import { bindCreditSection } from "./account-credits.js";
+
+let loadCreditSection;
 
 function showSection(name) {
   document.querySelectorAll(".account-menu__item").forEach((button) => {
@@ -28,6 +29,7 @@ function showSection(name) {
     void loadAccountNotifications().catch((error) => showNotificationError(error));
   }
   if (name === 'sessions') void loadActiveSessions();
+  if (name === "credits") void loadCreditSection();
 }
 
 let sessionsLoading = false;
@@ -201,9 +203,18 @@ if (user) {
   document.querySelector("#accountEmail").value = user.email || "";
   document.querySelector("#accountRole").value = user.role || "";
 
+  loadCreditSection = bindCreditSection(user);
+  function navigateSection(name) {
+    const hash = name === "credits" ? "#kontorlerim" : "";
+    if (location.hash !== hash) history.replaceState(null, "", location.pathname + location.search + hash);
+    showSection(name);
+  }
   document.querySelectorAll(".account-menu__item").forEach((button) => {
-    button.addEventListener("click", () => showSection(button.dataset.section));
+    button.addEventListener("click", () => navigateSection(button.dataset.section));
   });
+  document.querySelector("#openCreditPackages").addEventListener("click", () => navigateSection("credits"));
+  window.addEventListener("hashchange", () => showSection(location.hash === "#kontorlerim" ? "credits" : "profile"));
+  if (location.hash === "#kontorlerim") showSection("credits");
   document.querySelector('#refreshSessionsBtn').addEventListener('click', () => { void loadActiveSessions(); });
   document.querySelector('#closeOtherSessionsBtn').addEventListener('click', () => { void closeActiveSessions(); });
 
@@ -282,25 +293,18 @@ if (user) {
     }
   });
 
-  const density = (() => {
-    try {
-      return localStorage.getItem(DENSITY_KEY) === "siki" ? "siki" : "rahat";
-    } catch {
-      return "rahat";
-    }
-  })();
-  document.querySelectorAll('input[name="density"]').forEach((input) => {
-    input.checked = input.value === density;
+  const appearance = window.hizliFaturaAppearance;
+  const appearanceInputs = document.querySelectorAll('input[name="theme"], input[name="density"]');
+  const syncAppearance = () => appearanceInputs.forEach((input) => {
+    input.checked = input.value === appearance.get(input.name);
+  });
+  syncAppearance();
+  appearanceInputs.forEach((input) => {
     input.addEventListener("change", () => {
-      if (!input.checked) return;
-      try {
-        localStorage.setItem(DENSITY_KEY, input.value);
-      } catch {
-        // The spacing still changes for this visit when storage is blocked.
-      }
-      applyDensity(input.value);
+      if (input.checked) appearance.set(input.name, input.value);
     });
   });
+  window.addEventListener('storage', syncAppearance);
 
   const noticeList = document.querySelector("#accountNoticeList");
   bindNotificationList(noticeList, loadAccountNotifications);

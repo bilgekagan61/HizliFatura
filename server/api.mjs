@@ -1,7 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { createFaturaClient } from "fatura";
-import { toGibPortalInvoice, validateGibDraft } from "./gib-adapter.mjs";
-import { createVerifiedGibDraft } from "./gib-portal.mjs";
+import { portalDate, toGibPortalInvoice, validateGibDraft } from "./gib-adapter.mjs";
+import { createVerifiedGibDraft, verifiedOfficialDocumentNumber } from "./gib-portal.mjs";
 import {
   allowLoginAttempt,
   authenticate,
@@ -23,6 +22,7 @@ import {
   userFromToken,
 } from "./accounts.mjs";
 import { createBackup, latestBackup } from "./backup.mjs";
+import { decideCreditPackage, getCreditAccount, recordOfficialInvoice, requestCreditPackage } from './credits.mjs';
 import { fieldRulesForFirm, saveFirmFields } from "./fields.mjs";
 import { createNotification, listNotifications, markAllNotificationsRead, markNotificationRead } from "./notifications.mjs";
 import { blankClosedFields } from "../public/js/fields.js";
@@ -48,11 +48,7 @@ const allowLoginFromAddress = createRateLimiter({ limit: 40 });
 
 const gibEnvironment = process.env.GIB_PORTAL_ENV === "PROD" ? "PROD" : "TEST";
 const gibProductionEnabled = process.env.GIB_ENABLE_PRODUCTION === "true";
-const googleOAuthClientId = String(process.env.GOOGLE_OAUTH_CLIENT_ID || "").trim();
 const gibAttemptTimestamps = [];
-const gibTestBaseUrl = "https://earsivportaltest.efatura.gov.tr";
-const gibTestSessions = new Map();
-const gibTestSessionTtlMs = 5 * 60 * 1000;
 
 function routeId(pathname, prefix) {
   if (!pathname.startsWith(`${prefix}/`)) return "";
@@ -75,11 +71,40 @@ function withTimeout(promise, timeoutMs, message) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
 }
 
+async function loginToGib(client, userCode, password) {
+  // The SDK interpolates these values directly into an URL-encoded form body.
+  const login = client.getToken(encodeURIComponent(userCode), encodeURIComponent(password));
+  const token = await withTimeout(login, 25_000, "GİB giriş zaman aşımı");
+  if (!token) throw new Error("GİB giriş oturumu açılamadı.");
+  return token;
+}
+
 function safeGibError(error) {
   const message = error instanceof Error ? error.message : "GİB işlemi tamamlanamadı.";
   if (/timeout|zaman aşımı/i.test(message)) return "GİB yanıt vermedi; kayıt yerel kuyrukta bırakıldı.";
   if (/token|kullanıcı|şifre|parola|login|giriş/i.test(message)) return "GİB kullanıcı kodu veya parola doğrulanamadı.";
   return message.slice(0, 240) || "GİB işlemi tamamlanamadı.";
+}
+
+function portalFailure(error, stage, environment) {
+  if (stage === "prepare") {
+    if (error.statusCode >= 400 && error.statusCode < 500) return { status: error.statusCode, message: error.message };
+    return { status: 500, message: "Faturalar hazırlanırken uygulamada bir hata oluştu. Portal'a gönderim başlamadı." };
+  }
+  if (/timeout|zaman aşımı/i.test(error.message) || error.name === "TimeoutError") {
+    return { status: 504, message: "GİB Portal zamanında yanıt vermedi. Birkaç dakika sonra tekrar deneyin." };
+  }
+  if (error instanceof SyntaxError || /fetch failed|network/i.test(error.message)) {
+    return { status: 502, message: "GİB Portal ile bağlantı kurulamadı veya geçerli bir yanıt alınamadı." };
+  }
+  if (stage === "login" && environment === "TEST") return { status: 422, message: "GİB test hesabıyla giriş yapılamadı. Test hesabınızın kullanıcı kodunu ve parolasını kontrol edin." };
+  if (stage === "login") return { status: 422, message: "GİB Portal girişi doğrulanamadı. Firma hesabının kullanıcı kodunu ve parolasını kontrol edin." };
+  if (environment === "TEST") return { status: 502, message: "GİB test oturumu doğrulanamadı. Test hesabınızla yeniden giriş yapıp deneyin." };
+  return { status: 502, message: "GİB Portal'da firma hesabı bilgileri doğrulanamadı. Yeniden giriş yapıp deneyin." };
+}
+
+function sendPortalFailure(response, { status, message }) {
+  sendJson(response, status, { error: message }, undefined, { publicError: message });
 }
 
 async function notifyGibResult(user, results) {
@@ -121,70 +146,6 @@ async function notifyGibFailure(user, message) {
   }
 }
 
-async function requestGibTestUser() {
-  const response = await fetch(`${gibTestBaseUrl}/earsiv-services/esign`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-    },
-    body: "assoscmd=kullaniciOner&rtype=json&",
-  });
-  if (!response.ok) throw new Error("GİB test portalı kullanıcı isteğini kabul etmedi.");
-  const payload = await response.json();
-  const userCode = String(payload.userid || "").trim();
-  if (!userCode) throw new Error("Şu anda boşta GİB test hesabı bulunamadı. Birkaç dakika sonra tekrar deneyin.");
-  return { userCode, password: "1" };
-}
-
-async function releaseGibTestSession(sessionId) {
-  const session = gibTestSessions.get(sessionId);
-  if (!session) return;
-  gibTestSessions.delete(sessionId);
-  try {
-    await withTimeout(session.client.logout(session.token), 5_000, "GİB çıkış zaman aşımı");
-  } catch {
-    // The remote session expires on the GİB side even if explicit logout fails.
-  }
-}
-
-async function pruneGibTestSessions() {
-  const now = Date.now();
-  const expiredSessionIds = [...gibTestSessions.entries()]
-    .filter(([, session]) => session.expiresAt <= now)
-    .map(([sessionId]) => sessionId);
-  await Promise.all(expiredSessionIds.map(releaseGibTestSession));
-}
-
-async function createGibTestSession(userId) {
-  await pruneGibTestSessions();
-  const suggestedCredentials = await requestGibTestUser();
-  const publicTestUsers = Array.from({ length: 10 }, (_, index) => `333333${String(index + 1).padStart(2, "0")}`);
-  const candidates = [...new Set([suggestedCredentials.userCode, ...publicTestUsers])];
-
-  for (const userCode of candidates) {
-    const credentials = { userCode, password: suggestedCredentials.password };
-    const client = createFaturaClient("TEST");
-    try {
-      const token = await withTimeout(client.getToken(credentials.userCode, credentials.password), 12_000, "GİB test girişi zaman aşımı");
-      if (!token) continue;
-      const sessionId = randomUUID();
-      gibTestSessions.set(sessionId, {
-        userId: String(userId),
-        client,
-        token,
-        userCode: credentials.userCode,
-        expiresAt: Date.now() + gibTestSessionTtlMs,
-      });
-      return { ...credentials, sessionId };
-    } catch {
-      // The public test pool can suggest stale or occupied accounts; try the next one.
-    }
-  }
-
-  throw new Error("GİB test hesabı havuzu şu anda geçerli bir hesap vermiyor. Birkaç dakika sonra tekrar deneyin.");
-}
-
 async function currentUser(request) {
   return userFromToken(readCookie(request, "hf_session"));
 }
@@ -217,16 +178,14 @@ async function handleGibDrafts(request, response, user) {
 
   let token = "";
   let client;
+  let stage = "prepare";
   try {
     const body = await readJson(request);
     const userCode = String(body.userCode || "").trim();
     const password = String(body.password || "");
-    const testSessionId = String(body.testSessionId || "").trim();
     const firmKey = String(body.firmKey || "").trim();
     const invoiceIds = Array.isArray(body.invoiceIds) ? [...new Set(body.invoiceIds.map(String))] : [];
-    const hasCredentials = Boolean(userCode && password);
-    const hasTestSession = gibEnvironment === "TEST" && Boolean(testSessionId);
-    if ((!hasCredentials && !hasTestSession) || !firmKey || !invoiceIds.length) {
+    if (!userCode || !password || !firmKey || !invoiceIds.length) {
       sendJson(response, 400, { error: "Firma, GİB kullanıcı kodu, parola ve faturalar zorunlu." });
       return;
     }
@@ -259,25 +218,15 @@ async function handleGibDrafts(request, response, user) {
       return;
     }
 
-    if (hasTestSession) {
-      await pruneGibTestSessions();
-      const session = gibTestSessions.get(testSessionId);
-      if (!session || session.userId !== String(user.id)) {
-        sendJson(response, 401, { error: "Test oturumunun süresi doldu. Yeni bir test kullanıcısı alın." });
-        return;
-      }
-      gibTestSessions.delete(testSessionId);
-      client = session.client;
-      token = session.token;
-    } else {
-      client = createFaturaClient(gibEnvironment);
-      token = await withTimeout(client.getToken(userCode, password), 25_000, "GİB giriş zaman aşımı");
-    }
+    stage = "login";
+    client = createFaturaClient(gibEnvironment);
+    token = await loginToGib(client, userCode, password);
+    stage = "account";
     const portalUser = await withTimeout(client.getUserData(token), 20_000, "GİB firma sorgusu zaman aşımı");
     const configuredVkn = String(firm.vkn || "").replace(/\D/g, "");
     const portalVkn = String(portalUser.taxIDOrTRID || "").replace(/\D/g, "");
     const accountMismatch = Boolean(configuredVkn && portalVkn && configuredVkn !== portalVkn);
-    if (gibEnvironment === "PROD" && accountMismatch) {
+    if (gibEnvironment === "PROD" && (!configuredVkn || configuredVkn !== portalVkn)) {
       sendJson(response, 409, { error: "Giriş yapılan GİB hesabı seçilen firmanın VKN bilgisiyle eşleşmiyor." });
       return;
     }
@@ -324,9 +273,9 @@ async function handleGibDrafts(request, response, user) {
       results,
     });
   } catch (error) {
-    const message = safeGibError(error);
-    await notifyGibFailure(user, message);
-    sendJson(response, 502, { error: message });
+    const failure = portalFailure(error, stage, gibEnvironment);
+    await notifyGibFailure(user, failure.message);
+    sendPortalFailure(response, failure);
   } finally {
     if (client && token) {
       try {
@@ -334,6 +283,66 @@ async function handleGibDrafts(request, response, user) {
       } catch {
         // The remote session expires on the GİB side even if explicit logout fails.
       }
+    }
+  }
+}
+
+async function handleGibIssuanceCheck(request, response, user) {
+  if (!gibProductionEnabled) return sendJson(response, 409, { error: 'Canlı Portal doğrulaması kapalı.' });
+  if (!requireWriter(user, response)) return;
+  if (!allowGibAttempt()) return sendJson(response, 429, { error: 'Çok fazla Portal denemesi yapıldı.' });
+  let token;
+  let client;
+  try {
+    const body = await readJson(request, { maxBytes: 32_768 });
+    const userCode = String(body.userCode || '').trim();
+    const password = String(body.password || '');
+    const firmKey = String(body.firmKey || '');
+    const ids = Array.isArray(body.invoiceIds) ? [...new Set(body.invoiceIds.map(String))] : [];
+    if (!/^[1-9]\d{0,17}$/.test(firmKey) || !userCode || userCode.length > 100 || !password || password.length > 200
+      || !ids.length || ids.length > 100 || ids.some((id) => !/^[1-9]\d{0,17}$/.test(id))) {
+      return sendJson(response, 400, { error: 'Portal hesabı, firma ve kontrol edilecek faturalar gerekli.' });
+    }
+    const [firm, invoices] = await Promise.all([getFirm(firmKey), getInvoicesByIds(ids)]);
+    if (!firm || invoices.length !== ids.length || invoices.some((invoice) => invoice.issuerKey !== firmKey
+      || invoice.gibEnvironment !== 'PROD' || !invoice.gibUuid || !['GİB Taslağı', 'Resmi Kesildi'].includes(invoice.status))) {
+      return sendJson(response, 422, { error: 'Seçilen kayıtların aynı firmaya ait canlı Portal faturaları olması gerekir.' });
+    }
+    client = createFaturaClient('PROD');
+    token = await loginToGib(client, userCode, password);
+    const portalUser = await withTimeout(client.getUserData(token), 20_000, 'GİB firma sorgusu zaman aşımı');
+    const issuerTaxId = String(firm.vkn || '').replace(/\D/g, '');
+    if (!issuerTaxId || issuerTaxId !== String(portalUser.taxIDOrTRID || '').replace(/\D/g, '')) {
+      return sendJson(response, 409, { error: 'Portal hesabı seçili firmanın VKN bilgisiyle eşleşmiyor.' });
+    }
+    const byDate = new Map();
+    const results = [];
+    for (const invoice of invoices) {
+      try {
+        if (invoice.status === 'Resmi Kesildi') {
+          results.push({ id: invoice.id, ok: true, charged: false, documentNumber: invoice.officialNo });
+          continue;
+        }
+        const date = portalDate(invoice.issueDate);
+        if (!byDate.has(date)) byDate.set(date, withTimeout(client.getAllInvoicesByDateRange(token, {
+          startDate: date, endDate: date,
+        }), 20_000, 'Portal onay kontrolü zaman aşımı'));
+        const documentNumber = verifiedOfficialDocumentNumber(await byDate.get(date), invoice.gibUuid);
+        if (!documentNumber) {
+          results.push({ id: invoice.id, ok: false, error: 'Portal onayı ve resmi belge numarası birlikte doğrulanamadı.' });
+          continue;
+        }
+        results.push({ id: invoice.id, ok: true, ...await recordOfficialInvoice(invoice, documentNumber) });
+      } catch (error) {
+        results.push({ id: invoice.id, ok: false, error: error.statusCode ? error.message : 'Bu kayıt için Portal onayı kontrol edilemedi.' });
+      }
+    }
+    sendJson(response, 200, { results });
+  } catch (error) {
+    sendJson(response, error.statusCode || 502, { error: safeGibError(error) });
+  } finally {
+    if (client && token) {
+      try { await withTimeout(client.logout(token), 5_000, 'GİB çıkış zaman aşımı'); } catch { /* Portal session expires. */ }
     }
   }
 }
@@ -424,6 +433,27 @@ export async function handleApi(request, response, url) {
 
   const user = await requireUser(request, response);
   if (!user) return true;
+
+  if (url.pathname === '/api/kontor' && request.method === 'GET') {
+    sendJson(response, 200, await getCreditAccount(user, url.searchParams.get('detay') === '1'));
+    return true;
+  }
+
+  const creditDecision = url.pathname.match(/^\/api\/kontor\/talepler\/([1-9]\d{0,17})\/karar$/);
+  if (request.method === 'POST' && (url.pathname === '/api/kontor/talepler' || creditDecision)) {
+    if (!requireWriter(user, response)) return true;
+    try {
+      const body = await readJson(request, { maxBytes: 1024 });
+      const creditRequest = creditDecision
+        ? await decideCreditPackage(user, creditDecision[1], body?.decision)
+        : await requestCreditPackage(user, body?.packageCode);
+      sendJson(response, creditDecision ? 200 : 201, { request: creditRequest });
+    } catch (error) {
+      const status = error.statusCode || 500;
+      sendJson(response, status, { error: status >= 500 ? 'Paket talebi işlenemedi.' : error.message });
+    }
+    return true;
+  }
 
   if (url.pathname === '/api/hesap/oturumlar' && request.method === 'GET') {
     sendJson(response, 200, {
@@ -673,47 +703,13 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
-  if (url.pathname === "/api/google-sheets/config" && request.method === "GET") {
-    sendJson(response, 200, {
-      configured: Boolean(googleOAuthClientId),
-      clientId: googleOAuthClientId,
-    });
-    return true;
-  }
-
-  if (url.pathname === "/api/gib/test-user" && request.method === "POST") {
-    if (!requireWriter(user, response)) return true;
-    if (gibEnvironment !== "TEST") {
-      sendJson(response, 409, { error: "Geçici kullanıcı yalnızca GİB test ortamında alınabilir." });
-      return true;
-    }
-    if (!allowGibAttempt()) {
-      sendJson(response, 429, { error: "Çok fazla bağlantı denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
-      return true;
-    }
-    try {
-      const credentials = await withTimeout(createGibTestSession(user.id), 65_000, "GİB test hesabı hazırlama zaman aşımı");
-      sendJson(response, 200, credentials);
-    } catch (error) {
-      sendJson(response, 502, { error: safeGibError(error) });
-    }
-    return true;
-  }
-
-  if (url.pathname === "/api/gib/test-user" && request.method === "DELETE") {
-    try {
-      const { sessionId } = await readJson(request);
-      const id = String(sessionId || '');
-      if (gibTestSessions.get(id)?.userId === String(user.id)) await releaseGibTestSession(id);
-      sendJson(response, 200, { ok: true });
-    } catch {
-      sendJson(response, 200, { ok: true });
-    }
-    return true;
-  }
-
   if (url.pathname === "/api/gib/drafts" && request.method === "POST") {
     await handleGibDrafts(request, response, user);
+    return true;
+  }
+
+  if (url.pathname === '/api/gib/issuance-check' && request.method === 'POST') {
+    await handleGibIssuanceCheck(request, response, user);
     return true;
   }
 

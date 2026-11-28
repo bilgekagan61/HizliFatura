@@ -7,6 +7,11 @@ function fixed(value) {
   return (Number(value) || 0).toFixed(2);
 }
 
+function unitPriceText(value) {
+  const number = Number(value) || 0;
+  return Number(fixed(number)) === number ? fixed(number) : number.toFixed(8).replace(/0+$/, '');
+}
+
 function portalMessage(payload) {
   const raw = payload?.messages?.[0];
   if (typeof raw === "string") return raw;
@@ -16,6 +21,16 @@ function portalMessage(payload) {
 
 function normalized(value) {
   return String(value || "").toLocaleUpperCase("tr-TR").replace(/\s+/g, " ").trim();
+}
+
+export function verifiedOfficialDocumentNumber(records, ettn) {
+  const id = String(ettn || '').trim().toLowerCase();
+  if (!id || !Array.isArray(records)) return '';
+  const record = records.find((entry) => String(entry?.ettn || '').trim().toLowerCase() === id);
+  if (normalized(record?.onayDurumu) !== 'ONAYLANDI') return '';
+  return [record.belgeNumarasi, record.faturaNumarasi, record.belgeNo, record.faturaNo]
+    .map((value) => String(value || '').trim().toUpperCase())
+    .find((value) => /^[A-Z0-9]{3}\d{13}$/.test(value)) || '';
 }
 
 export function toGibDraftPayload(details) {
@@ -29,8 +44,8 @@ export function toGibDraftPayload(details) {
     hangiTip: details.hangiTip || "5000/30000",
     siparisNumarasi: "",
     siparisTarihi: "",
-    irsaliyeNumarasi: "",
-    irsaliyeTarihi: "",
+    irsaliyeNumarasi: details.dispatchNumber || "",
+    irsaliyeTarihi: details.dispatchDate || "",
     fisNo: "",
     fisTarihi: "",
     fisSaati: " ",
@@ -50,7 +65,7 @@ export function toGibDraftPayload(details) {
     sehir: details.city || "",
     ulke: details.country || "Türkiye",
     postaKodu: "",
-    tel: details.phoneNumber || "",
+    tel: "",
     fax: "",
     eposta: details.email || "",
     websitesi: "",
@@ -65,12 +80,12 @@ export function toGibDraftPayload(details) {
       malHizmet: item.name,
       miktar: Number(item.quantity) || 1,
       birim: item.unitType || "C62",
-      birimFiyat: fixed(item.unitPrice),
+      birimFiyat: unitPriceText(item.unitPrice),
       fiyat: fixed(item.price),
       iskontoOrani: Number(item.discountRate) || 0,
       iskontoTutari: fixed(item.discountAmount),
       iskontoNedeni: item.discountReason || "",
-      malHizmetTutari: fixed((Number(item.quantity) || 1) * (Number(item.unitPrice) || 0)),
+      malHizmetTutari: fixed(item.lineAmount ?? (Number(item.quantity) || 1) * (Number(item.unitPrice) || 0)),
       kdvOrani: String(Number(item.VATRate) || 0),
       vergiOrani: Number(item.taxRate) || 0,
       kdvTutari: fixed(item.VATAmount),
@@ -78,7 +93,7 @@ export function toGibDraftPayload(details) {
     })),
     tip: "İskonto",
     matrah: fixed(details.grandTotal),
-    malhizmetToplamTutari: fixed(details.grandTotal),
+    malhizmetToplamTutari: fixed(details.lineTotal ?? details.grandTotal),
     toplamIskonto: fixed(details.totalDiscount),
     hesaplanankdv: fixed(details.totalVAT),
     vergilerToplami: fixed(details.totalVAT),

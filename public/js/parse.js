@@ -1,5 +1,4 @@
 import {
-  SERVICE_NAME,
   DEFAULT_TAX_ID,
   DEFAULT_DISTRICT,
   DEFAULT_VAT_RATE,
@@ -13,7 +12,7 @@ import {
   isValidVkn,
   issuerDetailsFromDraft,
 } from "./common.js";
-import { fieldRulesOf, sectorWarnings } from "./fields.js";
+import { fieldRulesOf, isSheetDraft, sectorWarnings } from "./fields.js";
 
 let firms = [];
 
@@ -229,6 +228,7 @@ export function sheetRowToDraft(row, rowNo) {
     return issuer === normalizeText(item.key) || issuer === normalizeText(item.name);
   });
   const totals = calculateTotals(row.total, DEFAULT_VAT_RATE);
+  const isCompany = /^\d{10}$/.test(row.taxId) || Boolean(row.title && !row.firstName && !row.lastName);
   return {
     id: crypto.randomUUID(),
     selected: true,
@@ -243,18 +243,18 @@ export function sheetRowToDraft(row, rowNo) {
     issueTime: currentTime(),
     invoiceType: "SATIŞ",
     issuerKey: firm?.key || "",
-    customerType: "person",
+    customerType: isCompany ? "company" : "person",
     taxId: row.taxId || DEFAULT_TAX_ID,
     taxIdProvided: row.taxIdProvided,
     taxIdConfirmed: row.taxIdConfirmed,
-    title: "",
+    title: isCompany ? displayUpper(row.title) : "",
     firstName: displayUpper(row.firstName),
     lastName: displayUpper(row.lastName),
     taxOffice: "",
     city: displayUpper(row.city),
     district: displayUpper(row.district),
     addressDetected: Boolean(row.city && row.district),
-    serviceName: SERVICE_NAME,
+    serviceName: "",
     quantity: 1,
     unit: "Adet",
     total: totals.gross,
@@ -268,7 +268,17 @@ export function sheetRowToDraft(row, rowNo) {
   };
 }
 
-function splitRecords(raw) {
+function splitRecords(raw, separator) {
+  const marker = String(separator || "").trim();
+  if (marker) {
+    const records = [[]];
+    for (const line of String(raw).split(/\r\n|\n|\r/)) {
+      const trimmed = line.trim();
+      if (trimmed === marker) records.push([]);
+      else if (trimmed && !isSeparatorLine(trimmed)) records.at(-1).push(trimmed);
+    }
+    return records.filter((lines) => recordCoreScore(lines) >= 2);
+  }
   const separatedRaw = String(raw).replace(/^\s*(?:!+|[-=_*]{2,})\s*$/gm, "\n");
   const paragraphs = separatedRaw
     .split(/\n\s*\n/g)
@@ -436,7 +446,7 @@ function parseRecord(lines, rowNo, issueDate, defaultFirmKey) {
     city: address.city,
     district: address.district,
     addressDetected: address.detected,
-    serviceName: SERVICE_NAME,
+    serviceName: "",
     quantity: 1,
     unit: "Adet",
     total,
@@ -752,7 +762,8 @@ export function parseTurkishNumber(value) {
 
 export function validateDraft(draft) {
   const firm = firms.find((item) => item.key === draft.issuerKey);
-  const warnings = sectorWarnings(draft, fieldRulesOf(firm));
+  const rules = fieldRulesOf(firm);
+  const warnings = sectorWarnings(draft, rules);
   const issuer = issuerDetailsFromDraft(draft, firms);
   if (!draft.issueDate) warnings.push("Fatura tarihi bulunamadı");
   else {
@@ -767,21 +778,26 @@ export function validateDraft(draft) {
   if (!issuer.issuerTaxOffice) warnings.push("Kesen firma vergi dairesi yok");
   if (draft.customerType === "company" && !draft.title) warnings.push("Alıcı unvanı bulunamadı");
   if (draft.customerType !== "company" && (!draft.firstName || !draft.lastName)) warnings.push("Ad soyad bulunamadı");
+  if (isSheetDraft(draft) && rules.adres.shown && (!draft.city || !draft.district)) warnings.push("Alıcı şehir veya ilçe bilgisi eksik");
   if (!Number.isFinite(Number(draft.total)) || Number(draft.total) <= 0) warnings.push('Tutar sıfırdan büyük bir sayı olmalıdır');
-  const rules = fieldRulesOf(firm);
-  if (rules.plaka.shown && draft.plate && detectPlate([draft.plate]) !== normalizeText(draft.plate).replace(/\s/g, '')) warnings.push('Plaka kontrol et');
   if (!draft.taxId) warnings.push("TC/VKN yok");
   if (draft.taxId === DEFAULT_TAX_ID && draft.taxIdProvided !== true && draft.taxIdConfirmed !== true) warnings.push("TC/VKN yok, 11111111111 kullanılacak");
   if (draft.taxId && draft.taxId !== DEFAULT_TAX_ID) {
-    const valid = draft.taxId.length === 10 ? isValidVkn(draft.taxId) : draft.taxId.length === 11 ? isValidTckn(draft.taxId) : false;
+    const needsVkn = isSheetDraft(draft) ? draft.customerType === "company" : draft.taxId.length === 10;
+    const valid = needsVkn ? isValidVkn(draft.taxId) : isValidTckn(draft.taxId);
     if (!valid) warnings.push("TC/VKN kontrol et");
   }
+  if (isSheetDraft(draft) && draft.customerType === "company" && draft.taxId === DEFAULT_TAX_ID) warnings.push("Firma alıcısı için VKN gerekli");
   if (draft.duplicate) warnings.push("Mükerrer kayıt");
   return [...new Set(warnings)];
 }
 
 export function invoiceFingerprint(item) {
   if (item.sourceKey) return String(item.sourceKey).toLocaleUpperCase("tr-TR");
+  return invoiceContentFingerprint(item);
+}
+
+function invoiceContentFingerprint(item) {
   const issuer = normalizeText(item.issuerKey || "");
   const issueDate = item.issueDate || "";
   const reference = String(item.sourceReference || "").replace(/\D/g, "");
@@ -797,17 +813,19 @@ export function invoiceFingerprint(item) {
 
 export function revalidateDrafts(drafts, invoices = []) {
   const seen = new Set(invoices.map(invoiceFingerprint).filter(Boolean));
+  const savedSheetInvoices = new Set(invoices.filter(isSheetDraft).map(invoiceContentFingerprint).filter(Boolean));
   drafts.forEach((draft) => {
     const fingerprint = invoiceFingerprint(draft);
-    draft.duplicate = Boolean(fingerprint && seen.has(fingerprint));
+    draft.duplicate = Boolean((fingerprint && seen.has(fingerprint))
+      || (isSheetDraft(draft) && savedSheetInvoices.has(invoiceContentFingerprint(draft))));
     if (fingerprint && !draft.duplicate) seen.add(fingerprint);
     draft.warnings = validateDraft(draft);
     draft.status = draft.warnings.length ? "Kontrol" : "Hazır";
   });
 }
 
-export function parseBulkText(raw, issueDate, defaultFirmKey, invoices = []) {
-  const groups = splitRecords(raw);
+export function parseBulkText(raw, issueDate, defaultFirmKey, invoices = [], separator = "") {
+  const groups = splitRecords(raw, separator);
   const drafts = groups.map((lines, index) => parseRecord(lines, index + 1, issueDate, defaultFirmKey));
   revalidateDrafts(drafts, invoices);
   return drafts;

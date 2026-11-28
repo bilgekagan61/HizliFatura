@@ -3,13 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <script>
-      try {
-        if (localStorage.getItem("hizlifatura-density") === "siki") {
-          document.documentElement.classList.add("is-density-tight");
-        }
-      } catch (error) {}
-    </script>
+    <script src="js/appearance.js"></script>
     <title>HızlıFatura | Hesabım</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/account.css" />
@@ -42,7 +36,7 @@
           </nav>
         </div>
         <form class="topnav__search" role="search">
-          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <input type="search" name="q" placeholder="Fatura ara" aria-label="Fatura ara" autocomplete="off" />
           <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
         </form>
         <div class="topnav__tools">
@@ -95,6 +89,10 @@
               <button class="account-menu__item" type="button" data-section="interface">
                 <i data-lucide="sliders-horizontal"></i>
                 <span>Arayüz ayarları</span>
+              </button>
+              <button class="account-menu__item" type="button" data-section="credits">
+                <i data-lucide="wallet"></i>
+                <span>Kontörlerim</span>
               </button>
               <button class="account-menu__item" type="button" data-section="sessions">
                 <i data-lucide="monitor-smartphone"></i>
@@ -161,12 +159,47 @@
               <section class="account-section" data-section="interface" hidden>
                 <p class="account-section__kicker">Hesabım</p>
                 <h2>Arayüz ayarları</h2>
-                <p class="account-section__lead">Sıkı seçilince içerik aralığı daralır.</p>
+                <fieldset class="account-choice account-theme">
+                  <legend>Renk teması</legend>
+                  <div class="account-theme__options">
+                    <label><input type="radio" name="theme" value="light" checked /><span class="account-theme__swatch account-theme__swatch--light" aria-hidden="true"></span> Açık</label>
+                    <label><input type="radio" name="theme" value="dark" /><span class="account-theme__swatch account-theme__swatch--dark" aria-hidden="true"></span> Karanlık</label>
+                  </div>
+                  <p class="u-muted">Tema seçiminiz bu tarayıcıda hatırlanır.</p>
+                </fieldset>
                 <fieldset class="account-choice">
                   <legend>İçerik aralığı</legend>
                   <label><input type="radio" name="density" value="rahat" /> Rahat</label>
                   <label><input type="radio" name="density" value="siki" /> Sıkı</label>
                 </fieldset>
+                <button class="btn btn--text" type="button" id="openCreditPackages">Kontör paketlerini gör</button>
+              </section>
+              <section class="account-section" id="kontorlerim" data-section="credits" hidden>
+                <h2>Kontörlerim</h2>
+                <div class="account-credits__balance">
+                  <span>Kalan kontör</span>
+                  <strong id="creditBalance">…</strong>
+                  <p>Portal onayı doğrulanan her canlı fatura 1 kontör kullanır.</p>
+                  <p id="creditNegative" hidden>Paket yüklemesi önce eksi bakiyeyi kapatır.</p>
+                </div>
+                <p class="u-muted" id="creditStatus" role="status"></p>
+                <div class="account-credits__group">
+                  <h3>Kontör paketleri</h3>
+                  <p class="u-muted">Paket talebiniz yönetici onayıyla hesabınıza yüklenir. Fiyatlandırma daha sonra belirlenecek.</p>
+                  <div class="account-credits__packages" id="creditPackages"></div>
+                </div>
+                <div class="account-credits__group" id="creditAdmin" hidden>
+                  <h3>Onay bekleyen paket talepleri</h3>
+                  <ul class="account-credits__list" id="creditPending"></ul>
+                </div>
+                <div class="account-credits__group">
+                  <h3>Paket taleplerim</h3>
+                  <ul class="account-credits__list" id="creditRequests"></ul>
+                </div>
+                <div class="account-credits__group">
+                  <h3>Son kontör hareketleri</h3>
+                  <ul class="account-credits__list" id="creditMovements"></ul>
+                </div>
               </section>
               <section class="account-section" data-section="sessions" hidden>
                 <p class="account-section__kicker">Hesabım</p>

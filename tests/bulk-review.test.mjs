@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyDraftEdits, draftSummary, filterDrafts, reviewAmount } from '../public/js/bulk-review.js';
-import { setParserFirms, revalidateDrafts, validateDraft } from '../public/js/parse.js';
+import { parseBulkText, setParserFirms, revalidateDrafts, sheetRowToDraft, validateDraft } from '../public/js/parse.js';
 import { DEFAULT_TAX_ID, customerDisplayName } from '../public/js/common.js';
+import { invoiceNote } from '../public/js/invoice-details.js';
 
 const firm = { id: '1', key: '1', name: 'Örnek Firma', title: 'Örnek Firma AŞ', vkn: '1234567890', taxOffice: 'Örnek' };
 setParserFirms([firm]);
@@ -27,6 +28,17 @@ test('name and customer type survive switching from TCKN to VKN and back', () =>
   assert.equal(person.customerType, 'person');
   assert.equal(customerDisplayName(person), 'ELİF ÖRNEK');
   assert.equal(person.title, '');
+});
+
+test('replacing or clearing the invoice note updates its references without stale values', () => {
+  const original = draft({ plate: '06ABC123', phone: '5301234567' });
+  const edited = applyDraftEdits(original, { note: 'Teslim edildi.\nPlaka: 34 xy 789\nTelefon: +90 555 111 22 33' });
+  assert.equal(edited.plate, '34XY789');
+  assert.equal(invoiceNote(edited), 'Teslim edildi.\nPLAKA: 34XY789\nTELEFON: 05551112233');
+  const cleared = applyDraftEdits(edited, { note: 'Teslim edildi.' });
+  assert.equal(invoiceNote(cleared), 'Teslim edildi.');
+  assert.equal(cleared.plate, '');
+  assert.equal(cleared.phone, '');
 });
 
 test('editing requires confirmation for missing ID and keeps invalid phone input visible', () => {
@@ -80,4 +92,38 @@ test('unknown issuers, impossible dates and nonpositive totals require review', 
   for (const patch of [{ issuerKey: 'missing' }, { issueDate: '2026-02-31' }, { total: -100 }, { total: Infinity }]) {
     assert.ok(validateDraft(draft(patch)).length > 0);
   }
+});
+
+test('custom separator keeps adjacent invoice fields separate and ignores blank records', () => {
+  const lines = [
+    'Örnek Firma', 'AYŞE DENEME', '1.585 TL', '34ABC123', '.', '.',
+    'Örnek Firma', 'ALİ DENEME', '2.895 TL', '05301234567', '.',
+  ];
+  const result = parseBulkText(lines.join('\r\n'), '2026-11-26', '', [], '.');
+  assert.deepEqual(result.map(({ plate, phone, total }) => [plate, phone, total]), [
+    ['34ABC123', '', 1585], ['', '5301234567', 2895],
+  ]);
+});
+
+test('empty custom separator keeps the automatic record splitting', () => {
+  const raw = '123456\nÖrnek Firma\nAYŞE DENEME\n1585 TL\n!\n234567\nÖrnek Firma\nALİ DENEME\n2895 TL';
+  assert.deepEqual(parseBulkText(raw, '2026-11-26', '').map((item) => item.firstName), ['AYŞE', 'ALİ']);
+});
+
+test('Sheets drafts detect previously saved sheet invoices even after reloading the archive', () => {
+  const candidate = draft({ sourceType: 'sheet-paste', sourceKey: 'new-row-position' });
+  const existing = draft({ sourceType: 'google-link', sourceKey: undefined });
+  revalidateDrafts([candidate], [existing]);
+  assert.equal(candidate.duplicate, true);
+});
+
+test('Sheets requires a title for company buyers and city and district when address is enabled', () => {
+  const row = { issuer: 'Örnek Firma', sourceType: 'sheet-paste', taxId: '1234567890', total: 1585, issueDate: '2026-11-26' };
+  const incomplete = sheetRowToDraft({ ...row, firstName: 'Deneme', lastName: 'Alıcı' }, 1);
+  assert.equal(incomplete.customerType, 'company');
+  assert.ok(validateDraft(incomplete).includes('Alıcı unvanı bulunamadı'));
+  assert.ok(validateDraft(incomplete).includes('Alıcı şehir veya ilçe bilgisi eksik'));
+  const complete = sheetRowToDraft({ ...row, title: 'Örnek AŞ', city: 'Ankara', district: 'Çankaya' }, 1);
+  assert.equal(complete.title, 'ÖRNEK AŞ');
+  assert.deepEqual(validateDraft(complete), []);
 });

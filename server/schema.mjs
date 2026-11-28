@@ -9,6 +9,9 @@ const DEFAULT_ROWS = [
 ];
 
 export async function ensureAppSchema() {
+  await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS portal_detay jsonb");
+  await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS fatura_notu text");
+  await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS resmi_belge_no text");
   await query("ALTER TABLE kullanici ADD COLUMN IF NOT EXISTS sifre_sifirlama_jetonu text");
   await query("ALTER TABLE kullanici ADD COLUMN IF NOT EXISTS sifre_sifirlama_bitis timestamptz");
   await query(`
@@ -75,6 +78,34 @@ export async function ensureAppSchema() {
     )
   `);
   await seedDefaultFields();
+  await query(`
+    CREATE TABLE IF NOT EXISTS kontor_paket_talebi (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      kullanici_id bigint NOT NULL REFERENCES kullanici(id),
+      paket text NOT NULL,
+      adet integer NOT NULL CHECK (adet > 0),
+      durum text NOT NULL DEFAULT 'bekliyor' CHECK (durum IN ('bekliyor', 'onaylandi', 'reddedildi')),
+      olusturulma timestamptz NOT NULL DEFAULT now(),
+      karar_veren bigint REFERENCES kullanici(id),
+      karar_zamani timestamptz
+    )
+  `);
+  await query(`CREATE UNIQUE INDEX IF NOT EXISTS kontor_tek_bekleyen_paket_idx
+    ON kontor_paket_talebi (kullanici_id) WHERE durum = 'bekliyor'`);
+  await query(`
+    CREATE TABLE IF NOT EXISTS kontor_hareket (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      kullanici_id bigint NOT NULL REFERENCES kullanici(id),
+      miktar integer NOT NULL,
+      fatura_id bigint UNIQUE REFERENCES fatura(id),
+      portal_ettn text UNIQUE,
+      paket_talebi_id bigint UNIQUE REFERENCES kontor_paket_talebi(id),
+      olusturulma timestamptz NOT NULL DEFAULT now(),
+      CHECK ((miktar = -1 AND fatura_id IS NOT NULL AND portal_ettn IS NOT NULL AND paket_talebi_id IS NULL)
+        OR (miktar > 0 AND fatura_id IS NULL AND portal_ettn IS NULL AND paket_talebi_id IS NOT NULL))
+    )
+  `);
+  await query(`CREATE INDEX IF NOT EXISTS kontor_hareket_kullanici_idx ON kontor_hareket (kullanici_id, id DESC)`);
 }
 
 export async function seedDefaultFields(client = null, firmId = null) {

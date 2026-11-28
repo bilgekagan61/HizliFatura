@@ -58,7 +58,7 @@ Bu madde tamamlanmış bir yetkilendirme özelliği olarak kabul edilmemeli; ger
 
 Toplu fatura geliştirmesi için ek canlı kontroller:
 
-- [ ] Metin ve Sheets içe aktarımlarında satır numarası, tarih, firma seçimi ve görünür uyarılar kontrol edilsin.
+- [ ] Ham metin ve tablodan kopyala-yapıştır akışlarında satır numarası, tarih, firma seçimi ve görünür uyarılar kontrol edilsin.
 - [ ] Hazır / Kontrol / Mükerrer filtreleri ve seçim sayaçları denensin.
 - [ ] Düzelt penceresinde tarih, ad/unvan, alıcı türü, TC/VKN, tutar ve firmaya özgü alanlar düzenlensin; Vazgeç değişiklikleri uygulamasın.
 - [ ] Düzeltme sonrası uyarılar ve mükerrer kontrolü yeniden hesaplansın; hatalı telefon ve tutar girişleri sessizce kaybolmasın.

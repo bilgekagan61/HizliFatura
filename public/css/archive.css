@@ -8,7 +8,7 @@
 }
 
 #invoiceTableBody tr.is-target td {
-  background: #dbeafe;
+  background: var(--link-selected);
 }
 
 #invoiceTableBody tr.is-target {
@@ -154,8 +154,7 @@
     white-space: nowrap;
   }
 
-  .archive__table tr:not(.archive__empty-row) > td:nth-child(7),
-  .archive__table tr:not(.archive__empty-row) > td:nth-child(8) {
+  .archive__address {
     display: none;
   }
 
@@ -197,8 +196,8 @@
   }
 
   .archive__table #invoiceTableBody tr.is-target {
-    background: #dbeafe;
-    box-shadow: 0 0 0 2px #93c5fd;
+    background: var(--link-selected);
+    box-shadow: 0 0 0 2px var(--link-ring);
   }
 
   .archive__table #invoiceTableBody tr.is-target td {

@@ -3,13 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <script>
-      try {
-        if (localStorage.getItem("hizlifatura-density") === "siki") {
-          document.documentElement.classList.add("is-density-tight");
-        }
-      } catch (error) {}
-    </script>
+    <script src="js/appearance.js"></script>
     <title>HızlıFatura | Firmalar</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/firms.css" />
@@ -42,7 +36,7 @@
           </nav>
         </div>
         <form class="topnav__search" role="search">
-          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <input type="search" name="q" placeholder="Fatura ara" aria-label="Fatura ara" autocomplete="off" />
           <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
         </form>
         <div class="topnav__tools">

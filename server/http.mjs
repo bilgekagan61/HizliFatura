@@ -3,7 +3,7 @@ import { httpError } from './security.mjs';
 export function securityHeaders(contentType) {
   return {
     "Cache-Control": "no-store",
-    "Content-Security-Policy": "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://sheets.googleapis.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     "Content-Type": contentType,
     "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
     "Cross-Origin-Resource-Policy": "same-origin",
@@ -14,8 +14,8 @@ export function securityHeaders(contentType) {
   };
 }
 
-export function sendJson(response, statusCode, payload, extraHeaders = {}) {
-  if (statusCode >= 500 && payload?.error) payload = { error: 'İşlem tamamlanamadı. Lütfen tekrar deneyin.' };
+export function sendJson(response, statusCode, payload, extraHeaders = {}, { publicError } = {}) {
+  if (statusCode >= 500 && payload?.error) payload = { error: publicError || 'İşlem tamamlanamadı. Lütfen tekrar deneyin.' };
   response.writeHead(statusCode, { ...securityHeaders("application/json; charset=utf-8"), ...extraHeaders });
   response.end(JSON.stringify(payload));
 }

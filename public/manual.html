@@ -3,13 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <script>
-      try {
-        if (localStorage.getItem("hizlifatura-density") === "siki") {
-          document.documentElement.classList.add("is-density-tight");
-        }
-      } catch (error) {}
-    </script>
+    <script src="js/appearance.js"></script>
     <title>HızlıFatura | Manuel Fatura</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/manual.css" />
@@ -42,7 +36,7 @@
           </nav>
         </div>
         <form class="topnav__search" role="search">
-          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <input type="search" name="q" placeholder="Fatura ara" aria-label="Fatura ara" autocomplete="off" />
           <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
         </form>
         <div class="topnav__tools">
@@ -112,7 +106,16 @@
                     <option>İADE</option>
                   </select>
                 </label>
+                <label>
+                  <span>Doküman Para Birimi</span>
+                  <select name="currency" required></select>
+                </label>
+                <label>
+                  <span>Döviz Kuru</span>
+                  <input name="currencyRate" type="number" min="0.000001" step="0.000001" disabled />
+                </label>
               </div>
+              <p id="manualReturnInfo" class="manual__panel-hint is-hidden">İade taslağı burada saklanır. İade işlemini e-Arşiv Portal’da ilgili fatura bilgileriyle tamamlayın.</p>
             </section>
 
             <section class="panel u-span-2">
@@ -166,9 +169,17 @@
                   <span>Soyadı</span>
                   <input name="lastName" />
                 </label>
-                <label class="manual__company is-hidden">
+                <label>
                   <span>Vergi Dairesi</span>
                   <input name="taxOffice" />
+                </label>
+                <label>
+                  <span>Ülke *</span>
+                  <select name="country" required>
+                    <option>Türkiye</option><option>Almanya</option><option>Fransa</option><option>Hollanda</option>
+                    <option>Birleşik Krallık</option><option>Amerika Birleşik Devletleri</option><option>İtalya</option>
+                    <option>Belçika</option><option>İsviçre</option><option>Avusturya</option><option>Azerbaycan</option>
+                  </select>
                 </label>
                 <label data-sector="adres">
                   <span>İlçe</span>
@@ -178,35 +189,32 @@
                   <span>İl</span>
                   <input name="city" value="ANKARA" />
                 </label>
+                <label class="u-span-2" data-sector="adres">
+                  <span>Açık Adres</span>
+                  <textarea name="addressLine" rows="2" maxlength="500"></textarea>
+                </label>
               </div>
             </section>
 
             <section class="panel">
               <div class="panel__header">
-                <h2>Mal Hizmet Bilgileri</h2>
+                <h2>Mal / Hizmet Bilgileri</h2>
+                <button class="btn btn--ghost" id="manualAddLine" type="button">+ Satır ekle</button>
               </div>
+              <div id="manualLines"></div>
+              <datalist id="manualVatRates"><option value="0"></option><option value="1"></option><option value="10"></option><option value="20"></option></datalist>
+            </section>
+
+            <section class="panel u-span-2">
+              <div class="panel__header"><h2>İrsaliye Bilgisi</h2></div>
               <div class="form__grid">
-                <label class="u-span-2" data-sector="hizmet">
-                  <span>Mal/Hizmet</span>
-                  <input name="serviceName" value="DANIŞMANLIK HİZMET BEDELİ" />
+                <label>
+                  <span>İrsaliye Numarası</span>
+                  <input name="dispatchNumber" maxlength="50" />
                 </label>
-                <label class="manual__field--quantity">
-                  <span>Miktar</span>
-                  <input name="quantity" type="number" min="1" step="1" value="1" required />
-                </label>
-                <label class="manual__field--unit">
-                  <span>Birim</span>
-                  <select name="unit">
-                    <option>Adet</option>
-                  </select>
-                </label>
-                <label class="manual__field--amount">
-                  <span>KDV Dahil Toplam</span>
-                  <input name="total" type="number" min="0.01" step="0.01" required />
-                </label>
-                <label class="manual__field--rate">
-                  <span>KDV Oranı</span>
-                  <input name="vatRate" type="number" min="0" max="100" step="1" value="20" required />
+                <label>
+                  <span>İrsaliye Tarihi</span>
+                  <input name="dispatchDate" type="date" />
                 </label>
               </div>
             </section>
@@ -216,23 +224,22 @@
                 <h2>Ek Bilgiler ve Toplamlar</h2>
               </div>
               <div class="form__grid">
-                <label class="manual__field--plate" data-sector="plaka">
-                  <span>Plaka</span>
-                  <input name="plate" />
-                </label>
-                <label class="manual__field--phone" data-sector="telefon">
-                  <span>Telefon</span>
-                  <input name="phone" inputmode="tel" />
-                </label>
                 <label data-sector="satis_kanali">
                   <span>Satış kanalı</span>
                   <input name="salesChannel" />
                 </label>
+                <label class="u-span-2">
+                  <span>Fatura Notu</span>
+                  <textarea name="note" rows="4" maxlength="2000" placeholder="PLAKA: 34ABC123&#10;TELEFON: 05301234567"></textarea>
+                </label>
               </div>
               <div class="manual__totals">
+                <div><span>Mal/Hizmet Toplamı</span><strong id="manualLineTotal">0,00 TL</strong></div>
+                <div><span>Toplam İskonto</span><strong id="manualDiscount">0,00 TL</strong></div>
                 <div><span>Matrah</span><strong id="manualNet">0,00 TL</strong></div>
-                <div><span>KDV</span><strong id="manualVat">0,00 TL</strong></div>
-                <div><span>Ödenecek</span><strong id="manualGross">0,00 TL</strong></div>
+                <div><span>Hesaplanan KDV</span><strong id="manualVat">0,00 TL</strong></div>
+                <div><span>Vergiler Dahil Toplam</span><strong id="manualGross">0,00 TL</strong></div>
+                <div><span>Ödenecek Tutar</span><strong id="manualPayable">0,00 TL</strong></div>
               </div>
               <div class="manual__feedback">
                 <label id="manualReviewConsent" class="manual__review-consent" hidden>
@@ -241,10 +248,13 @@
                 </label>
                 <p id="manualStatus" class="form__status" role="status" aria-live="polite"></p>
               </div>
-              <button id="manualSubmitBtn" class="btn btn--primary btn--block" type="submit" disabled>
-                <i data-lucide="save"></i>
-                <span id="manualSubmitLabel">Taslağı Kaydet</span>
-              </button>
+              <div class="manual__actions">
+                <button id="manualClearBtn" class="btn btn--ghost" type="button">Temizle</button>
+                <button id="manualSubmitBtn" class="btn btn--primary" type="submit" disabled>
+                  <i data-lucide="save"></i>
+                  <span id="manualSubmitLabel">Taslağı Kaydet</span>
+                </button>
+              </div>
             </section>
           </form>
         </div>

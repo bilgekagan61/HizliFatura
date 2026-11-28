@@ -2,7 +2,7 @@ import {
   api,
   customerDisplayName,
   escapeHtml,
-  formatMoney,
+  formatCurrency,
   loadFirms,
   localDateValue,
   paintIcons,
@@ -42,7 +42,7 @@ function renderBackup(backup, user) {
   if (error) error.hidden = true;
 }
 
-function renderDashboard(user, firms, invoices, sheetsConfigured, backup) {
+function renderDashboard(user, firms, invoices, backup) {
   const today = localDateValue();
   const todayCount = invoices.filter((invoice) => invoice.issueDate === today).length;
   const readyCount = invoices.filter((invoice) => invoice.status === "Hazır").length;
@@ -50,7 +50,6 @@ function renderDashboard(user, firms, invoices, sheetsConfigured, backup) {
   const gibCount = invoices.filter((invoice) => String(invoice.status || "").includes("GİB")).length;
   document.querySelector("#dashboardUserName").textContent = (user.name || "Kullanıcı").split(" ")[0];
   document.querySelector("#dashboardFirmName").textContent = firms[0]?.name || "Firma seçilmedi";
-  document.querySelector("#dashboardSheetsState").textContent = sheetsConfigured ? "Bağlantı hazır" : "Kopyala/yapıştır";
   renderBackup(backup, user);
   document.querySelector("#dashboardDateLabel").textContent = new Intl.DateTimeFormat("tr-TR", {
     weekday: "long",
@@ -79,21 +78,25 @@ function renderDashboard(user, firms, invoices, sheetsConfigured, backup) {
       <td>${escapeHtml(customerDisplayName(invoice) || "-")}</td>
       <td>${escapeHtml(firmName(firms, invoice.issuerKey) || "-")}</td>
       <td><span class="chip ${chipClass}">${escapeHtml(status)}</span></td>
-      <td class="u-num">${formatMoney(invoice.total || 0)} TL</td>
+      <td class="u-num">${formatCurrency(invoice.total, invoice.portalDetails?.currency)}</td>
     </tr>`;
   }).join("");
 }
 
 const user = await requireSession();
 if (user) {
+  const creditBalance = document.querySelector("#homeCreditBalance");
+  void api("/api/kontor").then(({ balance }) => {
+    creditBalance.textContent = new Intl.NumberFormat("tr-TR").format(balance);
+    creditBalance.parentElement.classList.toggle("home__credits--negative", balance < 0);
+  }).catch(() => { creditBalance.textContent = "Alınamadı"; });
   try {
-    const [firms, invoicePayload, sheetsConfig, backupPayload] = await Promise.all([
+    const [firms, invoicePayload, backupPayload] = await Promise.all([
       loadFirms(),
       api("/api/faturalar"),
-      api("/api/google-sheets/config"),
       api("/api/yedek"),
     ]);
-    renderDashboard(user, firms, invoicePayload.invoices || [], Boolean(sheetsConfig.configured), backupPayload.backup);
+    renderDashboard(user, firms, invoicePayload.invoices || [], backupPayload.backup);
     const backupButton = document.querySelector("#backupButton");
     backupButton?.addEventListener("click", async () => {
       const error = document.querySelector("#backupError");

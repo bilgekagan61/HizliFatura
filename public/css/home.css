@@ -120,7 +120,7 @@
   bottom: 16px;
   width: 20px;
   height: 20px;
-  color: #8396a3;
+  color: var(--muted);
 }
 
 .home__metric.home__metric--ready {
@@ -128,7 +128,7 @@
 }
 
 .home__metric.home__metric--review {
-  border-top-color: #d58b17;
+  border-top-color: var(--warn);
 }
 
 .home__metric.home__metric--portal {
@@ -172,6 +172,31 @@
   box-shadow: none;
 }
 
+.home__credits {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.home__credits:hover { border-color: var(--accent-strong); }
+.home__credits svg { width: 17px; height: 17px; color: var(--accent-strong); }
+.home__credits strong {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+.home__credits--negative strong { background: var(--warn-soft); color: var(--warn); }
+
 .home__action {
   width: 100%;
   min-height: 62px;
@@ -180,7 +205,7 @@
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  background: white;
+  background: var(--surface);
   text-align: left;
 }
 
@@ -189,7 +214,7 @@
 }
 
 .home__action:hover {
-  background: #f7fafb;
+  background: var(--surface-hover);
 }
 
 .home__action-icon {

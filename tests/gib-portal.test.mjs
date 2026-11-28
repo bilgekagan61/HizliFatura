@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createVerifiedGibDraft, toGibDraftPayload } from "../server/gib-portal.mjs";
+import { createVerifiedGibDraft, toGibDraftPayload, verifiedOfficialDocumentNumber } from "../server/gib-portal.mjs";
 
 const details = {
   uuid: "11111111-2222-4333-8444-555555555555",
@@ -56,4 +56,14 @@ test("Portal başarı mesajı vermediğinde taslak reddedilir", async () => {
   const client = { async getAllInvoicesByDateRange() { return []; } };
   const fetchImpl = async () => new Response(JSON.stringify({ data: "ETTN geçersiz." }), { status: 200 });
   await assert.rejects(() => createVerifiedGibDraft(client, "TEST", "token", details, { fetchImpl }), /ETTN geçersiz/);
+});
+
+test("Resmi belge için Portal onayı, numara ve ETTN birlikte doğrulanır", () => {
+  const invoice = { ettn: details.uuid, onayDurumu: 'Onaylandı', belgeNumarasi: 'ABC2026000000001' };
+  assert.equal(verifiedOfficialDocumentNumber([invoice], invoice.ettn.toUpperCase()), invoice.belgeNumarasi);
+  assert.equal(verifiedOfficialDocumentNumber([invoice], 'different-ettn'), '');
+  assert.equal(verifiedOfficialDocumentNumber([{ ...invoice, onayDurumu: 'Onaylanmadı' }], invoice.ettn), '');
+  assert.equal(verifiedOfficialDocumentNumber([{ ...invoice, onayDurumu: 'İptal' }], invoice.ettn), '');
+  assert.equal(verifiedOfficialDocumentNumber([{ ...invoice, belgeNumarasi: 'geçici numara' }], invoice.ettn), '');
+  assert.equal(verifiedOfficialDocumentNumber([{ ...invoice, belgeNumarasi: '' }], invoice.ettn), '');
 });

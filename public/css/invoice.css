@@ -21,7 +21,7 @@
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fbfdfd;
+  background: var(--surface-hover);
 }
 
 .gib__group-head {
@@ -71,16 +71,15 @@
   font-size: 13px;
 }
 
-.dialog__tool {
-  display: flex;
-  justify-content: flex-start;
-}
-
 #invoicePreview {
   padding: 18px;
   overflow: auto;
 
 .invoice {
+  color-scheme: light;
+  --line: #d6e4e2;
+  --muted: #60716f;
+  --surface-hover: #f8fbfb;
   width: 100%;
   background: white;
   color: #102a28;

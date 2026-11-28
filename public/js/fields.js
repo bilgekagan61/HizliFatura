@@ -43,6 +43,10 @@ export function fieldRulesOf(firm) {
   return rules;
 }
 
+export function isSheetDraft(draft) {
+  return draft?.sourceType === "sheet-paste" || draft?.sourceType === "google-link";
+}
+
 export function normalizeFieldInput(input) {
   const source = input && typeof input === "object" ? input : {};
   const rules = {};
@@ -116,15 +120,13 @@ function valueOf(draft, code) {
 export function blankClosedFields(invoice, rules) {
   const active = rules || fieldRulesOf(null);
   const next = { ...invoice };
-  if (!active.plaka.shown) next.plate = "";
-  if (!active.telefon.shown) next.phone = "";
   if (!active.adres.shown) {
     next.city = "";
     next.district = "";
     next.addressLine = "";
+    if (next.portalDetails) next.portalDetails = { ...next.portalDetails, addressLine: "" };
     next.addressDetected = false;
   }
-  if (!active.hizmet.shown) next.serviceName = "";
   if (!active.satis_kanali.shown) next.salesChannel = "";
   return next;
 }

@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { applyInvoiceFields, blankClosedFields, fieldRulesOf } from "../public/js/fields.js";
 import { toGibPortalInvoice, validateGibDraft } from "../server/gib-adapter.mjs";
+import { toGibDraftPayload } from "../server/gib-portal.mjs";
+import { fromDatabaseInvoice, toDatabaseInvoice } from "../server/record-map.mjs";
 
 const firm = { key: "TUREV", vkn: "1234567890", taxOffice: "ÇANKAYA", address: "" };
 const invoice = {
@@ -40,9 +43,11 @@ test("fatura alanları GİB Portal biçimine çevrilir", () => {
   assert.equal(result.date, "26/08/2026");
   assert.equal(result.invoiceType, "SATIS");
   assert.equal(result.taxIDOrTRID, "10000000146");
-  assert.equal(result.phoneNumber, "05551112233");
-  assert.equal(result.note, "PLAKA: 06ABC123 | TELEFON: 05551112233");
-  assert.equal(result.items[0].name, "DANIŞMANLIK HİZMET BEDELİ - PLAKA: 06ABC123");
+  assert.equal(result.note, "PLAKA: 06ABC123\nTELEFON: 05551112233");
+  const payload = toGibDraftPayload(result);
+  assert.equal(payload.not, result.note);
+  assert.equal(payload.tel, "");
+  assert.equal(result.items[0].name, "DANIŞMANLIK HİZMET BEDELİ");
   assert.equal(result.items[0].unitPrice, 1250);
   assert.equal(result.totalVAT, 250);
   assert.equal(result.paymentTotal, 1500);
@@ -58,9 +63,19 @@ test("plaka ve telefon olmadan GİB taslağı hazırlanabilir", () => {
   assert.deepEqual(validateGibDraft(withoutOptionalFields, firm), []);
 
   const result = toGibPortalInvoice(withoutOptionalFields);
-  assert.equal(result.phoneNumber, "");
   assert.equal(result.note, "");
   assert.equal(result.items[0].name, "DANIŞMANLIK HİZMET BEDELİ");
+});
+
+test("elle yazılan hizmet adı saklanır ve Portal'da Mal/Hizmet değerine aktarılır", () => {
+  const serviceName = 'Danışmanlık ve süreç analizi';
+  const rules = fieldRulesOf({ fields: { hizmet: { shown: false } } });
+  const draft = applyInvoiceFields({ ...invoice, serviceName }, rules);
+  const mapped = toDatabaseInvoice(draft, invoice.issuerKey);
+  const prepared = blankClosedFields(fromDatabaseInvoice({ ...mapped.fields, id: invoice.id }), rules);
+  assert.deepEqual(validateGibDraft(prepared, firm, rules), []);
+  assert.equal(toGibDraftPayload(toGibPortalInvoice(prepared)).malHizmetTable[0].malHizmet, serviceName);
+  assert.ok(validateGibDraft({ ...prepared, serviceName: '  ' }, firm, rules).includes('Mal/Hizmet açıklaması eksik'));
 });
 
 test("onaylanmış 11111111111 alıcı numarası kabul edilir", () => {

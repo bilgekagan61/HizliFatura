@@ -1,43 +1,125 @@
 const REQUIRED_HEADERS = ["timestamp", "firstName", "lastName", "city", "district", "total", "issuer"];
 
+export const SHEET_FIELDS = {
+  timestamp: "Zaman damgası", plate: "Plaka", city: "Şehir", district: "İstasyon (ilçe)",
+  firstName: "Ödeme yapan kişi adı", lastName: "Ödeme yapan kişi soy adı", phone: "Telefon numarası",
+  taxId: "TC/VKN", total: "Tutar", issuer: "Satış kanalı (kesen firma)", title: "Alıcı firma unvanı",
+};
+
+export const REQUIRED_SHEET_FIELDS = [...REQUIRED_HEADERS, "taxId", "title"];
+
+const FULL_SHEET_HEADERS = [
+  "Zaman damgası", "PERSONEL ADI", "RUHSAT SERİ NO", "PLAKA", "ŞEHİR", "TARİH", "SAAT", "İSTASYON",
+  "ÇAĞRI KANALI", "ÖDEME YAPAN KİŞİ ADI", "ÖDEME YAPAN KİŞİ SOY ADI", "RANDEVUYA GİDECEK KİŞİ ADI SOY ADI",
+  "TELEFON NUMARASI", "TC KİMLİK NO", "TUTAR", "MAİL ADRESİ", "SATIŞ KANALI", "MUAYENE TÜRÜ",
+];
+
 const HEADER_ALIASES = new Map([
   ["ZAMAN DAMGASI", "timestamp"],
   ["PLAKA", "plate"],
+  ["PLAKA NO", "plate"],
+  ["PLAKA NUMARASI", "plate"],
+  ["ARAC PLAKA", "plate"],
+  ["ARAC PLAKASI", "plate"],
+  ["ARAC PLAKA NO", "plate"],
   ["SEHIR", "city"],
   ["ISTASYON", "district"],
+  ["ILCE", "district"],
+  ["ISTASYON ILCE", "district"],
   ["ODEME YAPAN KISI ADI", "firstName"],
+  ["AD", "firstName"],
+  ["ALICI ADI", "firstName"],
   ["ODEME YAPAN KISI SOY ADI", "lastName"],
   ["ODEME YAPAN KISI SOYADI", "lastName"],
+  ["SOYAD", "lastName"],
+  ["ALICI SOYADI", "lastName"],
   ["TELEFON NUMARASI", "phone"],
+  ["TELEFON", "phone"],
   ["TC KIMLIK NO", "taxId"],
   ["TC KIMLIK NUMARASI", "taxId"],
+  ["TC VKN", "taxId"],
   ["TUTAR", "total"],
   ["SATIS KANALI", "issuer"],
+  ["SATIS KANALI KESEN FIRMA", "issuer"],
+  ["KESEN FIRMA", "issuer"],
+  ["ALICI FIRMA UNVANI", "title"],
+  ["ALICI UNVANI", "title"],
+  ["UNVAN", "title"],
 ]);
 
-export function mapGoogleSheetRows(values, options = {}) {
-  const rows = Array.isArray(values) ? values : [];
-  const headerIndex = findHeaderRow(rows);
-  if (headerIndex < 0) throw new Error("Google Sheets sütun başlıkları bulunamadı.");
-
-  const columns = mapHeaders(rows[headerIndex]);
-  const missing = REQUIRED_HEADERS.filter((field) => columns[field] === undefined);
-  if (missing.length) {
-    throw new Error(`Eksik Google Sheets sütunları: ${missing.map(headerLabel).join(", ")}`);
+export function prepareSheetGrid(values, headerMode = "auto") {
+  const headerIndex = headerMode === "first" ? 0 : headerMode === "data" ? -1 : findHeaderRow(values);
+  const rows = values.slice(headerIndex + 1);
+  const headers = values[headerIndex] || [];
+  const width = rows.reduce((max, row) => Math.max(max, row.length), headers.length);
+  const defaultHeaders = width >= FULL_SHEET_HEADERS.length ? FULL_SHEET_HEADERS : Object.values(SHEET_FIELDS);
+  const labels = headerIndex >= 0 ? headers : defaultHeaders;
+  const mapping = mapHeaders(labels);
+  const fieldsByIndex = Object.fromEntries(Object.entries(mapping).map(([field, index]) => [index, field]));
+  const columns = Array.from({ length: width || defaultHeaders.length }, (_, index) => ({
+    label: String(labels[index] ?? "").trim() || `Sütun ${index + 1}`,
+    field: fieldsByIndex[index] || "",
+  }));
+  for (const field of REQUIRED_SHEET_FIELDS) {
+    if (!columns.some((column) => column.field === field)) columns.push({ label: SHEET_FIELDS[field], field });
   }
+  return { columns, rows, firstDataRow: headerIndex + 2, hasHeader: headerIndex >= 0 };
+}
 
-  const spreadsheetId = String(options.spreadsheetId || "").trim();
-  const sheetRange = String(options.range || "A:R").trim();
-  const defaultTaxId = String(options.defaultTaxId || "11111111111");
-  const sourceType = String(options.sourceType || "google-sheets");
-  const sourceKeyPrefix = String(options.sourceKeyPrefix || `${sourceType}:${spreadsheetId || "PASTE"}:${sheetRange}`);
+export function moveSheetGridColumn(grid, from, to) {
+  if (!grid.columns[from] || !grid.columns[to] || from === to) return;
+  grid.columns.splice(to, 0, ...grid.columns.splice(from, 1));
+  grid.rows.forEach((row) => {
+    // Keep the original indexes for sparse rows with blank trailing cells.
+    if (row.length <= Math.max(from, to)) row.length = Math.max(from, to) + 1;
+    row.splice(to, 0, ...row.splice(from, 1));
+  });
+}
 
-  return rows.slice(headerIndex + 1).flatMap((row, offset) => {
-    const rowNumber = headerIndex + offset + 2;
+export function removeSheetGridColumn(grid, index) {
+  if (!grid.columns[index] || REQUIRED_SHEET_FIELDS.includes(grid.columns[index].field)) return false;
+  grid.columns.splice(index, 1);
+  grid.rows.forEach((row) => row.splice(index, 1));
+  return true;
+}
+
+export function mapSheetGridColumn(grid, index, field) {
+  const column = grid.columns[index];
+  if (!column || column.field === field) return true;
+  const other = field ? grid.columns.find((item) => item.field === field) : undefined;
+  if (REQUIRED_SHEET_FIELDS.includes(column.field) && !other) return false;
+  if (other) other.field = column.field;
+  column.field = field;
+  return true;
+}
+
+export function mapEditedSheetRows(grid, { defaultTaxId = "11111111111" } = {}) {
+  const columns = {};
+  grid.columns.forEach(({ field }, index) => {
+    if (!Object.hasOwn(SHEET_FIELDS, field)) return;
+    if (Object.hasOwn(columns, field)) throw new Error(`“${SHEET_FIELDS[field]}” alanını yalnızca bir sütuna eşleyin.`);
+    columns[field] = index;
+  });
+  const missing = REQUIRED_SHEET_FIELDS.filter((field) => !Object.hasOwn(columns, field));
+  if (missing.length) throw new Error(`Zorunlu fatura sütunlarını eşleyin: ${missing.map((field) => SHEET_FIELDS[field]).join(", ")}.`);
+  const rows = mapRows(grid.rows, columns, grid.firstDataRow, defaultTaxId);
+  const invalid = rows.filter((row) => !row.issueDate);
+  if (invalid.length) {
+    const numbers = invalid.slice(0, 8).map((row) => row.sourceRow).join(", ");
+    const remainder = invalid.length > 8 ? ` ve ${invalid.length - 8} satır daha` : "";
+    throw new Error(`Zaman damgası boş veya geçersiz. Satır ${numbers}${remainder}. Tarihleri düzeltip yeniden çözümleyin.`);
+  }
+  return rows;
+}
+
+function mapRows(rows, columns, firstDataRow, defaultTaxId) {
+  return rows.flatMap((row, offset) => {
+    const rowNumber = firstDataRow + offset;
     const value = (field) => cleanCell(row[columns[field]]);
     const timestamp = value("timestamp");
     const firstName = upper(value("firstName"));
     const lastName = upper(value("lastName"));
+    const title = upper(value("title"));
     const city = upper(value("city"));
     const district = upper(value("district"));
     const issuer = upper(value("issuer"));
@@ -46,7 +128,7 @@ export function mapGoogleSheetRows(values, options = {}) {
     const rawTaxId = value("taxId");
     const rawTotal = value("total");
 
-    if (![timestamp, firstName, lastName, city, district, issuer, rawPlate, rawPhone, rawTaxId, rawTotal].some(Boolean)) return [];
+    if (![timestamp, firstName, lastName, title, city, district, issuer, rawPlate, rawPhone, rawTaxId, rawTotal].some(Boolean)) return [];
 
     const taxDigits = digits(rawTaxId);
     const phoneDigits = digits(rawPhone);
@@ -57,25 +139,25 @@ export function mapGoogleSheetRows(values, options = {}) {
     const sourceWarnings = [];
 
     if (timestamp && !issueDate) sourceWarnings.push("Zaman damgası kontrol et");
-    if (rawPlate && !plate) sourceWarnings.push("Plaka kontrol et");
     if (rawPhone && !phone) sourceWarnings.push("Telefon kontrol et");
 
     return [{
-      sourceType,
-      sourceKey: `${sourceKeyPrefix}:${rowNumber}:${issueDate}:${issuer}:${plate}:${firstName}:${lastName}:${taxDigits}:${total}`,
+      sourceType: "sheet-paste",
+      sourceKey: `SHEET_PASTE:${rowNumber}:${issueDate}:${issuer}:${plate}:${title || `${firstName}:${lastName}`}:${taxDigits}:${total}`,
       sourceRow: rowNumber,
       timestamp,
       issueDate,
       issuer,
       firstName,
       lastName,
+      title,
       city,
       district,
       plate,
       phone: phone || phoneDigits,
-      taxId: taxDigits || defaultTaxId,
-      taxIdProvided: Boolean(taxDigits),
-      taxIdConfirmed: !taxDigits,
+      taxId: rawTaxId ? taxDigits || rawTaxId : defaultTaxId,
+      taxIdProvided: Boolean(rawTaxId),
+      taxIdConfirmed: !rawTaxId,
       total,
       sourceWarnings,
     }];
@@ -125,24 +207,6 @@ export function parseSheetClipboard(value) {
   return rows;
 }
 
-export function extractSpreadsheetId(value) {
-  const input = String(value || "").trim();
-  const urlMatch = input.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-  if (urlMatch) return urlMatch[1];
-  return /^[a-zA-Z0-9-_]{20,}$/.test(input) ? input : "";
-}
-
-export function extractSpreadsheetGid(value) {
-  const match = String(value || "").match(/[?#&]gid=(\d+)/i);
-  return match ? match[1] : "";
-}
-
-export function filterGoogleSheetRowsByDate(rows, issueDate) {
-  const selectedDate = String(issueDate || "").trim();
-  if (!selectedDate) return [];
-  return (Array.isArray(rows) ? rows : []).filter((row) => row.issueDate === selectedDate);
-}
-
 export function normalizeHeader(value) {
   return String(value || "")
     .toLocaleUpperCase("tr-TR")
@@ -159,9 +223,10 @@ export function normalizeHeader(value) {
 
 export function parseTurkishDate(value) {
   const text = String(value || "").trim();
-  const match = text.match(/\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b/);
-  if (!match) return "";
-  const [, day, month, year] = match;
+  const local = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?=\s|$)/);
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})(?=[T\s]|$)/);
+  if (!local && !iso) return "";
+  const [day, month, year] = local ? local.slice(1) : [iso[3], iso[2], iso[1]];
   const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
   if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day)) return "";
   return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
@@ -169,6 +234,7 @@ export function parseTurkishDate(value) {
 
 export function parseAmount(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (/[-−(]/.test(String(value || ""))) return 0;
   const clean = String(value || "").replace(/[^\d.,]/g, "");
   if (!clean) return 0;
   const lastComma = clean.lastIndexOf(",");
@@ -187,8 +253,9 @@ export function parseAmount(value) {
 
 function findHeaderRow(rows) {
   return rows.slice(0, 20).findIndex((row) => {
-    const fields = new Set((Array.isArray(row) ? row : []).map((cell) => HEADER_ALIASES.get(normalizeHeader(cell))).filter(Boolean));
-    return REQUIRED_HEADERS.filter((field) => fields.has(field)).length >= 5;
+    const fields = Object.keys(mapHeaders(row));
+    return (fields.includes("timestamp") && fields.length >= 2)
+      || REQUIRED_HEADERS.filter((field) => fields.includes(field)).length >= 5;
   });
 }
 
@@ -199,18 +266,6 @@ function mapHeaders(row) {
     if (field && columns[field] === undefined) columns[field] = index;
   });
   return columns;
-}
-
-function headerLabel(field) {
-  return ({
-    timestamp: "Zaman damgası",
-    firstName: "Ödeme yapan kişi adı",
-    lastName: "Ödeme yapan kişi soy adı",
-    city: "Şehir",
-    district: "İstasyon",
-    total: "Tutar",
-    issuer: "Satış kanalı",
-  })[field] || field;
 }
 
 function cleanCell(value) {
@@ -227,8 +282,9 @@ function digits(value) {
 }
 
 function normalizePlate(value) {
-  const plate = upper(value).replace(/[^0-9A-ZÇĞİÖŞÜ]/g, "");
-  return /^(?:0?[1-9]|[1-7][0-9]|8[01])[A-ZÇĞİÖŞÜ]{1,3}\d{2,4}$/.test(plate) ? plate : "";
+  const text = upper(value).replace(/^(?:ARAÇ\s+)?PLAKA(?:SI|\s+(?:NO|NUMARASI))?\s*:\s*/, "");
+  const compact = text.replace(/[^0-9A-ZÇĞİÖŞÜ]/g, "");
+  return /^(?:0?[1-9]|[1-7][0-9]|8[01])[A-ZÇĞİÖŞÜ]{1,3}\d{2,4}$/.test(compact) ? compact : text;
 }
 
 function normalizePhone(value) {

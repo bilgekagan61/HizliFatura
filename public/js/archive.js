@@ -1,7 +1,7 @@
-import { fieldRulesOf } from "./fields.js";
+import { blankClosedFields, fieldRulesOf } from "./fields.js";
+import { CURRENCIES, invoiceLines, invoiceNote, UNITS } from './invoice-details.js';
 import {
   DEFAULT_TAX_ID,
-  SERVICE_NAME,
   api,
   csvEscape,
   customerDisplayName,
@@ -28,7 +28,8 @@ let requestedInvoiceId = "";
 let pinnedInvoice = null;
 let pendingGibInvoiceIds = [];
 let gibPortalEnvironment = "TEST";
-let gibTestSessionIds = new Map();
+let gibProductionEnabled = false;
+let gibOperation = "draft";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -42,6 +43,7 @@ const nodes = {
   deleteSelectedLabel: document.querySelector("#deleteSelectedLabel"),
   queueSelectedBtn: document.querySelector("#queueSelectedBtn"),
   queueSelectedLabel: document.querySelector("#queueSelectedLabel"),
+  verifyIssuedBtn: document.querySelector("#verifyIssuedBtn"),
   selectAllInvoices: document.querySelector("#selectAllInvoices"),
   invoiceTableBody: document.querySelector("#invoiceTableBody"),
   archiveSummary: document.querySelector("#archiveSummary"),
@@ -50,6 +52,7 @@ const nodes = {
   dialogPdfBtn: document.querySelector("#dialogPdfBtn"),
   dialogCloseBtn: document.querySelector("#dialogCloseBtn"),
   gibDialog: document.querySelector("#gibDialog"),
+  gibDialogTitle: document.querySelector("#gibDialogTitle"),
   gibForm: document.querySelector("#gibForm"),
   gibFirmName: document.querySelector("#gibFirmName"),
   gibInvoiceCount: document.querySelector("#gibInvoiceCount"),
@@ -59,7 +62,6 @@ const nodes = {
   gibSubmitLabel: document.querySelector("#gibSubmitLabel"),
   gibCancelBtn: document.querySelector("#gibCancelBtn"),
   gibSecondaryCancelBtn: document.querySelector("#gibSecondaryCancelBtn"),
-  gibTestUserBtn: document.querySelector("#gibTestUserBtn"),
   gibCredentialGroups: document.querySelector("#gibCredentialGroups"),
 };
 
@@ -74,20 +76,6 @@ function firmName(key) {
 function findInvoice(id) {
   const key = String(id);
   return invoices.find((item) => item.id === key) || (pinnedInvoice?.id === key ? pinnedInvoice : undefined);
-}
-
-function filteredInvoices() {
-  return invoices;
-}
-
-function usesServer() {
-  return true;
-}
-
-function saveState() {}
-
-function renderStats() {
-  void fillStatusStrip();
 }
 
 function editInvoice(invoice) {
@@ -124,16 +112,14 @@ async function loadGibStatus() {
     if (!response.ok) return;
     const status = await response.json();
     gibPortalEnvironment = status.environment || "TEST";
+    gibProductionEnabled = Boolean(status.productionEnabled);
     nodes.gibEnvironment.textContent = gibPortalEnvironment;
-    nodes.gibTestUserBtn.hidden = gibPortalEnvironment !== "TEST";
   } catch {
     gibPortalEnvironment = "TEST";
-    nodes.gibTestUserBtn.hidden = false;
   }
 }
 
 function renderArchive() {
-  const invoices = filteredInvoices();
   const visibleIds = new Set(invoices.map((invoice) => invoice.id));
   const selectedVisibleCount = [...selectedInvoiceIds].filter((id) => visibleIds.has(id)).length;
   nodes.archiveSummary.textContent = `${invoices.length} kayıt${selectedVisibleCount ? ` · ${selectedVisibleCount} seçili` : ""}`;
@@ -141,7 +127,7 @@ function renderArchive() {
   nodes.selectAllInvoices.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < invoices.length;
   updateSubmissionButton();
   if (!invoices.length) {
-    nodes.invoiceTableBody.innerHTML = `<tr class="archive__empty-row"><td colspan="10" class="u-muted">Kayıt yok.</td></tr>`;
+    nodes.invoiceTableBody.innerHTML = `<tr class="archive__empty-row"><td colspan="9" class="u-muted">Kayıt yok.</td></tr>`;
     return;
   }
 
@@ -149,6 +135,7 @@ function renderArchive() {
     .map((invoice) => {
       const chipClass = invoice.status === "Hazır" || invoice.status === "Resmi Kesildi" ? "chip--ok" : invoice.status === "GİB Taslağı" || invoice.status === "GİB Test Taslağı" ? "chip--info" : invoice.status === "Kontrol" || invoice.status === "GİB Kontrol" ? "chip--warn" : "chip--danger";
       const canCreateGibDraft = invoice.status === "Hazır";
+      const locked = protectedPortalInvoice(invoice) ? 'disabled title="Canlı Portal kaydı"' : '';
       const marked = requestedInvoiceId && invoice.id === requestedInvoiceId ? ` class="is-target"` : "";
       return `<tr data-id="${invoice.id}"${marked}>
         <td class="archive__selection" data-label="Seçim">
@@ -162,17 +149,16 @@ function renderArchive() {
         <td class="archive__status" data-label="Durum"><span class="archive__field-label">Durum</span><span class="archive__field-value"><span class="chip ${chipClass}">${escapeHtml(invoice.status)}</span></span></td>
         <td class="archive__firm" data-label="Firma"><span class="archive__field-label">Firma</span><span class="archive__field-value">${escapeHtml(firmName(invoice.issuerKey))}</span></td>
         <td class="archive__customer" data-label="Alıcı"><span class="archive__field-label">Alıcı</span><span class="archive__field-value">${escapeHtml(customerDisplayName(invoice))}</span></td>
-        <td>${escapeHtml(invoice.district)}/${escapeHtml(invoice.city)}</td>
-        <td>${escapeHtml(invoice.plate || "")}</td>
-        <td class="archive__total u-num" data-label="Toplam"><span class="archive__field-label">Toplam</span><span class="archive__field-value">${formatCurrency(invoice.total)}</span></td>
+        <td class="archive__address">${escapeHtml(invoice.district)}/${escapeHtml(invoice.city)}</td>
+        <td class="archive__total u-num" data-label="Toplam"><span class="archive__field-label">Toplam</span><span class="archive__field-value">${formatCurrency(invoice.total, invoice.portalDetails?.currency)}</span></td>
         <td class="archive__actions" data-label="İşlemler">
           <span class="archive__field-label">İşlemler</span>
           <div class="table__actions">
             <button type="button" data-action="view" title="Görüntüle" aria-label="Faturayı görüntüle"><i data-lucide="eye"></i><span class="archive__action-label">Görüntüle</span></button>
-            <button type="button" data-action="edit" title="Düzenle" aria-label="Faturayı düzenle"><i data-lucide="pencil"></i><span class="archive__action-label">Düzenle</span></button>
+            <button type="button" data-action="edit" aria-label="Faturayı düzenle" ${locked || 'title="Düzenle"'}><i data-lucide="pencil"></i><span class="archive__action-label">Düzenle</span></button>
             <button type="button" data-action="pdf" title="PDF indir" aria-label="Faturayı PDF olarak indir"><i data-lucide="file-down"></i><span class="archive__action-label">PDF indir</span></button>
             <button type="button" data-action="send" title="GİB Portalında taslak oluştur" aria-label="GİB Portalında taslak oluştur" ${canCreateGibDraft ? "" : "disabled"}><i data-lucide="send"></i><span class="archive__action-label">GİB taslağı</span></button>
-            <button type="button" data-action="delete" title="Sil" aria-label="Faturayı sil"><i data-lucide="trash-2"></i><span class="archive__action-label">Sil</span></button>
+            <button type="button" data-action="delete" aria-label="Faturayı sil" ${locked || 'title="Sil"'}><i data-lucide="trash-2"></i><span class="archive__action-label">Sil</span></button>
           </div>
         </td>
       </tr>`;
@@ -186,12 +172,15 @@ function updateSubmissionButton() {
   const count = selectedInvoiceIds.size;
   nodes.queueSelectedBtn.disabled = count === 0;
   nodes.deleteSelectedBtn.disabled = count === 0;
+  nodes.verifyIssuedBtn.disabled = !gibProductionEnabled || sessionUser.roleCode === "goruntuleme"
+    || ![...selectedInvoiceIds].some((id) => isLivePortalDraft(findInvoice(id)));
+  nodes.verifyIssuedBtn.title = gibProductionEnabled ? "Seçili canlı GİB taslaklarının resmi onayını kontrol eder."
+    : "Canlı Portal doğrulaması kapalı.";
   nodes.queueSelectedLabel.textContent = count ? `${count} GİB Taslağı Oluştur` : "GİB Taslağı Oluştur";
   nodes.deleteSelectedLabel.textContent = count ? `${count} Kaydı Sil` : "Seçilenleri Sil";
 }
 
 function handleSelectAllInvoices(event) {
-  const invoices = filteredInvoices();
   invoices.forEach((invoice) => {
     if (event.target.checked) selectedInvoiceIds.add(invoice.id);
     else selectedInvoiceIds.delete(invoice.id);
@@ -208,13 +197,23 @@ function handleInvoiceSelection(event) {
   renderArchive();
 }
 
-function openGibDialog(ids) {
-  const invoices = ids.map((id) => findInvoice(id)).filter(Boolean);
+function isLivePortalDraft(invoice) {
+  return invoice?.gibEnvironment === "PROD" && invoice?.status === "GİB Taslağı" && Boolean(invoice.gibUuid);
+}
+
+function protectedPortalInvoice(invoice) {
+  return invoice?.status === "Resmi Kesildi" || (invoice?.gibEnvironment === "PROD" && ["GİB Taslağı", "GİB Kontrol"].includes(invoice.status));
+}
+
+function openGibDialog(ids, operation = "draft") {
+  const verifying = operation === "verify";
+  if (verifying && !gibProductionEnabled) return;
+  const invoices = ids.map((id) => findInvoice(id)).filter(verifying ? isLivePortalDraft : Boolean);
   if (!invoices.length) {
-    toast("GİB taslağı oluşturulacak fatura seçin.");
+    toast(verifying ? "Kontrol edilecek canlı GİB taslağını seçin." : "GİB taslağı oluşturulacak fatura seçin.");
     return;
   }
-  if (invoices.some((invoice) => invoice.status !== "Hazır")) {
+  if (!verifying && invoices.some((invoice) => invoice.status !== "Hazır")) {
     toast("Yalnızca Hazır durumundaki faturalar GİB taslağına aktarılabilir.");
     return;
   }
@@ -224,10 +223,13 @@ function openGibDialog(ids) {
     return;
   }
 
+  gibOperation = operation;
   pendingGibInvoiceIds = invoices.map((invoice) => invoice.id);
+  nodes.gibDialogTitle.textContent = verifying ? "Portal Onayını Kontrol Et" : "GİB Portal Bağlantısı";
+  nodes.gibSubmitLabel.textContent = verifying ? "Onayı Kontrol Et" : "Taslakları Oluştur";
   nodes.gibFirmName.textContent = groups.length === 1 ? groups[0].firm.name : `${groups.length} firma`;
   nodes.gibInvoiceCount.textContent = String(invoices.length);
-  nodes.gibEnvironment.textContent = gibPortalEnvironment;
+  nodes.gibEnvironment.textContent = verifying ? "PROD" : gibPortalEnvironment;
   nodes.gibCredentialGroups.innerHTML = groups.map(({ firm, invoices: firmInvoices }) => `
     <section class="gib__group" data-firm-key="${escapeHtml(firm.key)}">
       <div class="gib__group-head">
@@ -245,13 +247,14 @@ function openGibDialog(ids) {
         </label>
       </div>
     </section>`).join("");
-  nodes.gibFormStatus.textContent = gibPortalEnvironment === "TEST" ? "Test ortamında yalnızca deneme taslağı oluşturulur." : "Canlı ortam: taslaklar resmî Portal hesabında oluşur.";
+  nodes.gibFormStatus.textContent = verifying
+    ? "Onayı doğrulanan her fatura için taslağı gönderen hesaptan 1 kontör düşer."
+    : gibPortalEnvironment === "TEST" ? "GİB test hesabınızın bilgilerini girin." : "Kendi GİB hesabınızla giriş yapın. Faturalar canlı Portal hesabında onaysız taslak olarak oluşturulur.";
   nodes.gibDialog.showModal();
   $(".gib__user", nodes.gibCredentialGroups)?.focus();
 }
 
 function closeGibDialog() {
-  void releaseGibTestSessions();
   pendingGibInvoiceIds = [];
   nodes.gibDialog.close();
 }
@@ -280,56 +283,22 @@ function gibCredentialRow(firmKey) {
     .find((row) => row.dataset.firmKey === firmKey);
 }
 
-async function releaseGibTestSessions() {
-  const sessionIds = [...gibTestSessionIds.values()];
-  gibTestSessionIds = new Map();
-  await Promise.all(sessionIds.map(async (sessionId) => {
-    try {
-      await fetch("/api/gib/test-user", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json", Accept: "application/json", 'X-HF-Request': '1' },
-        body: JSON.stringify({ sessionId }),
-      });
-    } catch {
-      // The short-lived server session will be pruned automatically.
-    }
-  }));
-}
-
-async function loadGibTestUser() {
-  nodes.gibTestUserBtn.disabled = true;
-  const groups = pendingGibGroups();
-  nodes.gibFormStatus.textContent = `${groups.length} firma için GİB test kullanıcısı hazırlanıyor...`;
-  try {
-    await releaseGibTestSessions();
-    for (const { firm } of groups) {
-      const response = await fetch("/api/gib/test-user", {
-        method: "POST",
-        headers: { Accept: "application/json", 'X-HF-Request': '1' },
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "GİB test kullanıcısı alınamadı.");
-      gibTestSessionIds.set(firm.key, result.sessionId);
-      const row = gibCredentialRow(firm.key);
-      $(".gib__user", row).value = result.userCode;
-      $(".gib__password", row).value = result.password;
-    }
-    nodes.gibFormStatus.textContent = "Geçici test kullanıcıları hazır. Yalnızca örnek verilerle devam edin.";
-    toast(`${groups.length} firma için GİB test kullanıcısı hazırlandı.`);
-  } catch (error) {
-    nodes.gibFormStatus.textContent = error instanceof Error ? error.message : "GİB test kullanıcısı alınamadı.";
-  } finally {
-    nodes.gibTestUserBtn.disabled = false;
+function gibErrorSummary(results) {
+  const counts = new Map();
+  for (const item of results) {
+    if (item.error) counts.set(item.error, (counts.get(item.error) || 0) + 1);
   }
+  return [...counts].map(([message, count]) => count === 1 ? message : `${count} fatura: ${message}`).join(" · ");
 }
 
-async function submitGibDrafts(event) {
+async function submitGibOperation(event) {
   event.preventDefault();
-  if (!pendingGibInvoiceIds.length) return;
+  if (!pendingGibInvoiceIds.length || nodes.gibSubmitBtn.disabled) return;
+  const verifying = gibOperation === "verify";
   const groups = pendingGibGroups();
   nodes.gibSubmitBtn.disabled = true;
   nodes.gibSubmitLabel.textContent = "Bağlanıyor...";
-  nodes.gibFormStatus.textContent = `${pendingGibInvoiceIds.length} fatura GİB Portalına hazırlanıyor.`;
+  nodes.gibFormStatus.textContent = verifying ? "Portal onayları kontrol ediliyor…" : `${pendingGibInvoiceIds.length} fatura GİB Portalına hazırlanıyor.`;
 
   try {
     const allResults = [];
@@ -339,28 +308,25 @@ async function submitGibDrafts(event) {
       const row = gibCredentialRow(firm.key);
       const userCode = $(".gib__user", row)?.value.trim() || "";
       const password = $(".gib__password", row)?.value || "";
-      nodes.gibFormStatus.textContent = `${firm.name}: ${invoices.length} fatura gönderiliyor (${index + 1}/${groups.length}).`;
+      nodes.gibFormStatus.textContent = `${firm.name} için ${invoices.length} fatura ${verifying ? "kontrol ediliyor" : "gönderiliyor"} (${index + 1}/${groups.length}).`;
 
       try {
-        const response = await fetch("/api/gib/drafts", {
+        const response = await fetch(verifying ? "/api/gib/issuance-check" : "/api/gib/drafts", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json", 'X-HF-Request': '1' },
           body: JSON.stringify({
             firmKey: firm.key,
             userCode,
             password,
-            testSessionId: gibTestSessionIds.get(firm.key) || "",
             invoiceIds: invoices.map((invoice) => invoice.id),
           }),
         });
         const result = await response.json().catch(() => ({}));
         if (result.accountMismatch && result.environment === "TEST") testMismatchCount += 1;
-        if (response.ok) {
-          allResults.push(...result.results);
-        } else if (result.results?.length) {
+        if (Array.isArray(result.results) && (response.ok || result.results.length)) {
           allResults.push(...result.results);
         } else {
-          const message = result.error || `${firm.name} taslakları oluşturulamadı.`;
+          const message = result.error || (verifying ? `${firm.name} Portal onayı doğrulanamadı.` : `${firm.name} taslakları oluşturulamadı.`);
           allResults.push(...invoices.map((invoice) => ({ id: invoice.id, ok: false, error: message })));
         }
       } catch (error) {
@@ -372,25 +338,34 @@ async function submitGibDrafts(event) {
     const succeeded = allResults.filter((item) => item.ok);
     const failed = allResults.filter((item) => !item.ok);
     const requiresReview = failed.filter((item) => item.requiresReview);
+    const errors = gibErrorSummary(failed);
     [...succeeded, ...requiresReview].forEach((item) => selectedInvoiceIds.delete(item.id));
     await refreshArchiveFromServer();
+    if (verifying) {
+      if (succeeded.length) {
+        const charged = succeeded.filter((item) => item.charged).length;
+        closeGibDialog();
+        toast(`${succeeded.length} resmi onay doğrulandı. ${charged} kontör düşüldü.${failed.length ? ` ${failed.length} kayıt doğrulanamadı. ${errors}` : ""}`);
+      } else {
+        nodes.gibFormStatus.textContent = errors || "Portal onayı doğrulanamadı.";
+      }
+      return;
+    }
     if (succeeded.length || requiresReview.length) {
-      gibTestSessionIds = new Map();
       closeGibDialog();
       const mismatchNote = testMismatchCount ? " Test hesabı VKN'si farklı olduğu için eşleşme yalnızca canlı ortamda zorunlu tutulacak." : "";
       const reviewNote = requiresReview.length ? ` ${requiresReview.length} kayıt Portal kontrolüne alındı ve tekrar gönderime kapatıldı.` : "";
       const hardFailures = failed.length - requiresReview.length;
-      toast(`${succeeded.length} GİB ${gibPortalEnvironment === "TEST" ? "test " : ""}taslağı doğrulandı.${reviewNote}${hardFailures ? ` ${hardFailures} kayıt başarısız.` : ""}${mismatchNote}`);
+      toast(`${succeeded.length} GİB ${gibPortalEnvironment === "TEST" ? "test " : ""}taslağı doğrulandı.${reviewNote}${hardFailures ? ` ${hardFailures} kayıt başarısız. ${gibErrorSummary(failed.filter((item) => !item.requiresReview))}` : ""}${mismatchNote}`);
     } else {
-      nodes.gibFormStatus.textContent = failed.map((item) => item.error).join(" · ") || "Taslak oluşturulamadı.";
+      nodes.gibFormStatus.textContent = errors || "Taslak oluşturulamadı.";
     }
   } catch (error) {
     nodes.gibFormStatus.textContent = error instanceof Error ? error.message : "GİB bağlantısı tamamlanamadı.";
   } finally {
-    await releaseGibTestSessions();
     $$(".gib__password", nodes.gibCredentialGroups).forEach((input) => { input.value = ""; });
     nodes.gibSubmitBtn.disabled = false;
-    nodes.gibSubmitLabel.textContent = "Taslakları Oluştur";
+    nodes.gibSubmitLabel.textContent = verifying ? "Onayı Kontrol Et" : "Taslakları Oluştur";
   }
 }
 
@@ -433,27 +408,21 @@ async function revealRequestedInvoice() {
 
 async function deleteInvoice(id) {
   const invoice = findInvoice(id);
-  if (invoice?.status === "Resmi Kesildi") {
-    toast("Resmi kesilmiş fatura silinemez; iptal süreci uygulanmalıdır.");
+  if (protectedPortalInvoice(invoice)) {
+    toast("Canlı Portal kayıtları uygulamadan silinemez.");
     return;
   }
   if (!window.confirm("Bu fatura taslağı silinsin mi?")) return;
-  if (usesServer()) {
-    try {
-      await api(`/api/faturalar/${id}`, { method: "DELETE" });
-    } catch (error) {
-      toast(error instanceof Error ? error.message : "Fatura silinemedi.");
-      return;
-    }
+  try {
+    await api(`/api/faturalar/${id}`, { method: "DELETE" });
+  } catch (error) {
+    toast(error instanceof Error ? error.message : "Fatura silinemedi.");
+    return;
   }
   invoices = invoices.filter((item) => item.id !== id);
   selectedInvoiceIds.delete(id);
-  if (usesServer()) await refreshArchiveFromServer();
-  else {
-    saveState();
-    renderArchive();
-  }
-  renderStats();
+  await refreshArchiveFromServer();
+  void fillStatusStrip();
   toast("Fatura kaydı silindi.");
 }
 
@@ -464,20 +433,20 @@ async function deleteSelectedInvoices() {
     return;
   }
 
-  const blocked = selected.filter((invoice) => invoice.status === "Resmi Kesildi");
-  const deletable = selected.filter((invoice) => invoice.status !== "Resmi Kesildi");
+  const deletable = selected.filter((invoice) => !protectedPortalInvoice(invoice));
   if (!deletable.length) {
-    toast("Resmi kesilmiş faturalar toplu olarak silinemez.");
+    toast("Canlı Portal kayıtları uygulamadan silinemez.");
     return;
   }
 
-  const blockedNote = blocked.length ? ` ${blocked.length} resmi fatura korunacak.` : "";
+  const blockedCount = selected.length - deletable.length;
+  const blockedNote = blockedCount ? ` ${blockedCount} canlı Portal kaydı korunacak.` : "";
   if (!window.confirm(`${deletable.length} fatura kaydı silinsin mi?${blockedNote}`)) return;
 
   let deleted = 0;
   for (const invoice of deletable) {
     try {
-      if (usesServer()) await api(`/api/faturalar/${invoice.id}`, { method: "DELETE" });
+      await api(`/api/faturalar/${invoice.id}`, { method: "DELETE" });
       invoices = invoices.filter((item) => item.id !== invoice.id);
       selectedInvoiceIds.delete(invoice.id);
       deleted += 1;
@@ -486,26 +455,26 @@ async function deleteSelectedInvoices() {
       break;
     }
   }
-  if (!usesServer()) saveState();
-  if (usesServer()) await refreshArchiveFromServer();
-  else renderArchive();
-  renderStats();
+  await refreshArchiveFromServer();
+  void fillStatusStrip();
   if (deleted) toast(`${deleted} fatura kaydı silindi.${blockedNote}`);
 }
 
 function invoiceHtml(invoice) {
   const issuer = issuerDetailsFromDraft(invoice);
   const rules = fieldRulesOf(firms.find((firm) => firm.key === invoice.issuerKey));
+  const details = invoice.portalDetails;
+  const currency = details?.currency || 'TRY';
+  const money = (value) => formatCurrency(value, currency);
   const addressRow = rules.adres.shown
-    ? `<div class="kv"><span>Adres</span><span>${escapeHtml(invoice.district)}/${escapeHtml(invoice.city)}</span></div>`
+    ? `<div class="kv"><span>Adres</span><span>${escapeHtml([details?.addressLine, [invoice.district, invoice.city].filter(Boolean).join('/')].filter(Boolean).join(' · '))}</span></div>`
     : "";
   const channelRow = rules.satis_kanali.shown
     ? `<div class="kv"><span>Satış kanalı</span><span>${escapeHtml(invoice.salesChannel || "-")}</span></div>`
     : "";
-  const serviceName = rules.hizmet.shown ? (invoice.serviceName || SERVICE_NAME) : "—";
-  const note = invoiceNote(invoice);
-  const noteBox = rules.plaka.shown || rules.telefon.shown
-    ? `<section class="invoice__box"><h4>Not</h4><div class="invoice__note">${escapeHtml(note)}</div></section>`
+  const note = invoiceNote(blankClosedFields(invoice, rules));
+  const noteBox = note
+    ? `<section class="invoice__box"><h4>Fatura Notu</h4><div class="invoice__note">${escapeHtml(note)}</div></section>`
     : "";
   return `<article class="invoice" id="printableInvoice">
     <div class="invoice__title">
@@ -532,6 +501,7 @@ function invoiceHtml(invoice) {
         <div class="kv"><span>VKN/TCKN</span><strong>${escapeHtml(invoice.taxId || DEFAULT_TAX_ID)}</strong></div>
         <div class="kv"><span>Ad/Ünvan</span><span>${escapeHtml(customerDisplayName(invoice))}</span></div>
         <div class="kv"><span>Vergi Dairesi</span><span>${escapeHtml(invoice.taxOffice || "-")}</span></div>
+        <div class="kv"><span>Ülke</span><span>${escapeHtml(details?.country || 'Türkiye')}</span></div>
         ${addressRow}
       </section>
       <section class="invoice__box">
@@ -539,7 +509,9 @@ function invoiceHtml(invoice) {
         <div class="kv"><span>Tarih</span><span>${formatDate(invoice.issueDate)}</span></div>
         <div class="kv"><span>Saat</span><span>${escapeHtml(invoice.issueTime || "")}</span></div>
         <div class="kv"><span>Tip</span><span>${escapeHtml(invoice.invoiceType || "SATIŞ")}</span></div>
-        <div class="kv"><span>Para Birimi</span><span>Türk Lirası</span></div>
+        <div class="kv"><span>Para Birimi</span><span>${escapeHtml(CURRENCIES[currency] || currency)}</span></div>
+        ${details?.currencyRate ? `<div class="kv"><span>Döviz Kuru</span><span>${escapeHtml(details.currencyRate)}</span></div>` : ''}
+        ${details?.dispatchNumber ? `<div class="kv"><span>İrsaliye</span><span>${escapeHtml(details.dispatchNumber)} · ${formatDate(details.dispatchDate)}</span></div>` : ''}
         ${channelRow}
       </section>
       ${noteBox}
@@ -552,30 +524,25 @@ function invoiceHtml(invoice) {
           <th class="u-num">Miktar</th>
           <th>Birim</th>
           <th class="u-num">Birim Fiyat</th>
+          <th class="u-num">İskonto</th>
           <th class="u-num">KDV</th>
           <th class="u-num">Toplam</th>
         </tr>
       </thead>
       <tbody>
-        <tr>
-          <td>${escapeHtml(serviceName)}</td>
-          <td class="u-num">${invoice.quantity || 1}</td>
-          <td>${escapeHtml(invoice.unit || "Adet")}</td>
-          <td class="u-num">${formatCurrency(invoice.net)}</td>
-          <td class="u-num">${formatCurrency(invoice.vat)}</td>
-          <td class="u-num">${formatCurrency(invoice.total)}</td>
-        </tr>
+        ${invoiceLines(invoice).map((line) => `<tr>
+          <td>${escapeHtml(line.name || '—')}</td>
+          <td class="u-num">${escapeHtml(line.quantity)}</td>
+          <td>${escapeHtml(UNITS[line.unit] || 'Adet')}</td>
+          <td class="u-num">${money(line.unitPrice)}</td>
+          <td class="u-num">${money(line.discountAmount)}</td>
+          <td class="u-num">${money(line.vat)}</td>
+          <td class="u-num">${money(line.gross)}</td>
+        </tr>`).join('')}
       </tbody>
     </table>
+    ${details ? `<div class="kv"><span>Ödenecek Tutar</span><strong>${money(invoice.total)}</strong></div>` : ''}
   </article>`;
-}
-
-function invoiceNote(invoice) {
-  const rules = fieldRulesOf(firms.find((firm) => firm.key === invoice.issuerKey));
-  return [
-    rules.plaka.shown ? invoice.plate : "",
-    rules.telefon.shown ? invoice.phone : "",
-  ].filter(Boolean).join("\n");
 }
 
 async function downloadInvoicePdf(invoice) {
@@ -611,14 +578,13 @@ async function downloadInvoicePdf(invoice) {
 }
 
 function exportArchiveCsv() {
-  const rows = filteredInvoices();
-  if (!rows.length) {
+  if (!invoices.length) {
     toast("Dışa aktarılacak kayıt yok.");
     return;
   }
 
-  const headers = ["Tarih", "No", "Durum", "Firma", "Alici", "TCKN/VKN", "Adres", "Plaka", "Telefon", "Matrah", "KDV", "Toplam"];
-  const csvRows = rows.map((invoice) => [
+  const headers = ["Tarih", "No", "Durum", "Firma", "Alici", "TCKN/VKN", "Adres", "Plaka", "Telefon", "Matrah", "KDV", "Toplam", "Para Birimi"];
+  const csvRows = invoices.map((invoice) => [
     invoice.issueDate,
     invoice.officialNo || invoice.localNo,
     invoice.status,
@@ -631,6 +597,7 @@ function exportArchiveCsv() {
     formatMoney(invoice.net),
     formatMoney(invoice.vat),
     formatMoney(invoice.total),
+    invoice.portalDetails?.currency || 'TRY',
   ]);
   const csv = [headers, ...csvRows].map((row) => row.map(csvEscape).join(";")).join("\n");
   const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
@@ -658,6 +625,7 @@ function bindArchive() {
   nodes.exportCsvBtn.addEventListener("click", exportArchiveCsv);
   nodes.deleteSelectedBtn.addEventListener("click", () => { void deleteSelectedInvoices(); });
   nodes.queueSelectedBtn.addEventListener("click", () => openGibDialog([...selectedInvoiceIds]));
+  nodes.verifyIssuedBtn.addEventListener("click", () => openGibDialog([...selectedInvoiceIds], "verify"));
   nodes.selectAllInvoices.addEventListener("change", handleSelectAllInvoices);
   nodes.invoiceTableBody.addEventListener("click", handleInvoiceAction);
   nodes.invoiceTableBody.addEventListener("change", handleInvoiceSelection);
@@ -666,8 +634,7 @@ function bindArchive() {
     const invoice = findInvoice(activeInvoiceId);
     if (invoice) void downloadInvoicePdf(invoice);
   });
-  nodes.gibForm.addEventListener("submit", (event) => { void submitGibDrafts(event); });
-  nodes.gibTestUserBtn.addEventListener("click", () => { void loadGibTestUser(); });
+  nodes.gibForm.addEventListener("submit", (event) => { void submitGibOperation(event); });
   [nodes.gibCancelBtn, nodes.gibSecondaryCancelBtn].forEach((button) => button.addEventListener("click", closeGibDialog));
   nodes.gibDialog.addEventListener("close", () => {
     $$(".gib__password", nodes.gibCredentialGroups).forEach((input) => { input.value = ""; });

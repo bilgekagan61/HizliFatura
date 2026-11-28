@@ -22,7 +22,9 @@ try {
   for (let i = 0; i < 100 && !started && child.exitCode === null; i++) await delay(200);
   assert(started, 'Application startup failed');
   stage = 'pages';
-  for (const path of ['/', '/api/health', '/js/login.js']) assert.equal((await fetch(base + path)).status, 200);
+  for (const path of ['/', '/api/health', '/js/login.js', '/statistics.html', '/css/statistics.css', '/js/statistics.js']) {
+    assert.equal((await fetch(base + path)).status, 200, path);
+  }
 
   stage = 'write-permissions';
   const client = await pool.connect();
@@ -53,10 +55,12 @@ try {
   const apiBase = `http://127.0.0.1:${api.address().port}`;
   process.env.PORT = String(api.address().port);
   process.env.APP_ORIGIN = '';
-  for (const path of ['/api/oturum', '/api/firmalar', '/api/faturalar']) {
+  for (const path of ['/api/oturum', '/api/firmalar', '/api/faturalar', '/api/kontor', '/api/kontor?detay=1']) {
     const response = await fetch(apiBase + path, { headers: { Cookie: `hf_session=${session.token}` } });
     assert.equal(response.status, 200, path);
-    await response.json();
+    const payload = await response.json();
+    if (path.startsWith('/api/kontor')) assert(Number.isSafeInteger(payload.balance));
+    if (path.endsWith('detay=1')) assert(payload.packages.length > 0);
   }
   console.log(JSON.stringify({ startup: true, pages: true, authenticatedReads: true, writePermissions: true, persistedTestChanges: false }));
 } catch (error) {

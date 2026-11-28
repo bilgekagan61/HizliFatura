@@ -15,7 +15,7 @@
   gap: 4px;
   min-width: 0;
   padding: 16px 12px;
-  background: #f8fafc;
+  background: var(--surface-hover);
   border-right: 1px solid var(--line);
 }
 
@@ -28,7 +28,7 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: #334155;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 700;
 }
@@ -41,8 +41,8 @@
 .account-menu__item:hover,
 .account-menu__item.is-active {
   border-color: transparent;
-  background: #e8eefc;
-  color: #1d4ed8;
+  background: var(--link-soft);
+  color: var(--link);
 }
 
 .account-body {
@@ -51,7 +51,7 @@
 }
 
 .account-section__kicker {
-  color: #1d4ed8;
+  color: var(--link);
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -96,8 +96,8 @@
 }
 
 .account-form input[readonly] {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--surface-2);
+  color: var(--muted);
 }
 
 .account-form .form__status,
@@ -130,7 +130,40 @@
 .account-choice input {
   width: 16px;
   min-height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
 }
+
+.account-theme__options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px;
+}
+
+.account-theme__options label {
+  padding: 8px 10px;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.account-theme__options label:has(:checked) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.account-theme__swatch {
+  width: 21px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  flex: none;
+}
+
+.account-theme__swatch--light { background: #f3f6f8; box-shadow: inset 0 -4px #087f8c; }
+.account-theme__swatch--dark { background: #0e1724; box-shadow: inset 0 -4px #5edac8; }
 
 .account-notices__head {
   display: flex;
@@ -169,12 +202,12 @@
 }
 
 .account-session__close {
-  color: #b91c1c;
+  color: var(--danger);
 }
 
 .account-session__close:hover {
-  color: #991b1b;
-  background: #fef2f2;
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 
 .account-session__actions {
@@ -196,14 +229,14 @@
   padding: 18px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #f8fafc;
+  background: var(--surface-hover);
 }
 
 .account-session__badge {
   padding: 4px 10px;
   border-radius: 20px;
-  background: #dcfce7;
-  color: #166534;
+  background: var(--ok-soft);
+  color: var(--ok);
   font-size: 12px;
   font-weight: 700;
 }
@@ -225,6 +258,48 @@
   overflow-wrap: anywhere;
   font-size: 13px;
 }
+
+.account-credits__balance {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  margin: 14px 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+
+.account-credits__balance > strong { font-size: 30px; color: var(--accent-strong); }
+.account-credits__balance > .account-credits__negative { color: var(--warn); }
+.account-credits__balance p { font-size: 13px; }
+.account-credits__group { margin-top: 22px; }
+.account-credits__group h3 { margin: 0 0 6px; font-size: 15px; }
+.account-credits__group p { font-size: 13px; }
+
+.account-credits__packages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.account-credits__package,
+.account-credits__row {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-hover);
+}
+
+.account-credits__package h4 { margin: 0 0 5px; }
+.account-credits__package p { margin-bottom: 12px; }
+.account-credits__package p strong { font-size: 20px; }
+.account-credits__list { display: grid; gap: 7px; margin: 8px 0 0; padding: 0; list-style: none; }
+.account-credits__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; }
+.account-credits__row > :first-child { flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
+.account-credits__row small { display: block; margin-top: 3px; color: var(--muted); }
+.account-credits__actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 html.is-density-tight .account-body {
   padding: 14px;

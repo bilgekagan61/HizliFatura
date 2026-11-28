@@ -3,7 +3,7 @@ import { fieldRulesForFirm } from "./fields.mjs";
 import { createNotification } from "./notifications.mjs";
 import { seedDefaultFields } from "./schema.mjs";
 import { applyInvoiceFields, fieldsFromRows } from "../public/js/fields.js";
-import { fromDatabaseFirm, fromDatabaseInvoice, toDatabaseInvoice, validateFirmInput } from "./record-map.mjs";
+import { fromDatabaseFirm, fromDatabaseInvoice, sourceTypeFromCode, toDatabaseInvoice, validateFirmInput } from "./record-map.mjs";
 
 const invoiceSelect = `
   SELECT
@@ -188,8 +188,13 @@ function invoiceFilters(url) {
     start: /^\d{4}-\d{2}-\d{2}$/.test(start || "") ? start : null,
     end: /^\d{4}-\d{2}-\d{2}$/.test(end || "") ? end : null,
     firmId: /^\d+$/.test(firmId || "") ? firmId : null,
-    search: search ? `%${search}%` : null,
+    search: search || null,
   };
+}
+
+function invoiceSearchKey(column) {
+  return `btrim(regexp_replace(lower(translate(normalize(coalesce(${column}, ''), NFKC),
+    'ÇçĞğIİıÖöŞşÜüÂâÎîÛû', 'ccggiiioossuuaaiiuu') COLLATE "C"), '[[:space:]]+', ' ', 'g'))`;
 }
 
 export async function listUserActions(userId) {
@@ -356,12 +361,13 @@ export async function listInvoices(url) {
       AND ($3::bigint IS NULL OR f.kesen_firma_id = $3)
       AND (
         $4::text IS NULL
-        OR coalesce(f.alici_ad_soyad, '') ILIKE $4
-        OR coalesce(f.alici_unvan, '') ILIKE $4
-        OR coalesce(f.plaka, '') ILIKE $4
-        OR coalesce(f.telefon, '') ILIKE $4
-        OR coalesce(f.tc_vkn, '') ILIKE $4
-        OR f.id::text ILIKE $4
+        OR EXISTS (
+          SELECT 1 FROM unnest(ARRAY[
+            f.alici_ad_soyad, f.alici_unvan, f.plaka, f.telefon, f.tc_vkn, f.id::text, f.resmi_belge_no,
+            concat('YRL', to_char(f.fatura_tarihi, 'YYYY'), lpad(f.id::text, greatest(9, length(f.id::text)), '0'))
+          ]) AS searchable(value)
+          WHERE strpos(${invoiceSearchKey('searchable.value')}, ${invoiceSearchKey('$4::text')}) > 0
+        )
       )
     GROUP BY f.id, firma.id
     ORDER BY f.fatura_tarihi DESC, f.id DESC
@@ -381,9 +387,9 @@ async function insertWarnings(client, invoiceId, warnings) {
 async function insertImport(client, user, firmId, kaynak, issueDate) {
   const inserted = await client.query(`
     INSERT INTO aktarim (kullanici_id, firma_id, kaynak, filtre_tarihi, okuma_izni, cozumlenen_satir_sayisi, uyari_sayisi)
-    VALUES ($1, $2, $3, $4, $5, 0, 0)
+    VALUES ($1, $2, $3, $4, NULL, 0, 0)
     RETURNING id
-  `, [user.id, firmId, kaynak, issueDate, kaynak === "google_sheets" ? true : null]);
+  `, [user.id, firmId, kaynak, issueDate]);
   return inserted.rows[0].id;
 }
 
@@ -398,11 +404,11 @@ async function insertInvoice(client, user, invoice, firmId) {
     INSERT INTO fatura (
       aktarim_id, kaynak, kesen_firma_id, olusturan_kullanici_id, durum_kod, fatura_tarihi, belge_turu,
       alici_turu, alici_ad_soyad, alici_unvan, tc_vkn, adres, sehir, ilce, plaka, telefon, satis_kanali,
-      hizmet, tutar, matrah, kdv_tutari, odenecek_toplam, mukerrer_anahtari, istek_anahtari
+      hizmet, tutar, matrah, kdv_tutari, odenecek_toplam, mukerrer_anahtari, istek_anahtari, portal_detay, fatura_notu
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7,
       $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-      $18, $19, $20, $21, $22, $23, $24
+      $18, $19, $20, $21, $22, $23, $24, $25::jsonb, $26
     )
     RETURNING id
   `, [
@@ -430,6 +436,8 @@ async function insertInvoice(client, user, invoice, firmId) {
     mapped.fields.odenecek_toplam,
     mapped.fields.mukerrer_anahtari,
     mapped.fields.istek_anahtari,
+    mapped.fields.portal_detay,
+    mapped.fields.fatura_notu,
   ]);
   await insertWarnings(client, inserted.rows[0].id, mapped.warnings);
   if (importId) {
@@ -491,15 +499,24 @@ export async function createInvoices(user, invoices) {
   });
 }
 
+function requireEditableInvoice(row) {
+  if (!row) throw httpError(404, "Fatura bulunamadı.");
+  if (row.durum_kod === "resmi_kesildi" || (row.gib_ortam === "canli" && ["gib_taslagi", "gib_kontrol"].includes(row.durum_kod))) {
+    throw httpError(409, "Canlı Portal kaydı uygulamadan düzenlenemez veya silinemez.");
+  }
+}
+
 export async function updateInvoice(user, id, invoice) {
   if (!/^\d+$/.test(String(id))) throw httpError(404, "Fatura bulunamadı.");
   return withTransaction(async (client) => {
-    const current = await client.query("SELECT id, durum_kod, istek_anahtari, kaynak, aktarim_id FROM fatura WHERE id = $1", [id]);
-    if (!current.rows[0]) throw httpError(404, "Fatura bulunamadı.");
-    if (current.rows[0].durum_kod === "resmi_kesildi") throw httpError(409, "Resmi kesilmiş fatura düzenlenemez.");
+    const current = await client.query("SELECT id, durum_kod, gib_ortam, istek_anahtari, kaynak, aktarim_id, portal_detay FROM fatura WHERE id = $1 FOR UPDATE", [id]);
+    requireEditableInvoice(current.rows[0]);
+    if (current.rows[0].portal_detay && !invoice.portalDetails) throw httpError(400, 'Fatura satırlarını ve belge ayrıntılarını yeniden yükleyin.');
     const firmId = /^\d+$/.test(String(invoice.issuerKey || "")) ? String(invoice.issuerKey) : null;
     const rules = await fieldRulesForFirm(firmId, (text, params) => client.query(text, params));
-    const mapped = toDatabaseInvoice(applyInvoiceFields({ ...invoice, uuid: current.rows[0].istek_anahtari }, rules), firmId);
+    const saved = current.rows[0];
+    const edited = { ...invoice, uuid: saved.istek_anahtari, sourceType: sourceTypeFromCode(saved.kaynak) };
+    const mapped = toDatabaseInvoice(applyInvoiceFields(edited, rules), firmId);
     await client.query(`
       UPDATE fatura SET
         kesen_firma_id = $2,
@@ -521,6 +538,8 @@ export async function updateInvoice(user, id, invoice) {
         matrah = $18,
         kdv_tutari = $19,
         odenecek_toplam = $20,
+        portal_detay = $21::jsonb,
+        fatura_notu = $22,
         gib_ortam = NULL,
         portal_fatura_id = NULL,
         gib_islem_sonucu = NULL,
@@ -549,6 +568,8 @@ export async function updateInvoice(user, id, invoice) {
       mapped.fields.matrah,
       mapped.fields.kdv_tutari,
       mapped.fields.odenecek_toplam,
+      mapped.fields.portal_detay,
+      mapped.fields.fatura_notu,
     ]);
     await client.query("DELETE FROM fatura_uyari WHERE fatura_id = $1", [id]);
     await insertWarnings(client, id, mapped.warnings);
@@ -568,9 +589,8 @@ export async function updateInvoice(user, id, invoice) {
 export async function deleteInvoice(user, id) {
   if (!/^\d+$/.test(String(id))) throw httpError(404, "Fatura bulunamadı.");
   return withTransaction(async (client) => {
-    const current = await client.query("SELECT durum_kod, aktarim_id FROM fatura WHERE id = $1", [id]);
-    if (!current.rows[0]) throw httpError(404, "Fatura bulunamadı.");
-    if (current.rows[0].durum_kod === "resmi_kesildi") throw httpError(409, "Resmi kesilmiş fatura silinemez.");
+    const current = await client.query("SELECT durum_kod, gib_ortam, aktarim_id FROM fatura WHERE id = $1 FOR UPDATE", [id]);
+    requireEditableInvoice(current.rows[0]);
     await client.query("DELETE FROM fatura WHERE id = $1", [id]);
     if (current.rows[0].aktarim_id) {
       await client.query("DELETE FROM aktarim WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM fatura WHERE aktarim_id = $1)", [current.rows[0].aktarim_id]);
@@ -624,7 +644,7 @@ export async function markInvoiceGib(user, id, patch) {
         gib_gonderim_zamani = now(),
         gib_gonderen_kullanici_id = $6,
         guncellenme = now()
-      WHERE id = $1
+      WHERE id = $1 AND durum_kod <> 'resmi_kesildi'
     `, [id, patch.code, environment, portalId, message, user.id]);
     if (!updated.rowCount) throw httpError(404, "Fatura bulunamadı.");
     await client.query(`

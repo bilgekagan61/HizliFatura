@@ -6,12 +6,14 @@ HızlıFatura, yoğun fatura operasyonlarında manuel ve toplu kayıt oluşturma
 
 - Kullanıcı giriş ekranı, operasyon ana sayfası, hesap ve yardım sayfaları
 - Manuel fatura oluşturma
-- Metin ve Google Sheets verilerinden toplu kayıt hazırlama
+- Ham metinden veya tablodan kopyalanıp yapıştırılan hücrelerle toplu kayıt hazırlama
+- Toplu işlemlerde ortak hizmet açıklaması ve fatura notuna plaka ile telefon aktarımı
 - Toplu kayıtlarda görünür satır uyarıları, durum filtreleri, firma seçimi, ayrıntılı düzeltme ve ilk 100 hazır kaydı seçme
 - Firma bazlı fatura ayrımı
 - Eksik alan ve veri biçimi kontrolleri
 - Fatura arşivi ve toplu işlemler
 - GİB e-Arşiv Portal test/üretim taslak bağlantısı
+- Kontör bakiyesi, paket talepleri ve resmi onay doğrulaması
 - Masaüstü ve mobil uyumlu arayüz
 
 ## Kullanılan teknolojiler
@@ -21,7 +23,7 @@ HızlıFatura, yoğun fatura operasyonlarında manuel ve toplu kayıt oluşturma
 - HTML ve CSS
 - PostgreSQL
 
-Veriler önceden hazırlanmış tablolara yazılır: `aktarim`, `fatura`, `fatura_durumu`, `fatura_uyari`, `firma`, `firma_kullanici`, `gib_hesap`, `islem_kaydi`, `kullanici`, `rol`, `sistem_ayari`, `yedek_kaydi`. Uygulama yeni tablo açmaz.
+Uygulama, önceden hazırlanmış PostgreSQL şemasını kullanır. Başlangıçta uygulamanın ihtiyaç duyduğu ek alanları ve bildirim, firma alanı, kontör tablolarını oluşturur.
 
 ## Yerelde çalıştırma
 
@@ -67,7 +69,7 @@ Hesabım → Aktif oturumlar bölümünde kendi oturumlarınız listelenir. Her 
 - Parola değişikliği ve sıfırlama tüm mevcut kullanıcı oturumlarını kapatır. Parola değişikliği bekleyen sıfırlama bağlantısını da iptal eder. Oturumlar 30 dakika işlem yapılmadığında sona erer.
 - Girişte hesap ve bağlantı adresi bazında deneme sınırı uygulanır. Yazma isteklerinde `X-HF-Request: 1` başlığı, izin verilen kaynak ve JSON gövde doğrulaması uygulanır. İç sunucu hataları istemciye açıklanmaz.
 - Yerelde `127.0.0.1` ve `localhost` kabul edilir. HTTPS üzerinden yayımlamada `APP_ORIGIN=https://uygulama-adresiniz` tanımlayın; bu değer izin verilen adresi sabitler ve oturum çerezine `Secure` ekler. Uygulama yerelde dinlemeye devam eder; HTTPS için ters vekil gerekir. Yönlendirilmiş başlıklar güvenilir kaynak sayılmaz.
-- CSV dışa aktarmada formül başlangıçları etkisizleştirilir. Geçici GİB test oturumları onları oluşturan kullanıcıya bağlanır.
+- CSV dışa aktarmada formül başlangıçları etkisizleştirilir. GİB Portal işlemleri, işlem sırasında girilen firma hesabıyla yapılır.
 
 ## Kontroller
 

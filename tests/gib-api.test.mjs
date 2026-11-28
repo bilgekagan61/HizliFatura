@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import test from 'node:test';
+import { createFaturaClient } from 'fatura';
+import { createSession } from '../server/accounts.mjs';
+import { pool } from '../server/db.mjs';
+import { sendJson } from '../server/http.mjs';
+
+process.env.GIB_PORTAL_ENV = 'PROD';
+process.env.GIB_ENABLE_PRODUCTION = 'true';
+const { handleApi } = await import('../server/api.mjs');
+
+test('GİB drafts require a company account and report login failures', async (t) => {
+  const nativeFetch = globalThis.fetch;
+  const actor = { id: '1', rol_id: 'sistem_yoneticisi' };
+  const firm = { id: '7', vkn: '1234567890', vergi_dairesi: 'Örnek' };
+  const invoice = { id: '10', kesen_firma_id: firm.id, durum_kod: 'hazir', alici_ad_soyad: 'Örnek Alıcı',
+    tc_vkn: '11111111111', fatura_tarihi: '2026-11-26', odenecek_toplam: '120', matrah: '100', sehir: 'Ankara', ilce: 'Çankaya',
+    hizmet: 'Örnek danışmanlık hizmeti' };
+  t.mock.method(pool, 'query', async (sql) => {
+    if (sql.includes('WHERE kullanici.id = $1')) return { rows: [actor] };
+    if (sql.includes('FROM firma WHERE id')) return { rows: [firm] };
+    if (sql.includes('FROM firma_fatura_alani')) return { rows: [] };
+    if (sql.includes('FROM fatura f')) return { rows: [invoice] };
+    if (sql.includes('INSERT INTO bildirim')) return { rows: [{}] };
+    assert.fail('Unexpected database query');
+  });
+
+  const sdk = Object.getPrototypeOf(createFaturaClient('PROD'));
+  const login = t.mock.method(sdk, 'getToken', async (code) => {
+    if (code === 'bad-login') throw new Error('private authentication payload');
+    return `token-${code}`;
+  });
+  t.mock.method(sdk, 'getUserData', async () => ({}));
+  t.mock.method(sdk, 'logout', async () => {});
+  t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected remote request'));
+
+  const server = createServer(async (request, response) => {
+    try {
+      await handleApi(request, response, new URL(request.url, 'http://localhost'));
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  process.env.PORT = String(server.address().port);
+  delete process.env.APP_ORIGIN;
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${process.env.PORT}`;
+  const token = createSession(actor, false).token;
+  const post = (path, data) => nativeFetch(base + path, {
+    method: 'POST', headers: { Cookie: `hf_session=${token}`, Origin: base, 'X-HF-Request': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  const selected = { firmKey: firm.id, invoiceIds: [invoice.id] };
+  const removed = await post('/api/gib/test-user', {});
+  assert.equal(removed.status, 404);
+  const noCredentials = await post('/api/gib/drafts', selected);
+  assert.equal(noCredentials.status, 400);
+  assert.equal(login.mock.callCount(), 0);
+
+  const failedLogin = await post('/api/gib/drafts', { ...selected, userCode: 'bad-login', password: 'test-only' });
+  assert.equal(failedLogin.status, 422);
+  const { error } = await failedLogin.json();
+  assert.match(error, /GİB Portal girişi doğrulanamadı/);
+  assert.doesNotMatch(error, /private/);
+
+  const unmatchedAccount = await post('/api/gib/drafts', { ...selected, userCode: 'test-user', password: 'test&+only' });
+  assert.equal(unmatchedAccount.status, 409);
+  assert.match((await unmatchedAccount.json()).error, /VKN bilgisiyle eşleşmiyor/);
+  assert.deepEqual(login.mock.calls[1].arguments, ['test-user', 'test%26%2Bonly']);
+});

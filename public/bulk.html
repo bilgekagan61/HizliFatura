@@ -3,13 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <script>
-      try {
-        if (localStorage.getItem("hizlifatura-density") === "siki") {
-          document.documentElement.classList.add("is-density-tight");
-        }
-      } catch (error) {}
-    </script>
+    <script src="js/appearance.js"></script>
     <title>HızlıFatura | Toplu Kesim</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/bulk.css" />
@@ -42,7 +36,7 @@
           </nav>
         </div>
         <form class="topnav__search" role="search">
-          <input type="search" name="q" placeholder="Fatura veya firma ara" aria-label="Fatura veya firma ara" autocomplete="off" />
+          <input type="search" name="q" placeholder="Fatura ara" aria-label="Fatura ara" autocomplete="off" />
           <button type="submit" aria-label="Ara"><i data-lucide="search"></i></button>
         </form>
         <div class="topnav__tools">
@@ -84,7 +78,7 @@
         <div class="app__content">
           <div class="toolbar toolbar--band">
             <label>
-              <span>Fatura Tarihi</span>
+              <span>Ham Kayıt Fatura Tarihi</span>
               <input id="bulkDate" type="date" />
             </label>
             <label>
@@ -97,7 +91,7 @@
             </button>
             <button id="openSheetsBtn">
               <i data-lucide="file-spreadsheet"></i>
-              <span>Google Sheets'ten Al</span>
+              <span>Tablo Yapıştır</span>
             </button>
             <button id="saveParsedBtn" disabled>
               <i data-lucide="save"></i>
@@ -113,6 +107,14 @@
                   <i data-lucide="clipboard"></i>
                   <span>Örnek</span>
                 </button>
+              </div>
+              <div class="bulk-separator">
+                <label for="bulkSeparator">Kayıt ayracı</label>
+                <input id="bulkSeparator" type="text" maxlength="32" placeholder="Örn. ! veya ." aria-describedby="bulkSeparatorHint" />
+                <small id="bulkSeparatorHint" class="u-muted">İşareti iki kayıt arasına tek başına bir satır olarak yazın. Boş bırakırsanız kayıtlar otomatik ayrılır.</small>
+              </div>
+              <div class="bulk-service">
+                <label class="bulk-service__field"><span>Hizmet adı</span><input id="bulkServiceName" type="text" maxlength="250" placeholder="Açıklama" /></label>
               </div>
               <textarea id="bulkInput" spellcheck="false"></textarea>
             </section>
@@ -168,10 +170,9 @@
                 <label class="bulk-edit__field--short"><span>KDV dahil toplam (TL)</span><input name="total" inputmode="decimal" placeholder="1.585,00" /></label>
                 <label data-edit-sector="adres"><span>Şehir</span><input name="city" maxlength="100" /></label>
                 <label data-edit-sector="adres"><span>İlçe</span><input name="district" maxlength="100" /></label>
-                <label class="bulk-edit__field--short" data-edit-sector="plaka"><span>Plaka</span><input name="plate" maxlength="32" /></label>
-                <label class="bulk-edit__field--short" data-edit-sector="telefon"><span>Telefon</span><input name="phone" inputmode="tel" maxlength="40" /></label>
                 <label class="bulk-edit__field--short" data-edit-sector="satis_kanali"><span>Satış kanalı</span><input name="salesChannel" maxlength="150" /></label>
-                <label class="bulk-edit__field--full" data-edit-sector="hizmet"><span>Hizmet adı</span><input name="serviceName" maxlength="250" /></label>
+                <label class="bulk-edit__field--full"><span>Hizmet adı</span><input name="serviceName" maxlength="250" placeholder="Açıklama" /></label>
+                <label class="bulk-edit__field--full"><span>Fatura Notu</span><textarea name="note" rows="4" maxlength="2000" placeholder="PLAKA: 34ABC123&#10;TELEFON: 05301234567"></textarea></label>
               </div>
               <label class="bulk-edit__confirm"><input name="taxIdConfirmed" type="checkbox" /> TC/VKN yoksa 11111111111 kullanılmasını onaylıyorum.</label>
               <details id="draftSourceDetails"><summary>Kaynak kayıt</summary><pre id="draftSourceText"></pre></details>
@@ -183,69 +184,70 @@
             </div>
           </form>
         </dialog>
-        <dialog id="sheetsDialog" class="sheets">
+        <dialog id="sheetsDialog" class="sheets" aria-labelledby="sheetsDialogTitle">
       <form id="sheetsForm">
         <div class="dialog__head">
-          <h2>Google Sheets'ten Al</h2>
+          <h2 id="sheetsDialogTitle">Tablo Yapıştır</h2>
           <button type="button" class="btn btn--ghost" id="sheetsCloseBtn" title="Kapat">
             <i data-lucide="x"></i>
           </button>
         </div>
         <div class="sheets__body">
-          <div class="switcher sheets__mode" aria-label="Sheets veri kaynağı">
-            <button type="button" class="is-active" data-sheets-mode="paste">Kopyala/Yapıştır</button>
-            <button type="button" data-sheets-mode="link">Bağlantı</button>
-          </div>
-          <div id="sheetsPasteFields" class="sheets__source">
+          <div class="sheets__source">
+            <p class="u-muted sheets__hint">Sheets veya Excel’den kopyaladığınız hücreleri aşağıdaki tabloya yapıştırın.</p>
+            <label class="bulk-service__field"><span>Hizmet adı</span><input id="sheetsServiceName" type="text" maxlength="250" placeholder="Açıklama" /></label>
+            <div class="sheets__paste-settings">
+              <label for="sheetsHeaderMode">Yapıştırılan ilk satır</label>
+              <select id="sheetsHeaderMode">
+                <option value="auto">Otomatik algıla</option>
+                <option value="first">Sütun başlıkları</option>
+                <option value="data">Veri olarak kullan</option>
+              </select>
+            </div>
+            <p id="sheetsReorderHint" class="u-muted sheets__hint">Sütunları altı noktalı tutamaçtan sürükleyin veya tutamaç seçiliyken sol ve sağ ok tuşlarını kullanın.</p>
             <div class="sheets__toolbar">
               <span id="sheetsGridCount" class="u-muted">0 satır</span>
-              <button type="button" class="btn btn--ghost" id="sheetsGridClearBtn" title="Yapıştırılan hücreleri temizle">
-                <i data-lucide="trash-2"></i>
-              </button>
+              <div class="sheets__actions">
+                <button type="button" class="btn btn--ghost" id="sheetsAddColumnBtn">Sütun ekle</button>
+                <button type="button" class="btn btn--ghost" id="sheetsAddRowBtn">Satır ekle</button>
+                <button type="button" class="btn btn--ghost" id="sheetsGridClearBtn">Hücreleri temizle</button>
+              </div>
             </div>
-            <div id="sheetsPasteGrid" class="sheets__grid" tabindex="0" aria-label="Kopyalanan Sheet hücreleri">
+            <div id="sheetsPasteGrid" class="sheets__grid" tabindex="0" aria-label="Düzenlenebilir Sheets tablosu">
               <table class="sheets__table">
-                <thead>
-                  <tr>
-                    <th class="sheets__index">#</th>
-                    <th>Zaman Damgası</th>
-                    <th>Plaka</th>
-                    <th>Şehir</th>
-                    <th>İstasyon</th>
-                    <th>Ad</th>
-                    <th>Soyad</th>
-                    <th>Telefon</th>
-                    <th>TC Kimlik No</th>
-                    <th class="u-num">Tutar</th>
-                    <th>Satış Kanalı</th>
-                  </tr>
-                </thead>
+                <thead><tr id="sheetsGridHeader"></tr></thead>
                 <tbody id="sheetsPasteGridBody"></tbody>
               </table>
             </div>
+            <div id="sheetsGridPager" class="sheets__pager is-hidden">
+              <button type="button" class="btn btn--ghost" id="sheetsPreviousPage">Önceki</button>
+              <span id="sheetsPageLabel" class="u-muted"></span>
+              <button type="button" class="btn btn--ghost" id="sheetsNextPage">Sonraki</button>
+            </div>
           </div>
-          <div id="sheetsLinkFields" class="sheets__source sheets__link is-hidden">
-            <label>
-              <span>Google Sheets Bağlantısı</span>
-              <input id="sheetsUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/..." />
-            </label>
-            <label>
-              <span>Sayfa Adı</span>
-              <input id="sheetsTabName" type="text" placeholder="İlk sayfa" />
-            </label>
-          </div>
-          <label class="sheets__date">
-            <span>Kesilecek Kayıt Tarihi</span>
-            <input id="sheetsFilterDate" type="date" required />
-          </label>
           <div id="sheetsFormStatus" class="form__status" role="status" aria-live="polite"></div>
         </div>
         <div class="dialog__actions">
           <button type="button" class="btn btn--ghost" id="sheetsSecondaryCloseBtn">Vazgeç</button>
           <button type="submit" class="btn btn--primary" id="sheetsImportBtn">
             <i data-lucide="scan-text"></i>
-            <span id="sheetsImportLabel">Verileri Çözümle</span>
+            <span>Verileri Çözümle</span>
           </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="sheetsColumnDialog" class="sheets__edit-dialog" aria-labelledby="sheetsColumnTitle">
+      <form id="sheetsColumnForm">
+        <div class="dialog__head"><h2 id="sheetsColumnTitle">Sütunu düzenle</h2></div>
+        <div class="sheets__edit-fields">
+          <label><span>Sütun başlığı</span><input name="columnLabel" type="text" maxlength="100" required /></label>
+          <label><span>Fatura alanı</span><select name="columnField" aria-describedby="sheetsMappingHint"></select></label>
+          <p id="sheetsMappingHint" class="u-muted">Zorunlu alanı yalnızca mevcut sütununda veri yoksa başka bir sütuna eşleyebilirsiniz.</p>
+        </div>
+        <div class="dialog__actions">
+          <button type="button" class="btn btn--danger" id="sheetsRemoveColumnBtn">Sütunu kaldır</button>
+          <button type="button" class="btn btn--ghost" id="sheetsCancelColumnBtn">Vazgeç</button>
+          <button type="submit" class="btn btn--primary">Uygula</button>
         </div>
       </form>
     </dialog>

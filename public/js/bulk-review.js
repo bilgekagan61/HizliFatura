@@ -1,5 +1,6 @@
 import { DEFAULT_TAX_ID, calculateTotals, customerDisplayName, displayUpper } from './common.js';
 import { detectPlate, normalizePhone, parseTurkishNumber, splitName } from './parse.js';
+import { readInvoiceNote } from './invoice-details.js';
 
 export function filterDrafts(drafts, filter) {
   if (filter === 'ready') return drafts.filter((draft) => !draft.warnings.length);
@@ -82,10 +83,11 @@ export function applyDraftEdits(draft, values) {
     const raw = displayUpper(values.plate).replace(/\s/g, '');
     next.plate = detectPlate([raw]) || raw;
   }
+  if (has('note')) Object.assign(next, readInvoiceNote(values.note));
   next.sourceWarnings = (draft.sourceWarnings || []).filter((warning) => {
     if (has('issueDate') && warning === 'Zaman damgası kontrol et') return false;
-    if (has('phone') && warning === 'Telefon kontrol et') return false;
-    if (has('plate') && warning === 'Plaka kontrol et') return false;
+    if ((has('phone') || has('note')) && warning === 'Telefon kontrol et') return false;
+    if ((has('plate') || has('note')) && warning === 'Plaka kontrol et') return false;
     return true;
   });
   return next;

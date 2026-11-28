@@ -15,9 +15,6 @@ const extraFiles = new Map([
   ["/sheet-mapper.mjs", resolve(process.cwd(), "server", "sheet-mapper.mjs")],
   ["/vendor/html2pdf.js", resolve(process.cwd(), "node_modules", "html2pdf.js", "dist", "html2pdf.bundle.min.js")],
   ["/vendor/lucide.js", resolve(process.cwd(), "node_modules", "lucide", "dist", "umd", "lucide.min.js")],
-  ["/statistics.html", resolve(publicRoot, "statistics.html")],
-  ["/css/statistics.css", resolve(publicRoot, "css", "statistics.css")],
-  ["/js/statistics.js", resolve(publicRoot, "js", "statistics.js")],
 ]);
 
 const mimeTypes = {
