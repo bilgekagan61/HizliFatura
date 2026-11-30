@@ -1,4 +1,5 @@
 import { query } from "./db.mjs";
+import { firmAccess } from "./firm-access.mjs";
 import { fieldRulesOf, fieldsFromRows, normalizeFieldInput } from "../public/js/fields.js";
 import { seedDefaultFields } from "./schema.mjs";
 
@@ -22,7 +23,9 @@ export async function saveFirmFields(user, firmId, input) {
   if (user?.roleCode === "goruntuleme") throw httpError(403, "Bu rol alan ayarını değiştiremez.");
   if (!/^\d+$/.test(String(firmId || ""))) throw httpError(404, "Firma bulunamadı.");
   const rules = normalizeFieldInput(input);
-  const existing = await query("SELECT id, kisa_ad FROM firma WHERE id = $1", [firmId]);
+  const existing = await query(`
+    SELECT kisa_ad FROM firma WHERE id = $1 AND ${firmAccess("firma.id", "$2")}
+  `, [firmId, user.id]);
   if (!existing.rows[0]) throw httpError(404, "Firma bulunamadı.");
   await seedDefaultFields(null, firmId);
   for (const [code, rule] of Object.entries(rules)) {

@@ -38,7 +38,7 @@ function portalPhone(value) {
 export function validateGibDraft(invoice, firm, rules = null) {
   const errors = [];
   const issuerVkn = String(invoice.issuerVkn || firm?.vkn || "").replace(/\D/g, "");
-  const addressOpen = !rules || rules.adres?.shown !== false;
+  const addressRequired = rules?.adres?.shown && rules.adres.required;
   const phoneOpen = !rules || rules.telefon?.shown !== false;
   if (invoice.status !== "Hazır") errors.push("Fatura Hazır durumda değil");
   if (portalInvoiceType(invoice.invoiceType) === 'IADE') errors.push('İade faturasını ilgili fatura referansıyla e-Arşiv Portal üzerinden düzenleyin');
@@ -48,7 +48,7 @@ export function validateGibDraft(invoice, firm, rules = null) {
   if (!/^\d{10,11}$/.test(String(invoice.taxId || ""))) errors.push("Alıcı TC/VKN eksik veya hatalı");
   if (invoice.taxIdProvided === false && invoice.taxId === DEFAULT_TAX_ID && invoice.taxIdConfirmed !== true) errors.push("Alıcı TC/VKN mesajda bulunamadı ve 11111111111 kullanımı onaylanmadı");
   if (!customerName(invoice)) errors.push("Alıcı adı veya unvanı eksik");
-  if (addressOpen && (!invoice.city || !invoice.district)) errors.push("Alıcı şehir veya ilçe bilgisi eksik");
+  if (addressRequired && (!invoice.city || !invoice.district)) errors.push("Alıcı şehir veya ilçe bilgisi eksik");
   if (phoneOpen && invoice.phone && !/^05\d{9}$/.test(portalPhone(invoice.phone))) errors.push("Alıcı telefonu hatalı");
   if (invoiceLines(invoice).some((line) => !String(line.name ?? "").trim())) errors.push("Mal/Hizmet açıklaması eksik");
   if (!(Number(invoice.total) > 0) || !(Number(invoice.net) > 0)) errors.push("Fatura tutarı hatalı");
@@ -77,7 +77,7 @@ export function toGibPortalInvoice(invoice) {
     title: isCompany ? String(invoice.title || "") : "",
     name: isCompany ? "" : String(invoice.firstName || ""),
     surname: isCompany ? "" : String(invoice.lastName || ""),
-    fullAddress: String(invoice.addressLine || `${invoice.district || ""} / ${invoice.city || ""}`).trim(),
+    fullAddress: String(invoice.addressLine || [invoice.district, invoice.city].filter(Boolean).join(" / ")).trim(),
     district: String(invoice.district || ""),
     city: String(invoice.city || ""),
     country: details?.country || "Türkiye",

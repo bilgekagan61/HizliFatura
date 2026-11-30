@@ -18,11 +18,19 @@ test('GİB drafts require a company account and report login failures', async (t
   const invoice = { id: '10', kesen_firma_id: firm.id, durum_kod: 'hazir', alici_ad_soyad: 'Örnek Alıcı',
     tc_vkn: '11111111111', fatura_tarihi: '2026-11-26', odenecek_toplam: '120', matrah: '100', sehir: 'Ankara', ilce: 'Çankaya',
     hizmet: 'Örnek danışmanlık hizmeti' };
-  t.mock.method(pool, 'query', async (sql) => {
+  t.mock.method(pool, 'query', async (sql, params) => {
     if (sql.includes('WHERE kullanici.id = $1')) return { rows: [actor] };
-    if (sql.includes('FROM firma WHERE id')) return { rows: [firm] };
+    if (sql.includes('FROM firma WHERE id')) {
+      assert.match(sql, /firma_kullanici/);
+      assert.equal(params[1], actor.id);
+      return { rows: params[0] === firm.id ? [firm] : [] };
+    }
     if (sql.includes('FROM firma_fatura_alani')) return { rows: [] };
-    if (sql.includes('FROM fatura f')) return { rows: [invoice] };
+    if (sql.includes('FROM fatura f')) {
+      assert.match(sql, /firma_kullanici/);
+      assert.equal(params[1], actor.id);
+      return { rows: params[0].includes(invoice.id) ? [invoice] : [] };
+    }
     if (sql.includes('INSERT INTO bildirim')) return { rows: [{}] };
     assert.fail('Unexpected database query');
   });
@@ -59,6 +67,13 @@ test('GİB drafts require a company account and report login failures', async (t
   assert.equal(removed.status, 404);
   const noCredentials = await post('/api/gib/drafts', selected);
   assert.equal(noCredentials.status, 400);
+  const credentials = { userCode: 'test-user', password: 'test-only' };
+  for (const path of ['/api/gib/drafts', '/api/gib/issuance-check']) {
+    const wrongFirm = await post(path, { ...selected, ...credentials, firmKey: '8' });
+    assert.equal(wrongFirm.status, 404);
+    const wrongInvoice = await post(path, { ...selected, ...credentials, invoiceIds: ['11'] });
+    assert.equal(wrongInvoice.status, 404);
+  }
   assert.equal(login.mock.callCount(), 0);
 
   const failedLogin = await post('/api/gib/drafts', { ...selected, userCode: 'bad-login', password: 'test-only' });

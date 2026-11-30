@@ -1,12 +1,17 @@
 import { api, paintIcons, redirectIfSignedIn } from "./common.js";
 
-await redirectIfSignedIn();
+const inviteAccepted = new URLSearchParams(location.search).get('davet') === '1';
+if (!inviteAccepted) await redirectIfSignedIn();
 paintIcons();
 
 const form = document.querySelector("#loginForm");
 const status = document.querySelector("#loginStatus");
 const password = document.querySelector("#loginPassword");
 const toggle = document.querySelector("#togglePasswordBtn");
+if (inviteAccepted) {
+  status.textContent = "Hesabınız açıldı. E-posta ve parolanızla giriş yapın.";
+  status.classList.add("is-ok");
+}
 
 toggle?.addEventListener("click", () => {
   const showing = password.type === "text";
@@ -47,6 +52,7 @@ form?.addEventListener("submit", async (event) => {
     return;
   }
   status.textContent = "";
+  status.classList.remove("is-ok");
   try {
     await api("/api/oturum", {
       method: "POST",
@@ -56,7 +62,7 @@ form?.addEventListener("submit", async (event) => {
         remember: document.querySelector("#rememberLogin").checked,
       }),
     });
-    location.replace("home.html");
+    location.replace(inviteAccepted ? "firms.html" : "home.html");
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : "Giriş tamamlanamadı.";
   }

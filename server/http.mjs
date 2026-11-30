@@ -11,6 +11,7 @@ export function securityHeaders(contentType) {
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
+    ...(process.env.APP_ORIGIN?.startsWith('https://') ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
   };
 }
 

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <script src="/js/appearance.js"></script>
+    <title>HızlıFatura | Davetle Hesap Aç</title>
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/login.css" />
+  </head>
+  <body class="page-login">
+    <main class="login login--reset">
+      <form class="login__card login__card--single" id="inviteForm" method="post" action="/api/davetler/kabul">
+        <p class="login__kicker">HızlıFatura</p>
+        <div class="login__heading">
+          <h1>Davetle Hesap Aç</h1>
+          <p>HızlıFatura hesabınız için bir parola belirleyin.</p>
+        </div>
+        <div id="inviteFields" hidden>
+          <label><span>E-posta</span><input type="email" id="inviteEmail" autocomplete="username" readonly /></label>
+          <label><span>Parola</span><input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="1024" required /></label>
+          <label><span>Parola tekrar</span><input type="password" name="confirmation" autocomplete="new-password" minlength="8" maxlength="1024" required /></label>
+        </div>
+        <p id="inviteStatus" class="login__status" role="status" aria-live="polite">Davet kontrol ediliyor…</p>
+        <button class="login__submit" type="submit" disabled hidden>Hesabı Aç</button>
+        <p class="login__note"><a href="/login.html">Giriş ekranına dön</a></p>
+        <p class="login__note"><a href="/gizlilik">Gizlilik Politikası</a> · <a href="/kvkk">KVKK</a></p>
+      </form>
+    </main>
+    <script type="module" src="/js/invite.js"></script>
+  </body>
+</html>

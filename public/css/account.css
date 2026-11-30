@@ -344,3 +344,35 @@ html.is-density-tight .account-form {
     max-width: 420px;
   }
 }
+.account-pilot__head, .account-pilot__copy, .account-pilot__actions, .account-pilot__pages {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  flex-wrap: wrap;
+}
+.account-pilot__head { justify-content: space-between; }
+.account-pilot__head h2 { margin-bottom: .35rem; }
+.account-pilot__invite { display: grid; gap: .6rem; padding: .9rem; background: var(--accent-soft); border-radius: var(--radius); }
+.account-pilot__invite label { font-weight: 700; }
+.account-pilot__copy input { flex: 1 1 16rem; min-width: 0; }
+.account-pilot__invite p { margin: 0; overflow-wrap: anywhere; }
+.account-pilot__list { list-style: none; display: grid; gap: .65rem; margin: .65rem 0; padding: 0; }
+.account-pilot__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .8rem;
+  padding: .9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.account-pilot__person, .account-pilot__decision { display: grid; align-content: start; gap: .35rem; }
+.account-pilot__person { max-width: 100%; overflow-wrap: anywhere; }
+.account-pilot__person small, .account-pilot__decision small { font-size: .875rem; color: var(--muted); }
+.account-pilot__state { justify-self: start; padding: .15rem .55rem; border-radius: 1rem; background: var(--surface-2); font-size: .875rem; }
+.account-pilot__state[data-state="invited"] { background: var(--accent-soft); color: var(--accent-strong); }
+.account-pilot__state[data-state="expired"] { background: var(--warn-soft); color: var(--warn); }
+.account-pilot__state[data-state="activated"] { background: var(--ok-soft); color: var(--ok); }
+.account-menu__item[hidden], .account-pilot__invite[hidden], .account-pilot__pages[hidden] {
+  display: none;
+}

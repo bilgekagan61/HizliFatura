@@ -314,6 +314,15 @@ body.page-login {
   padding: 32px 28px;
 }
 
+#inviteFields:not([hidden]) {
+  display: grid;
+  gap: .85rem;
+}
+
+#inviteForm .login__submit[hidden] {
+  display: none;
+}
+
 .login__submit {
   width: 100%;
   min-height: 50px;

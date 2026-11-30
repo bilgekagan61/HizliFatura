@@ -1,8 +1,9 @@
 import { query, pool } from "./db.mjs";
 import { fieldRulesForFirm } from "./fields.mjs";
+import { firmAccess, invoiceAccess } from "./firm-access.mjs";
 import { createNotification } from "./notifications.mjs";
 import { seedDefaultFields } from "./schema.mjs";
-import { applyInvoiceFields, fieldsFromRows } from "../public/js/fields.js";
+import { applyInvoiceFields, fieldRulesOf, fieldsFromRows } from "../public/js/fields.js";
 import { fromDatabaseFirm, fromDatabaseInvoice, sourceTypeFromCode, toDatabaseInvoice, validateFirmInput } from "./record-map.mjs";
 
 const invoiceSelect = `
@@ -73,7 +74,7 @@ function alanRows(value) {
   return [];
 }
 
-export async function listFirms(url) {
+export async function listFirms(user, url) {
   const search = String(url?.searchParams?.get("q") || "").trim();
   const pattern = search ? `%${search}%` : null;
   const result = await query(`
@@ -86,15 +87,17 @@ export async function listFirms(url) {
       ) AS alanlar
     FROM firma f
     LEFT JOIN firma_fatura_alani a ON a.firma_id = f.id
-    WHERE $1::text IS NULL
+    WHERE ${firmAccess("f.id", "$2")} AND (
+      $1::text IS NULL
       OR coalesce(f.kisa_ad, '') ILIKE $1
       OR coalesce(f.resmi_unvan, '') ILIKE $1
       OR coalesce(f.vkn, '') ILIKE $1
       OR coalesce(f.vergi_dairesi, '') ILIKE $1
       OR coalesce(f.adres, '') ILIKE $1
+    )
     GROUP BY f.id
     ORDER BY f.kisa_ad, f.id
-  `, [pattern]);
+  `, [pattern, user.id]);
   return result.rows.map((row) => fromDatabaseFirm({ ...row, fields: fieldsFromRows(alanRows(row.alanlar)) }));
 }
 
@@ -134,9 +137,9 @@ export async function updateFirm(user, id, input) {
     const updated = await client.query(`
       UPDATE firma
       SET kisa_ad = $2, resmi_unvan = $3, vkn = $4, vergi_dairesi = $5, adres = $6, guncellenme = now()
-      WHERE id = $1
+      WHERE id = $1 AND ${firmAccess("firma.id", "$7")}
       RETURNING *
-    `, [id, firm.name, firm.title, firm.vkn, firm.taxOffice, firm.address]);
+    `, [id, firm.name, firm.title, firm.vkn, firm.taxOffice, firm.address, user.id]);
     if (!updated.rows[0]) throw httpError(404, "Firma bulunamadı.");
     await logAction(client, {
       userId: user.id,
@@ -154,7 +157,9 @@ export async function updateFirm(user, id, input) {
 export async function deleteFirm(user, id) {
   if (!/^\d+$/.test(String(id))) throw httpError(404, "Firma bulunamadı.");
   return withTransaction(async (client) => {
-    const existing = await client.query("SELECT id, kisa_ad FROM firma WHERE id = $1", [id]);
+    const existing = await client.query(`
+      SELECT id FROM firma WHERE id = $1 AND ${firmAccess("firma.id", "$2")} FOR UPDATE
+    `, [id, user.id]);
     if (!existing.rows[0]) throw httpError(404, "Firma bulunamadı.");
     const linked = await client.query(`
       SELECT
@@ -303,7 +308,7 @@ function resolveStatisticRange(url) {
   return { start, end, bucket: bucketForSpan(start, end) };
 }
 
-export async function invoiceStatistics(url) {
+export async function invoiceStatistics(user, url) {
   const range = resolveStatisticRange(url);
   const trunc = { gun: "day", ay: "month", yil: "year" }[range.bucket];
   const status = String(url.searchParams.get("durum") || "");
@@ -316,14 +321,15 @@ export async function invoiceStatistics(url) {
            date_trunc($1, fatura_tarihi::timestamp) AS dilim,
            count(*)::int AS adet,
            coalesce(sum(coalesce(odenecek_toplam, tutar)), 0)::float8 AS tutar
-    FROM fatura
-    WHERE ($2::bigint IS NULL OR kesen_firma_id = $2)
+    FROM fatura f
+    WHERE ${invoiceAccess("$6")}
+      AND ($2::bigint IS NULL OR kesen_firma_id = $2)
       AND fatura_tarihi >= $3::date
       AND fatura_tarihi <= $4::date
       AND durum_kod = ANY($5::text[])
     GROUP BY durum_kod, dilim
     ORDER BY dilim
-  `, [trunc, firmId, range.start, range.end, statuses]);
+  `, [trunc, firmId, range.start, range.end, statuses, user.id]);
   const points = pointsFromRows(result.rows, range.bucket);
   const summary = summarize(points);
   const payload = {
@@ -352,11 +358,12 @@ export async function invoiceStatistics(url) {
   return payload;
 }
 
-export async function listInvoices(url) {
+export async function listInvoices(user, url) {
   const filters = invoiceFilters(url);
   const result = await query(`
     ${invoiceSelect}
-    WHERE ($1::date IS NULL OR f.fatura_tarihi >= $1)
+    WHERE ${invoiceAccess("$5")}
+      AND ($1::date IS NULL OR f.fatura_tarihi >= $1)
       AND ($2::date IS NULL OR f.fatura_tarihi <= $2)
       AND ($3::bigint IS NULL OR f.kesen_firma_id = $3)
       AND (
@@ -371,8 +378,34 @@ export async function listInvoices(url) {
       )
     GROUP BY f.id, firma.id
     ORDER BY f.fatura_tarihi DESC, f.id DESC
-  `, [filters.start, filters.end, filters.firmId, filters.search]);
+  `, [filters.start, filters.end, filters.firmId, filters.search, user.id]);
   return result.rows.map(fromDatabaseInvoice);
+}
+
+export async function invoiceStatusCounts(user, date) {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? date : null;
+  const { rows: [counts] } = await query(`
+    SELECT count(*) FILTER (WHERE f.fatura_tarihi = $1::date)::integer AS today,
+      count(*) FILTER (WHERE f.durum_kod = 'hazir')::integer AS ready,
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM fatura_uyari u WHERE u.fatura_id = f.id))::integer AS warning
+    FROM fatura f
+    WHERE ${invoiceAccess("$2")}
+  `, [day, user.id]);
+  return counts;
+}
+
+export async function listBulkCheckInvoices(user) {
+  const { rows } = await query(`
+    SELECT id, kesen_firma_id, fatura_tarihi, alici_turu, alici_ad_soyad, alici_unvan,
+      tc_vkn, plaka, tutar, odenecek_toplam, portal_detay->'totals' AS portal_totals, kaynak
+    FROM fatura f
+    WHERE ${invoiceAccess("$1")}
+  `, [user.id]);
+  return rows.map((row) => {
+    const { issuerKey, issueDate, customerType, title, firstName, lastName, taxId, plate, total, localNo, sourceType }
+      = fromDatabaseInvoice({ ...row, portal_detay: { totals: row.portal_totals } });
+    return { issuerKey, issueDate, customerType, title, firstName, lastName, taxId, plate, total, localNo, sourceType };
+  });
 }
 
 async function insertWarnings(client, invoiceId, warnings) {
@@ -384,95 +417,79 @@ async function insertWarnings(client, invoiceId, warnings) {
   }
 }
 
-async function insertImport(client, user, firmId, kaynak, issueDate) {
-  const inserted = await client.query(`
-    INSERT INTO aktarim (kullanici_id, firma_id, kaynak, filtre_tarihi, okuma_izni, cozumlenen_satir_sayisi, uyari_sayisi)
-    VALUES ($1, $2, $3, $4, NULL, 0, 0)
-    RETURNING id
-  `, [user.id, firmId, kaynak, issueDate]);
-  return inserted.rows[0].id;
-}
-
-async function insertInvoice(client, user, invoice, firmId) {
-  const rules = await fieldRulesForFirm(firmId, (text, params) => client.query(text, params));
-  const mapped = toDatabaseInvoice(applyInvoiceFields(invoice, rules), firmId);
-  let importId = null;
-  if (mapped.kaynak !== "manuel") {
-    importId = await insertImport(client, user, firmId, mapped.kaynak, mapped.fields.fatura_tarihi);
-  }
-  const inserted = await client.query(`
-    INSERT INTO fatura (
-      aktarim_id, kaynak, kesen_firma_id, olusturan_kullanici_id, durum_kod, fatura_tarihi, belge_turu,
-      alici_turu, alici_ad_soyad, alici_unvan, tc_vkn, adres, sehir, ilce, plaka, telefon, satis_kanali,
-      hizmet, tutar, matrah, kdv_tutari, odenecek_toplam, mukerrer_anahtari, istek_anahtari, portal_detay, fatura_notu
-    ) VALUES (
-      $1, $2, $3, $4, $5, $6, $7,
-      $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-      $18, $19, $20, $21, $22, $23, $24, $25::jsonb, $26
+async function insertInvoices(client, userId, records) {
+  // Preallocate the import IDs so each invoice keeps its own import record without extra queries.
+  const { rows } = await client.query(`
+    WITH batch AS MATERIALIZED (
+      SELECT payload.ordinality,
+        CASE WHEN invoice.kaynak <> 'manuel' THEN nextval(pg_get_serial_sequence('aktarim', 'id')) END AS import_id,
+        payload.value->'warnings' AS warnings, invoice.*
+      FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS payload
+      CROSS JOIN LATERAL jsonb_populate_record(NULL::fatura, payload.value) AS invoice
+    ), imports AS (
+      INSERT INTO aktarim (id, kullanici_id, firma_id, kaynak, filtre_tarihi, okuma_izni, cozumlenen_satir_sayisi, uyari_sayisi)
+      OVERRIDING SYSTEM VALUE
+      SELECT import_id, $1, kesen_firma_id, kaynak, fatura_tarihi, NULL, 1, jsonb_array_length(warnings)
+      FROM batch WHERE import_id IS NOT NULL
+      RETURNING id
+    ), inserted AS (
+      INSERT INTO fatura (
+        aktarim_id, kaynak, kesen_firma_id, olusturan_kullanici_id, durum_kod, fatura_tarihi, belge_turu,
+        alici_turu, alici_ad_soyad, alici_unvan, tc_vkn, adres, sehir, ilce, plaka, telefon, satis_kanali,
+        hizmet, tutar, matrah, kdv_tutari, odenecek_toplam, mukerrer_anahtari, istek_anahtari, portal_detay, fatura_notu
+      )
+      SELECT imports.id, b.kaynak, b.kesen_firma_id, $1, b.durum_kod, b.fatura_tarihi, b.belge_turu,
+        b.alici_turu, b.alici_ad_soyad, b.alici_unvan, b.tc_vkn, b.adres, b.sehir, b.ilce, b.plaka, b.telefon, b.satis_kanali,
+        b.hizmet, b.tutar, b.matrah, b.kdv_tutari, b.odenecek_toplam, b.mukerrer_anahtari, b.istek_anahtari, b.portal_detay, b.fatura_notu
+      FROM batch b LEFT JOIN imports ON imports.id = b.import_id
+      ORDER BY b.ordinality
+      RETURNING id, istek_anahtari
+    ), saved_warnings AS (
+      INSERT INTO fatura_uyari (fatura_id, alan_adi, uyari_turu, mesaj)
+      SELECT i.id, w.alan_adi, w.uyari_turu, w.mesaj
+      FROM inserted i JOIN batch b USING (istek_anahtari)
+      CROSS JOIN LATERAL jsonb_to_recordset(b.warnings) AS w(alan_adi text, uyari_turu text, mesaj text)
     )
-    RETURNING id
-  `, [
-    importId,
-    mapped.kaynak,
-    mapped.fields.kesen_firma_id,
-    user.id,
-    mapped.fields.durum_kod,
-    mapped.fields.fatura_tarihi,
-    mapped.fields.belge_turu,
-    mapped.fields.alici_turu,
-    mapped.fields.alici_ad_soyad,
-    mapped.fields.alici_unvan,
-    mapped.fields.tc_vkn,
-    mapped.fields.adres,
-    mapped.fields.sehir,
-    mapped.fields.ilce,
-    mapped.fields.plaka,
-    mapped.fields.telefon,
-    mapped.fields.satis_kanali,
-    mapped.fields.hizmet,
-    mapped.fields.tutar,
-    mapped.fields.matrah,
-    mapped.fields.kdv_tutari,
-    mapped.fields.odenecek_toplam,
-    mapped.fields.mukerrer_anahtari,
-    mapped.fields.istek_anahtari,
-    mapped.fields.portal_detay,
-    mapped.fields.fatura_notu,
-  ]);
-  await insertWarnings(client, inserted.rows[0].id, mapped.warnings);
-  if (importId) {
-    await client.query(`
-      UPDATE aktarim
-      SET cozumlenen_satir_sayisi = 1, uyari_sayisi = $2, guncellenme = now()
-      WHERE id = $1
-    `, [importId, mapped.warnings.length]);
-  }
-  return inserted.rows[0].id;
+    SELECT i.id FROM inserted i JOIN batch b USING (istek_anahtari) ORDER BY b.ordinality
+  `, [userId, JSON.stringify(records)]);
+  return rows.map((row) => String(row.id));
 }
 
-async function readInvoice(client, id) {
-  const result = await client.query(`
-    ${invoiceSelect}
-    WHERE f.id = $1
-    GROUP BY f.id, firma.id
-  `, [id]);
-  return result.rows[0] ? fromDatabaseInvoice(result.rows[0]) : null;
+function invoiceFirmId(invoice) {
+  const id = String(invoice?.issuerKey ?? "").trim();
+  if (!id) return null;
+  if (!/^\d{1,19}$/.test(id) || BigInt(id) < 1n || BigInt(id) > 9223372036854775807n) {
+    throw httpError(404, "Faturayı kesen firma bulunamadı.");
+  }
+  return String(BigInt(id));
 }
 
 export async function createInvoices(user, invoices) {
   if (!Array.isArray(invoices) || !invoices.length) throw httpError(400, "Kaydedilecek fatura yok.");
   if (invoices.length > 100) throw httpError(400, "Tek seferde en fazla 100 fatura kaydedilebilir.");
   return withTransaction(async (client) => {
-    const saved = [];
-    for (const invoice of invoices) {
-      const firmId = /^\d+$/.test(String(invoice.issuerKey || "")) ? String(invoice.issuerKey) : null;
-      if (firmId) {
-        const firm = await client.query("SELECT id FROM firma WHERE id = $1", [firmId]);
-        if (!firm.rows[0]) throw httpError(400, "Faturayı kesen firma bulunamadı.");
-      }
-      const id = await insertInvoice(client, user, invoice, firmId);
-      saved.push(await readInvoice(client, id));
+    const firmIds = invoices.map(invoiceFirmId);
+    const selectedFirmIds = [...new Set(firmIds.filter(Boolean))];
+    const firmRules = new Map();
+    if (selectedFirmIds.length) {
+      const { rows } = await client.query(`
+        SELECT f.id, COALESCE(json_agg(json_build_object('alan_kodu', a.alan_kodu, 'goster', a.goster, 'zorunlu', a.zorunlu))
+          FILTER (WHERE a.id IS NOT NULL), '[]'::json) AS alanlar
+        FROM firma f LEFT JOIN firma_fatura_alani a ON a.firma_id = f.id
+        WHERE f.id = ANY($1::bigint[]) AND ${firmAccess("f.id", "$2")} GROUP BY f.id
+      `, [selectedFirmIds, user.id]);
+      if (rows.length !== selectedFirmIds.length) throw httpError(404, "Faturayı kesen firma bulunamadı.");
+      for (const row of rows) firmRules.set(String(row.id), fieldRulesOf({ fields: fieldsFromRows(alanRows(row.alanlar)) }));
     }
+    const records = invoices.map((invoice, index) => {
+      const firmId = firmIds[index];
+      const { kaynak, fields, warnings } = toDatabaseInvoice(applyInvoiceFields(invoice, firmRules.get(firmId)), firmId);
+      return { ...fields, kaynak, warnings, portal_detay: fields.portal_detay ? JSON.parse(fields.portal_detay) : null };
+    });
+    const ids = await insertInvoices(client, user.id, records);
+    const loaded = await getInvoicesByIds(user, ids, client);
+    const byId = new Map(loaded.map((invoice) => [invoice.id, invoice]));
+    const saved = ids.map((id) => byId.get(id));
     await logAction(client, {
       userId: user.id,
       action: "fatura_olustur",
@@ -509,12 +526,20 @@ function requireEditableInvoice(row) {
 export async function updateInvoice(user, id, invoice) {
   if (!/^\d+$/.test(String(id))) throw httpError(404, "Fatura bulunamadı.");
   return withTransaction(async (client) => {
-    const current = await client.query("SELECT id, durum_kod, gib_ortam, istek_anahtari, kaynak, aktarim_id, portal_detay FROM fatura WHERE id = $1 FOR UPDATE", [id]);
-    requireEditableInvoice(current.rows[0]);
-    if (current.rows[0].portal_detay && !invoice.portalDetails) throw httpError(400, 'Fatura satırlarını ve belge ayrıntılarını yeniden yükleyin.');
-    const firmId = /^\d+$/.test(String(invoice.issuerKey || "")) ? String(invoice.issuerKey) : null;
-    const rules = await fieldRulesForFirm(firmId, (text, params) => client.query(text, params));
-    const saved = current.rows[0];
+    const { rows: [saved] } = await client.query(`
+      SELECT durum_kod, gib_ortam, istek_anahtari, kaynak, portal_detay, kesen_firma_id, olusturan_kullanici_id
+      FROM fatura f WHERE f.id = $1 AND ${invoiceAccess("$2")} FOR UPDATE
+    `, [id, user.id]);
+    requireEditableInvoice(saved);
+    if (saved.portal_detay && !invoice.portalDetails) throw httpError(400, 'Fatura satırlarını ve belge ayrıntılarını yeniden yükleyin.');
+    const firmId = invoiceFirmId(invoice);
+    if (firmId && firmId !== saved.kesen_firma_id && !await getFirm(user, firmId, client)) {
+      throw httpError(404, "Faturayı kesen firma bulunamadı.");
+    }
+    if (!firmId && String(saved.olusturan_kullanici_id) !== String(user.id)) {
+      throw httpError(409, "Bu fatura firmasız taslağa dönüştürülemez.");
+    }
+    const rules = await fieldRulesForFirm(firmId, client.query.bind(client));
     const edited = { ...invoice, uuid: saved.istek_anahtari, sourceType: sourceTypeFromCode(saved.kaynak) };
     const mapped = toDatabaseInvoice(applyInvoiceFields(edited, rules), firmId);
     await client.query(`
@@ -582,14 +607,18 @@ export async function updateInvoice(user, id, invoice) {
       result: "basarili",
       summary: `Fatura ${id} güncellendi.`,
     });
-    return readInvoice(client, id);
+    const [updated] = await getInvoicesByIds(user, [id], client);
+    return updated;
   });
 }
 
 export async function deleteInvoice(user, id) {
   if (!/^\d+$/.test(String(id))) throw httpError(404, "Fatura bulunamadı.");
   return withTransaction(async (client) => {
-    const current = await client.query("SELECT durum_kod, gib_ortam, aktarim_id FROM fatura WHERE id = $1 FOR UPDATE", [id]);
+    const current = await client.query(`
+      SELECT durum_kod, gib_ortam, aktarim_id
+      FROM fatura f WHERE f.id = $1 AND ${invoiceAccess("$2")} FOR UPDATE
+    `, [id, user.id]);
     requireEditableInvoice(current.rows[0]);
     await client.query("DELETE FROM fatura WHERE id = $1", [id]);
     if (current.rows[0].aktarim_id) {
@@ -607,24 +636,26 @@ export async function deleteInvoice(user, id) {
   });
 }
 
-export async function getFirm(id) {
+export async function getFirm(user, id, runner = pool) {
   if (!/^\d+$/.test(String(id))) return null;
-  const result = await query("SELECT * FROM firma WHERE id = $1", [id]);
+  const result = await runner.query(`
+    SELECT * FROM firma WHERE id = $1 AND ${firmAccess("firma.id", "$2")}
+  `, [id, user.id]);
   return result.rows[0] ? fromDatabaseFirm(result.rows[0]) : null;
 }
 
-export async function getInvoicesByIds(ids) {
+export async function getInvoicesByIds(user, ids, runner = pool) {
   const numericIds = [...new Set(ids.map(String))].filter((id) => /^\d+$/.test(id));
   if (!numericIds.length) return [];
-  const result = await query(`
+  const result = await runner.query(`
     ${invoiceSelect}
-    WHERE f.id = ANY($1::bigint[])
+    WHERE f.id = ANY($1::bigint[]) AND ${invoiceAccess("$2")}
     GROUP BY f.id, firma.id
-  `, [numericIds]);
+  `, [numericIds, user.id]);
   return result.rows.map(fromDatabaseInvoice);
 }
 
-export async function markInvoiceGib(user, id, patch) {
+export async function markInvoiceGib(user, id, firmId, patch) {
   const environment = patch.environment === "PROD" ? "canli" : "test";
   const portalId = patch.portalId ? String(patch.portalId).trim() : null;
   const message = patch.message ? String(patch.message).trim() : null;
@@ -644,8 +675,9 @@ export async function markInvoiceGib(user, id, patch) {
         gib_gonderim_zamani = now(),
         gib_gonderen_kullanici_id = $6,
         guncellenme = now()
-      WHERE id = $1 AND durum_kod <> 'resmi_kesildi'
-    `, [id, patch.code, environment, portalId, message, user.id]);
+      WHERE id = $1 AND kesen_firma_id = $7 AND durum_kod <> 'resmi_kesildi'
+        AND ${firmAccess("fatura.kesen_firma_id", "$6")}
+    `, [id, patch.code, environment, portalId, message, user.id, firmId]);
     if (!updated.rowCount) throw httpError(404, "Fatura bulunamadı.");
     await client.query(`
       INSERT INTO islem_kaydi (kullanici_id, firma_id, islem, varlik_turu, varlik_id, sonuc, ozet)

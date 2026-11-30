@@ -1,7 +1,6 @@
 export { csvEscape } from './csv.js';
 import { createAutosave } from './autosave.js';
 
-export const SERVICE_NAME = "DANIŞMANLIK HİZMET BEDELİ";
 export const DEFAULT_TAX_ID = "11111111111";
 export const DEFAULT_DISTRICT = "MERKEZ";
 export const DEFAULT_VAT_RATE = 20;
@@ -154,8 +153,10 @@ export function formatDate(value) {
   return `${day}.${month}.${year}`;
 }
 
+const moneyFormat = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export function formatMoney(value) {
-  return new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value) || 0);
+  return moneyFormat.format(Number(value) || 0);
 }
 
 export function formatCurrency(value, currency = "TRY") {
@@ -339,14 +340,12 @@ export async function fillStatusStrip() {
   const todayCount = document.querySelector("#todayCount");
   if (!todayCount) return;
   try {
-    const payload = await api("/api/faturalar");
-    const invoices = payload.invoices || [];
-    const today = localDateValue();
-    todayCount.textContent = invoices.filter((invoice) => invoice.issueDate === today).length;
+    const { today, ready, warning } = await api(`/api/faturalar/ozet?tarih=${localDateValue()}`);
+    todayCount.textContent = today;
     const readyCount = document.querySelector("#readyCount");
     const warningCount = document.querySelector("#warningCount");
-    if (readyCount) readyCount.textContent = invoices.filter((invoice) => invoice.status === "Hazır").length;
-    if (warningCount) warningCount.textContent = invoices.filter((invoice) => invoice.warnings?.length).length;
+    if (readyCount) readyCount.textContent = ready;
+    if (warningCount) warningCount.textContent = warning;
   } catch {
     // The page remains usable when the summary counts cannot be loaded.
   }

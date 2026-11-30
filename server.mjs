@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { ensureProfileColumn, seedBootstrapUsers } from "./server/accounts.mjs";
 import { handleApi } from "./server/api.mjs";
@@ -7,8 +7,9 @@ import { pool } from "./server/db.mjs";
 import { securityHeaders, sendJson } from "./server/http.mjs";
 import { allowedOrigins } from './server/security.mjs';
 import { ensureAppSchema } from "./server/schema.mjs";
+import { servePublicSite, validatePublicSiteConfig } from "./server/public-site.mjs";
 
-const host = "127.0.0.1";
+const host = process.env.APP_HOST || "127.0.0.1";
 const port = Number(process.env.PORT || 8787);
 const publicRoot = resolve(process.cwd(), "public");
 const extraFiles = new Map([
@@ -24,6 +25,7 @@ const mimeTypes = {
   ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
 };
 
 function fileForRequest(pathname) {
@@ -40,7 +42,7 @@ function fileForRequest(pathname) {
   return filePath;
 }
 
-async function serveStatic(pathname, response) {
+async function serveStatic(pathname, request, response) {
   const filePath = fileForRequest(pathname);
   if (!filePath) {
     response.writeHead(404, securityHeaders("text/plain; charset=utf-8"));
@@ -48,8 +50,24 @@ async function serveStatic(pathname, response) {
     return;
   }
   try {
-    const content = await readFile(filePath);
-    response.writeHead(200, securityHeaders(mimeTypes[extname(filePath)] || "application/octet-stream"));
+    const metadata = await stat(filePath);
+    if (!metadata.isFile()) throw new Error("Not a file");
+    const etag = `W/"${metadata.size}-${metadata.mtimeMs}"`;
+    const fileType = extname(filePath).toLowerCase();
+    const headers = {
+      ...securityHeaders(mimeTypes[fileType] || "application/octet-stream"),
+      "Cache-Control": "private, no-cache",
+      ETag: etag,
+      ...(fileType === ".html" ? { "X-Robots-Tag": "noindex" } : {}),
+    };
+    const matching = String(request.headers["if-none-match"] || "").split(/\s*,\s*/);
+    if (["GET", "HEAD"].includes(request.method) && (matching.includes(etag) || matching.includes("*"))) {
+      response.writeHead(304, headers);
+      response.end();
+      return;
+    }
+    const content = request.method === "HEAD" ? undefined : await readFile(filePath);
+    response.writeHead(200, headers);
     response.end(content);
   } catch {
     response.writeHead(404, securityHeaders("text/plain; charset=utf-8"));
@@ -61,8 +79,8 @@ const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url || "/", `http://${host}:${port}`);
     if (await handleApi(request, response, url)) return;
-    const pathname = url.pathname === "/" ? "/login.html" : url.pathname;
-    await serveStatic(pathname, response);
+    if (await servePublicSite(request, response, url, publicRoot)) return;
+    await serveStatic(url.pathname, request, response);
   } catch (error) {
     console.error('İstek tamamlanamadı.', error.code || error.name);
     if (!response.headersSent) sendJson(response, error.statusCode || (error instanceof URIError ? 400 : 500), { error: 'İstek tamamlanamadı.' });
@@ -71,6 +89,7 @@ const server = createServer(async (request, response) => {
 });
 
 allowedOrigins();
+validatePublicSiteConfig();
 server.requestTimeout = 30_000;
 server.headersTimeout = 10_000;
 

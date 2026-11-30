@@ -263,6 +263,7 @@ export function sheetRowToDraft(row, rowNo) {
     vat: totals.vat,
     plate: displayUpper(row.plate),
     phone: row.phone,
+    note: row.note || "",
     status: "Hazır",
     warnings: [],
   };
@@ -778,7 +779,6 @@ export function validateDraft(draft) {
   if (!issuer.issuerTaxOffice) warnings.push("Kesen firma vergi dairesi yok");
   if (draft.customerType === "company" && !draft.title) warnings.push("Alıcı unvanı bulunamadı");
   if (draft.customerType !== "company" && (!draft.firstName || !draft.lastName)) warnings.push("Ad soyad bulunamadı");
-  if (isSheetDraft(draft) && rules.adres.shown && (!draft.city || !draft.district)) warnings.push("Alıcı şehir veya ilçe bilgisi eksik");
   if (!Number.isFinite(Number(draft.total)) || Number(draft.total) <= 0) warnings.push('Tutar sıfırdan büyük bir sayı olmalıdır');
   if (!draft.taxId) warnings.push("TC/VKN yok");
   if (draft.taxId === DEFAULT_TAX_ID && draft.taxIdProvided !== true && draft.taxIdConfirmed !== true) warnings.push("TC/VKN yok, 11111111111 kullanılacak");
@@ -811,17 +811,27 @@ function invoiceContentFingerprint(item) {
   return `${issuer}|${issueDate}|${identity}|${plate}|${total}`;
 }
 
-export function revalidateDrafts(drafts, invoices = []) {
-  const seen = new Set(invoices.map(invoiceFingerprint).filter(Boolean));
-  const savedSheetInvoices = new Set(invoices.filter(isSheetDraft).map(invoiceContentFingerprint).filter(Boolean));
+export function buildInvoiceDuplicateIndex(invoices) {
+  return {
+    saved: new Set(invoices.map(invoiceFingerprint).filter(Boolean)),
+    sheets: new Set(invoices.filter(isSheetDraft).map(invoiceContentFingerprint).filter(Boolean)),
+  };
+}
+
+export function revalidateIndexedDrafts(drafts, index) {
+  const seen = new Set();
   drafts.forEach((draft) => {
     const fingerprint = invoiceFingerprint(draft);
-    draft.duplicate = Boolean((fingerprint && seen.has(fingerprint))
-      || (isSheetDraft(draft) && savedSheetInvoices.has(invoiceContentFingerprint(draft))));
+    draft.duplicate = Boolean((fingerprint && (index.saved.has(fingerprint) || seen.has(fingerprint)))
+      || (isSheetDraft(draft) && index.sheets.has(invoiceContentFingerprint(draft))));
     if (fingerprint && !draft.duplicate) seen.add(fingerprint);
     draft.warnings = validateDraft(draft);
     draft.status = draft.warnings.length ? "Kontrol" : "Hazır";
   });
+}
+
+export function revalidateDrafts(drafts, invoices = []) {
+  revalidateIndexedDrafts(drafts, buildInvoiceDuplicateIndex(invoices));
 }
 
 export function parseBulkText(raw, issueDate, defaultFirmKey, invoices = [], separator = "") {

@@ -125,7 +125,7 @@
                 <div class="actions">
                   <button class="btn btn--ghost" id="selectAllParsedBtn">
                     <i data-lucide="check-square"></i>
-                    <span>Görünen seçimini değiştir</span>
+                    <span>Filtredeki kayıtları seç</span>
                   </button>
                   <button class="btn btn--ghost" id="selectReadyParsedBtn" type="button">Hazırları seç</button>
                   <button class="btn btn--ghost" id="clearParsedBtn">
@@ -150,6 +150,11 @@
                   <tbody id="parsedTableBody"></tbody>
                 </table>
               </div>
+              <div id="draftPager" class="sheets__pager bulk-review__pager is-hidden" aria-label="Taslak sayfaları">
+                <button type="button" class="btn btn--ghost" id="draftPreviousPage">Önceki</button>
+                <span id="draftPageLabel" class="u-muted" aria-live="polite"></span>
+                <button type="button" class="btn btn--ghost" id="draftNextPage">Sonraki</button>
+              </div>
             </section>
           </div>
         </div>
@@ -172,7 +177,7 @@
                 <label data-edit-sector="adres"><span>İlçe</span><input name="district" maxlength="100" /></label>
                 <label class="bulk-edit__field--short" data-edit-sector="satis_kanali"><span>Satış kanalı</span><input name="salesChannel" maxlength="150" /></label>
                 <label class="bulk-edit__field--full"><span>Hizmet adı</span><input name="serviceName" maxlength="250" placeholder="Açıklama" /></label>
-                <label class="bulk-edit__field--full"><span>Fatura Notu</span><textarea name="note" rows="4" maxlength="2000" placeholder="PLAKA: 34ABC123&#10;TELEFON: 05301234567"></textarea></label>
+                <label class="bulk-edit__field--full"><span>Fatura Notu</span><textarea name="note" rows="4" maxlength="2000"></textarea></label>
               </div>
               <label class="bulk-edit__confirm"><input name="taxIdConfirmed" type="checkbox" /> TC/VKN yoksa 11111111111 kullanılmasını onaylıyorum.</label>
               <details id="draftSourceDetails"><summary>Kaynak kayıt</summary><pre id="draftSourceText"></pre></details>

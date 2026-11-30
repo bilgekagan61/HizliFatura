@@ -41,10 +41,8 @@ Bu kontroller geliştirmeye devam etmek için ertelendi. Tamamlandıklarında so
 
 ## 3. Firma bazlı erişim ve rol kontrolleri
 
-Bu madde tamamlanmış bir yetkilendirme özelliği olarak kabul edilmemeli; gerekirse geliştirme gerektiren erişim kontrolü incelemesidir.
-
-- [ ] İki kullanıcıya farklı firma yetkileri verilerek firma/fatura listeleri ve istatistikler kontrol edilsin.
-- [ ] Başka firmanın kimliği doğrudan API isteğine yazılarak görüntüleme, düzenleme, silme ve GİB gönderim yetkileri denensin.
+- [x] İki ayrı hesapla firma ve fatura listeleri, arama, özet ve istatistik kapsamı doğrulandı. `node scripts/database-smoke.mjs` PostgreSQL geçici tablolarıyla çalışır.
+- [x] Başka hesaba ait firma ve fatura kimlikleriyle görüntüleme, düzenleme, silme ve toplu kayıt talepleri engellendi. GİB aktarımı ve onay sorgusunun yabancı kayıtlarda Portal bağlantısı açmadığı `tests/gib-api.test.mjs` ile doğrulandı.
 - [ ] Görüntüleme rolü fatura/firma verilerini değiştiremesin; kendi oturumlarını yönetebilsin.
 - [ ] Yöneticiye özel işlemler diğer rollerden gelen doğrudan API istekleriyle denenerek doğrulansın.
 
@@ -77,3 +75,14 @@ Kullanılabilirlik düzeltmeleri için ek canlı kontroller:
 - [ ] Manuel kaydetme sırasında tekrar tıklama engellensin. Hata sonrası alanlar korunsun, buton tekrar kullanılabilsin ve değişmeyen taslağın yeniden denemesinde aynı istek anahtarı kullanılsın.
 
 Her tamamlanan kontrolün altına test tarihi, ortamı, beklenen/gerçekleşen sonuç ve varsa düzeltme eklenmeli. Henüz doğrulanmayan maddeler işaretlenmemeli.
+
+## Pilot erişimi devam notu
+
+Tanıtım sayfası ve pilot başvuru formu, Hesabım içindeki yöneticiye özel **Başvurular ve Davetler** bölümü ve **Davetle Hesap Aç** ekranı kodlandı. Davet 48 saat geçerli ve tek kullanımlık. Yönetici bağlantıyı kopyalayıp kendi e-postasından gönderir. Müşteri parolasını belirledikten sonra mevcut giriş ekranını kullanır ve ilk girişte Firmalar ekranına yönlenir.
+
+- [x] Mevcut 87 otomatik test ve JavaScript sözdizimi kontrolleri geçti.
+- [x] PostgreSQL senaryosu başvuru, davet süresi, iptal, yenileme, tek kullanım, giriş ve firma ayrımını geçici tablolarla doğruladı. Test komutu `node scripts/database-smoke.mjs`.
+- [x] Tarayıcıda başvurudan ilk girişte Firmalar ekranına geçişe kadar akış denendi. Üye hesabında yönetici menüsü gizli. Kullanılmış davette hesap açma düğmesi gizli. Yönetici listeyi yenilediğinde kullanılmış bağlantı kopyalama panelinden kalkıyor.
+- [x] Yerel sunucu `http://127.0.0.1:8787/` adresinde güncel sürümle açıldı. Tanıtım, başvuru, yönetici ve davet ekranları masaüstü ve 390 piksel genişlikte geçici hesaplarla kontrol edildi.
+
+Kontroller 30 Kasım 2026 tarihinde yerel ortamda yapıldı. Test verileri geçici tablolarda işlendi. İnternet yayını ve e-posta gönderimi sonraki aşamaya bırakıldı.

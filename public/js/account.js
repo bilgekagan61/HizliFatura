@@ -13,8 +13,10 @@ import {
   toast,
 } from "./common.js";
 import { bindCreditSection } from "./account-credits.js";
+import { bindPilotAdmin } from "./pilot-admin.js";
 
 let loadCreditSection;
+let loadPilotSection;
 
 function showSection(name) {
   document.querySelectorAll(".account-menu__item").forEach((button) => {
@@ -30,6 +32,7 @@ function showSection(name) {
   }
   if (name === 'sessions') void loadActiveSessions();
   if (name === "credits") void loadCreditSection();
+  if (name === "pilot") void loadPilotSection?.();
 }
 
 let sessionsLoading = false;
@@ -204,8 +207,14 @@ if (user) {
   document.querySelector("#accountRole").value = user.role || "";
 
   loadCreditSection = bindCreditSection(user);
+  const isAdmin = user.roleCode === "sistem_yoneticisi";
+  if (isAdmin) {
+    document.querySelector("#pilotMenu").hidden = false;
+    loadPilotSection = bindPilotAdmin();
+  }
+  const sectionHashes = { credits: "#kontorlerim", pilot: "#basvurular" };
   function navigateSection(name) {
-    const hash = name === "credits" ? "#kontorlerim" : "";
+    const hash = sectionHashes[name] || "";
     if (location.hash !== hash) history.replaceState(null, "", location.pathname + location.search + hash);
     showSection(name);
   }
@@ -213,8 +222,12 @@ if (user) {
     button.addEventListener("click", () => navigateSection(button.dataset.section));
   });
   document.querySelector("#openCreditPackages").addEventListener("click", () => navigateSection("credits"));
-  window.addEventListener("hashchange", () => showSection(location.hash === "#kontorlerim" ? "credits" : "profile"));
-  if (location.hash === "#kontorlerim") showSection("credits");
+  function showLinkedSection() {
+    const match = Object.keys(sectionHashes).find((name) => sectionHashes[name] === location.hash);
+    showSection(match && (match !== "pilot" || isAdmin) ? match : "profile");
+  }
+  window.addEventListener("hashchange", showLinkedSection);
+  if (location.hash) showLinkedSection();
   document.querySelector('#refreshSessionsBtn').addEventListener('click', () => { void loadActiveSessions(); });
   document.querySelector('#closeOtherSessionsBtn').addEventListener('click', () => { void closeActiveSessions(); });
 

@@ -12,7 +12,7 @@ if (!connectionString) {
   throw new Error("DATABASE_URL tanımlı değil. Bağlantı dizesini .env dosyasına yazın.");
 }
 
-export const pool = new pg.Pool({ connectionString });
+export const pool = new pg.Pool({ connectionString, idleTimeoutMillis: 60_000 });
 
 export function query(text, params = []) {
   return pool.query(text, params);

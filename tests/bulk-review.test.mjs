@@ -117,13 +117,19 @@ test('Sheets drafts detect previously saved sheet invoices even after reloading 
   assert.equal(candidate.duplicate, true);
 });
 
-test('Sheets requires a title for company buyers and city and district when address is enabled', () => {
+test('Sheets requires a company buyer title and checks addresses when the firm requires them', () => {
   const row = { issuer: 'Örnek Firma', sourceType: 'sheet-paste', taxId: '1234567890', total: 1585, issueDate: '2026-11-26' };
   const incomplete = sheetRowToDraft({ ...row, firstName: 'Deneme', lastName: 'Alıcı' }, 1);
   assert.equal(incomplete.customerType, 'company');
   assert.ok(validateDraft(incomplete).includes('Alıcı unvanı bulunamadı'));
-  assert.ok(validateDraft(incomplete).includes('Alıcı şehir veya ilçe bilgisi eksik'));
-  const complete = sheetRowToDraft({ ...row, title: 'Örnek AŞ', city: 'Ankara', district: 'Çankaya' }, 1);
+  const complete = sheetRowToDraft({ ...row, title: 'Örnek AŞ' }, 1);
   assert.equal(complete.title, 'ÖRNEK AŞ');
   assert.deepEqual(validateDraft(complete), []);
+  setParserFirms([{ ...firm, fields: { adres: { shown: true, required: true } } }]);
+  try {
+    assert.deepEqual(validateDraft(complete), ['Adres bulunamadı']);
+    assert.deepEqual(validateDraft({ ...complete, city: 'ANKARA', district: 'ÇANKAYA' }), []);
+  } finally {
+    setParserFirms([firm]);
+  }
 });

@@ -106,6 +106,20 @@ export async function ensureAppSchema() {
     )
   `);
   await query(`CREATE INDEX IF NOT EXISTS kontor_hareket_kullanici_idx ON kontor_hareket (kullanici_id, id DESC)`);
+  await query(`
+    CREATE TABLE IF NOT EXISTS pilot_basvuru (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      ad_soyad text NOT NULL,
+      firma_adi text NOT NULL,
+      eposta text NOT NULL UNIQUE,
+      olusturulma timestamptz NOT NULL DEFAULT now(),
+      davet_ozeti text UNIQUE,
+      davet_bitis timestamptz,
+      hesap_id bigint UNIQUE REFERENCES kullanici(id),
+      CHECK ((davet_ozeti IS NULL) = (davet_bitis IS NULL)),
+      CHECK (hesap_id IS NULL OR davet_ozeti IS NULL)
+    )
+  `);
 }
 
 export async function seedDefaultFields(client = null, firmId = null) {

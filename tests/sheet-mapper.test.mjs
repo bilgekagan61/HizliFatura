@@ -137,6 +137,28 @@ test("başlıksız 18 sütunlu Sheets verisinin eski dizilimini korur", () => {
   assert.equal(row.issuer, "TÜREV");
 });
 
+test("farklı sektörden firma alıcısı için adres ve kişi sütunları isteğe bağlıdır", () => {
+  const firm = { key: "1", name: "Örnek Firma" };
+  setParserFirms([firm]);
+  const grid = prepareSheetGrid([
+    ["Fatura tarihi", "Alıcı unvanı", "VKN/TCKN", "Tutar", "Kesen firma", "Fatura notu"],
+    ["05.09.2026", "Örnek Ticaret", "1234567890", "1200", firm.name, "Sipariş: 72\nTeslimat: Depo"],
+    ["", "", "", "", "", "Bu satır yalnız not içeriyor"],
+  ]);
+  assert.equal(grid.columns.length, 6);
+  assert.equal(removeSheetGridColumn(grid, 3), false);
+  const [row, extra] = mapEditedSheetRows(grid);
+  assert.equal(extra, undefined);
+  const draft = sheetRowToDraft(row, 1);
+  assert.equal(draft.customerType, "company");
+  assert.equal(draft.title, "ÖRNEK TİCARET");
+  assert.equal(draft.city, "");
+  assert.equal(draft.plate, "");
+  const mapped = toDatabaseInvoice(draft, firm.key);
+  assert.equal(mapped.fields.fatura_notu, "Sipariş: 72\nTeslimat: Depo");
+  assert.equal(toGibDraftPayload(toGibPortalInvoice(draft)).not, mapped.fields.fatura_notu);
+});
+
 test("Sheets plaka ve telefonu firma alanları kapalıyken de aynı fatura notunda saklar", () => {
   const firm = { key: '1', name: 'Örnek Firma', fields: { plaka: { shown: false }, telefon: { shown: false } } };
   setParserFirms([firm]);

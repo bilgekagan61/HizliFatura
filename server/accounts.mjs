@@ -263,10 +263,17 @@ export async function seedBootstrapUsers() {
       throw new Error("İlk kullanıcılar için .env içinde en az 8 karakterli APP_BOOTSTRAP_PASSWORD gerekli.");
     }
     const passwordHash = await hashPassword(password);
-    const accounts = [
+    let accounts = [
       ["bilge", "bilge@hizlifatura.local"],
       ["elif", "elif@hizlifatura.local"],
     ];
+    if (process.env.NODE_ENV === 'production') {
+      const email = process.env.APP_BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
+      if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new Error('İlk üretim hesabı için geçerli APP_BOOTSTRAP_ADMIN_EMAIL gerekli.');
+      }
+      accounts = [[null, email]];
+    }
     for (const [username, email] of accounts) {
       await client.query(`
         INSERT INTO kullanici (kullanici_adi, eposta, parola_ozeti, rol_id)

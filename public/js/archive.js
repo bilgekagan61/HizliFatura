@@ -95,14 +95,18 @@ function renderFirmFilter() {
   if ([...nodes.archiveFirmFilter.options].some((option) => option.value === current)) nodes.archiveFirmFilter.value = current;
 }
 
-async function refreshArchiveFromServer() {
+async function loadArchiveInvoices() {
   const params = new URLSearchParams();
   if (nodes.archiveStartDate.value) params.set("baslangic", nodes.archiveStartDate.value);
   if (nodes.archiveEndDate.value) params.set("bitis", nodes.archiveEndDate.value);
   if (nodes.archiveFirmFilter.value) params.set("firmaId", nodes.archiveFirmFilter.value);
   if (nodes.archiveSearch.value.trim()) params.set("q", nodes.archiveSearch.value.trim());
   const payload = await api(`/api/faturalar?${params.toString()}`);
-  invoices = payload.invoices || [];
+  return payload.invoices || [];
+}
+
+async function refreshArchiveFromServer() {
+  invoices = await loadArchiveInvoices();
   renderArchive();
 }
 
@@ -149,7 +153,7 @@ function renderArchive() {
         <td class="archive__status" data-label="Durum"><span class="archive__field-label">Durum</span><span class="archive__field-value"><span class="chip ${chipClass}">${escapeHtml(invoice.status)}</span></span></td>
         <td class="archive__firm" data-label="Firma"><span class="archive__field-label">Firma</span><span class="archive__field-value">${escapeHtml(firmName(invoice.issuerKey))}</span></td>
         <td class="archive__customer" data-label="Alıcı"><span class="archive__field-label">Alıcı</span><span class="archive__field-value">${escapeHtml(customerDisplayName(invoice))}</span></td>
-        <td class="archive__address">${escapeHtml(invoice.district)}/${escapeHtml(invoice.city)}</td>
+        <td class="archive__address">${escapeHtml([invoice.district, invoice.city].filter(Boolean).join("/"))}</td>
         <td class="archive__total u-num" data-label="Toplam"><span class="archive__field-label">Toplam</span><span class="archive__field-value">${formatCurrency(invoice.total, invoice.portalDetails?.currency)}</span></td>
         <td class="archive__actions" data-label="İşlemler">
           <span class="archive__field-label">İşlemler</span>
@@ -545,6 +549,26 @@ function invoiceHtml(invoice) {
   </article>`;
 }
 
+let pdfLibraryPromise;
+
+function loadPdfLibrary() {
+  if (window.html2pdf) return Promise.resolve(window.html2pdf);
+  pdfLibraryPromise ||= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "/vendor/html2pdf.js";
+    script.onload = () => window.html2pdf ? resolve(window.html2pdf) : reject(new Error("PDF kütüphanesi kullanılamıyor."));
+    script.onerror = () => {
+      script.remove();
+      reject(new Error("PDF kütüphanesi yüklenemedi."));
+    };
+    document.head.append(script);
+  }).catch((error) => {
+    pdfLibraryPromise = null;
+    throw error;
+  });
+  return pdfLibraryPromise;
+}
+
 async function downloadInvoicePdf(invoice) {
   const html = invoiceHtml(invoice);
   const wrapper = document.createElement("div");
@@ -557,8 +581,8 @@ async function downloadInvoicePdf(invoice) {
 
   const filename = `${invoice.officialNo || invoice.localNo}-${slug(customerDisplayName(invoice))}.pdf`;
   try {
-    if (!window.html2pdf) throw new Error("PDF library missing");
-    await html2pdf()
+    const makePdf = await loadPdfLibrary();
+    await makePdf()
       .set({
         margin: 8,
         filename,
@@ -570,6 +594,10 @@ async function downloadInvoicePdf(invoice) {
       .save();
   } catch {
     const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      toast("PDF hazırlanamadı. Tarayıcıda açılır pencerelere izin verip tekrar deneyin.");
+      return;
+    }
     printWindow.document.write(`<!doctype html><html><head><title>${filename}</title><link rel="stylesheet" href="css/base.css"><link rel="stylesheet" href="css/invoice.css"></head><body>${html}<script>window.onload=()=>window.print();<\/script></body></html>`);
     printWindow.document.close();
   } finally {
@@ -591,7 +619,7 @@ function exportArchiveCsv() {
     firmName(invoice.issuerKey),
     customerDisplayName(invoice),
     invoice.taxId,
-    `${invoice.district}/${invoice.city}`,
+    [invoice.district, invoice.city].filter(Boolean).join("/"),
     invoice.plate,
     invoice.phone,
     formatMoney(invoice.net),
@@ -658,11 +686,12 @@ if (sessionUser) {
     history.replaceState(null, '', `${location.pathname}${pageParams.size ? `?${pageParams}` : ''}${location.hash}`);
   }
   try {
-    firms = await loadFirms();
+    const [loadedFirms, loadedInvoices] = await Promise.all([loadFirms(), loadArchiveInvoices(), loadGibStatus()]);
+    firms = loadedFirms;
+    invoices = loadedInvoices;
     renderFirmFilter();
-    await loadGibStatus();
     bindArchive();
-    await refreshArchiveFromServer();
+    renderArchive();
     await revealRequestedInvoice();
   } catch (error) {
     toast(error instanceof Error ? error.message : "Faturalar yüklenemedi.");

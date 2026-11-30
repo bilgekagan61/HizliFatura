@@ -67,6 +67,14 @@ test("plaka ve telefon olmadan GİB taslağı hazırlanabilir", () => {
   assert.equal(result.items[0].name, "DANIŞMANLIK HİZMET BEDELİ");
 });
 
+test("şehir ve ilçe kontrolü firmanın adres kuralını izler", () => {
+  const noAddress = { ...invoice, city: "", district: "", addressLine: "" };
+  assert.deepEqual(validateGibDraft(noAddress, firm, fieldRulesOf(firm)), []);
+  assert.equal(toGibPortalInvoice(noAddress).fullAddress, "");
+  const required = fieldRulesOf({ fields: { adres: { shown: true, required: true } } });
+  assert.ok(validateGibDraft(noAddress, firm, required).includes("Alıcı şehir veya ilçe bilgisi eksik"));
+});
+
 test("elle yazılan hizmet adı saklanır ve Portal'da Mal/Hizmet değerine aktarılır", () => {
   const serviceName = 'Danışmanlık ve süreç analizi';
   const rules = fieldRulesOf({ fields: { hizmet: { shown: false } } });

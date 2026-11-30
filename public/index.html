@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Excel veya Google Sheets verilerinden toplu e-Arşiv fatura taslağı hazırlayın. Eksik kayıtları inceleyin ve taslakları kendi firma hesaplarınızda yönetin." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="HızlıFatura" />
+    <meta property="og:locale" content="tr_TR" />
+    <meta property="og:title" content="HızlıFatura | Tablodan toplu e-Arşiv taslağı" />
+    <meta property="og:description" content="Tablonuzu yapıştırın, kayıtları kontrol edin ve faturalarınızı kendi firmalarınıza göre hazırlayın." />
+    <!-- site-head -->
+    <title>HızlıFatura | Excel ve Sheets’ten toplu e-Arşiv taslağı</title>
+    <link rel="icon" href="/favicon.png" type="image/png" sizes="48x48" />
+    <link rel="stylesheet" href="/css/landing.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#icerik">İçeriğe geç</a>
+    <header class="site-header">
+      <div class="front-header wrap">
+        <a class="brand" href="/" aria-label="HızlıFatura ana sayfa">
+          <img class="brand__mark" src="/favicon.png" width="38" height="38" alt="" />
+          HızlıFatura
+        </a>
+        <nav class="site-nav" id="siteNav" aria-label="Ana menü">
+          <details class="site-nav__group" name="site-navigation">
+            <summary>Ürün <i data-lucide="chevron-down" aria-hidden="true"></i></summary>
+            <div class="site-nav__links">
+              <a href="#nasil-calisir">Nasıl çalışır?</a>
+              <a href="#ozellikler">Tablo ve fatura alanları</a>
+            </div>
+          </details>
+          <details class="site-nav__group" name="site-navigation">
+            <summary>Yardım <i data-lucide="chevron-down" aria-hidden="true"></i></summary>
+            <div class="site-nav__links">
+              <a href="#sorular">Sık sorulanlar</a>
+              <a href="/iletisim">İletişim</a>
+            </div>
+          </details>
+        </nav>
+        <div class="front-header__actions">
+          <a class="button button--outline" href="/login.html">Giriş Yap</a>
+          <button class="site-nav__toggle" type="button" aria-controls="siteNav" aria-expanded="false" aria-label="Menü"><i data-lucide="menu" aria-hidden="true"></i></button>
+        </div>
+      </div>
+    </header>
+    <main id="icerik">
+      <div class="hero-surface">
+        <section class="hero wrap" aria-labelledby="hero-title">
+          <div class="hero__copy">
+            <h1 id="hero-title">Toplu fatura taslakları <span>tek tablodan.</span></h1>
+            <p>Excel veya Google Sheets’teki kayıtlarınızı yapıştırın, eksikleri tek ekranda inceleyin ve hazır taslakları firmanızın e-Arşiv Portal hesabına aktarın.</p>
+            <div class="hero__actions">
+              <a class="button button--primary" href="#pilot">Erişim Başvurusu</a>
+              <a class="button button--outline" href="#nasil-calisir">İş Akışını Gör</a>
+            </div>
+          </div>
+          <section class="preview" aria-labelledby="preview-title">
+            <div class="preview__head">
+              <i data-lucide="layers" aria-hidden="true"></i>
+              <h2 id="preview-title">Fatura iş akışı</h2>
+              <span>Örnek kayıtlar</span>
+            </div>
+            <div class="preview__switch" role="group" aria-label="Örnek işlem adımı">
+              <button type="button" aria-pressed="false" aria-controls="preview-import" data-preview="preview-import"><i data-lucide="table-2" aria-hidden="true"></i>Tablo</button>
+              <button type="button" aria-pressed="true" aria-controls="preview-review" data-preview="preview-review"><i data-lucide="list-checks" aria-hidden="true"></i>Kontrol</button>
+              <button type="button" aria-pressed="false" aria-controls="preview-transfer" data-preview="preview-transfer"><i data-lucide="send" aria-hidden="true"></i>Portal</button>
+            </div>
+            <div class="preview__body">
+              <div id="preview-import" data-preview-panel hidden>
+                <h3>Tablo verileri</h3>
+                <ul class="preview__records">
+                  <li><i data-lucide="file-spreadsheet" aria-hidden="true"></i><div><strong>Alıcı adı</strong><span>Fatura alıcısıyla eşleştirildi</span></div></li>
+                  <li><i data-lucide="building-2" aria-hidden="true"></i><div><strong>Firma adı</strong><span>Kesen firmayla eşleştirildi</span></div></li>
+                </ul>
+                <p class="preview__caption">Excel veya Google Sheets sütunlarınıza göre düzenleyin.</p>
+              </div>
+              <div id="preview-review" data-preview-panel>
+                <h3>Taslak kontrolü</h3>
+                <ul class="preview__records">
+                  <li><i data-lucide="file-check" aria-hidden="true"></i><div><strong>Örnek Tasarım</strong><span>Atlas Ltd. · 2.450,00 TL</span></div><span class="preview__status">Hazır</span></li>
+                  <li><i data-lucide="file-text" aria-hidden="true"></i><div><strong>Örnek Yapı</strong><span>Mavi Ltd. · 1.280,00 TL</span></div><span class="preview__status preview__status--review">Kontrol</span></li>
+                </ul>
+                <p class="preview__caption">Eksikleri görün, hazır olanları taslaklara alın.</p>
+              </div>
+              <div id="preview-transfer" data-preview-panel hidden>
+                <h3>Firma bazlı aktarım</h3>
+                <ul class="preview__records">
+                  <li><i data-lucide="send" aria-hidden="true"></i><div><strong>Atlas Ltd.</strong><span>1 taslak Portal hesabına aktarıldı</span></div></li>
+                  <li><i data-lucide="file-text" aria-hidden="true"></i><div><strong>Mavi Ltd.</strong><span>1 kayıt kontrol bekliyor</span></div></li>
+                </ul>
+                <p class="preview__caption">Resmî onayı firmanızın e-Arşiv Portal hesabında verin.</p>
+              </div>
+            </div>
+          </section>
+        </section>
+      </div>
+
+    <section class="workflow wrap" id="nasil-calisir" aria-labelledby="workflow-title">
+      <h2 id="workflow-title">Nasıl çalışır?</h2>
+      <div class="workflow__steps">
+        <article>
+          <i data-lucide="clipboard-paste" aria-hidden="true"></i>
+          <h3>Tabloyu yapıştırın</h3>
+          <p>Kendi tablonuzu kullanın. Fatura alanlarını sütunlara eşleyin.</p>
+        </article>
+        <article>
+          <i data-lucide="list-checks" aria-hidden="true"></i>
+          <h3>Kayıtları kontrol edin</h3>
+          <p>Eksik ve tekrarlanan kayıtları görün. Hazır olanları topluca taslaklara alın.</p>
+        </article>
+        <article>
+          <i data-lucide="building-2" aria-hidden="true"></i>
+          <h3>Firmanıza aktarın</h3>
+          <p>Birden fazla firmanızın taslaklarını tek hesaptan hazırlayıp ilgili Portal hesaplarına aktarın.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="features" id="ozellikler" aria-labelledby="features-title">
+      <div class="wrap features__layout">
+        <div class="features__copy">
+          <h2 id="features-title">Tablonuz işinize göre düzenlenir</h2>
+          <p>Hizmet veren bir işletme sipariş numarasını not olarak ekleyebilir. Araçla çalışan bir işletme plaka ve telefon bilgilerini aynı not alanında kullanabilir.</p>
+          <ul class="features__list">
+            <li><i data-lucide="columns-3" aria-hidden="true"></i><div><strong>Sütunları eşleyin</strong><p>Kendi tablo başlıklarınızı fatura alanlarıyla eşleştirin.</p></div></li>
+            <li><i data-lucide="list-checks" aria-hidden="true"></i><div><strong>Hatalı satırları ayırın</strong><p>Eksik veya tekrar eden kayıtları inceleyin ve seçtiğiniz satırları taslak olarak kaydedin.</p></div></li>
+            <li><i data-lucide="building-2" aria-hidden="true"></i><div><strong>Firmalarınızı aynı hesaptan yönetin</strong><p>Satırları kesen şirkete göre ayırın. Firma ve faturalar hesap üyeliğine göre görünür.</p></div></li>
+          </ul>
+        </div>
+        <div class="mapping" aria-labelledby="mapping-title">
+          <div class="mapping__head">
+            <i data-lucide="table-2" aria-hidden="true"></i>
+            <h3 id="mapping-title">Örnek sütun eşlemesi</h3>
+          </div>
+          <table>
+            <thead><tr><th scope="col">Tablonuzdaki başlık</th><th scope="col">Fatura alanı</th></tr></thead>
+            <tbody>
+              <tr><td>İşlem tarihi</td><td>Fatura tarihi</td></tr>
+              <tr><td>Şirket</td><td>Kesen firma</td></tr>
+              <tr><td>Sipariş açıklaması</td><td>Fatura notu</td></tr>
+              <tr><td>Ödenen tutar</td><td>Toplam tutar</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="questions wrap" id="sorular" aria-labelledby="questions-title">
+      <h2 id="questions-title">Sık sorulanlar</h2>
+      <div class="questions__items">
+        <details><summary>Tablomu değiştirmem gerekiyor mu?</summary><p>Mevcut Excel veya Google Sheets tablonuzu kopyalayın. Uygulamada hangi sütunun hangi fatura alanına karşılık geldiğini seçebilirsiniz.</p></details>
+        <details><summary>Birden fazla firma kullanabilir miyim?</summary><p>Evet. Hesabınıza birden fazla firma ekleyebilir, aynı tablodaki satırları fatura kesen firmaya göre hazırlayabilirsiniz.</p></details>
+        <details><summary>GİB e-Arşiv Portal hesabı hangi aşamada kullanılır?</summary><p>Taslak hazırlamak için HızlıFatura hesabınıza girersiniz. Hazır kayıtları aktarırken ilgili firmanın e-Arşiv Portal hesabını kullanırsınız. Resmî onayı Portal’da verirsiniz.</p></details>
+        <details><summary>Başvurudan sonra ne olur?</summary><p>Başvurunuzu inceleriz. Erişim açıldığında e-postanıza tek kullanımlık davet bağlantısı göndeririz. Bağlantı üzerinden kendi parolanızı belirlersiniz.</p></details>
+      </div>
+    </section>
+
+    <section class="pilot wrap" id="pilot" aria-labelledby="pilot-title">
+      <div class="pilot__copy">
+        <h2 id="pilot-title">Firmanızla deneyin</h2>
+        <p>Firma ve iletişim bilgilerinizi paylaşın. Başvurunuz onaylandığında hesap açma bağlantısını e-postayla alın.</p>
+      </div>
+      <!-- pilot-form -->
+      <form class="pilot__form" id="pilotForm" method="post" action="/api/pilot-basvurular">
+        <label>Ad soyad<input name="name" autocomplete="name" required minlength="2" maxlength="120" /></label>
+        <label>Firma adı<input name="firm" autocomplete="organization" required minlength="2" maxlength="160" /></label>
+        <label>İş e-postası<input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
+        <p class="pilot__privacy">Bilgilerinizi başvurunuzu değerlendirmek ve sizinle iletişime geçmek için kullanırız. <a href="/kvkk">KVKK Aydınlatma Metni</a> ve <a href="/gizlilik">Gizlilik Politikası</a></p>
+        <button class="button button--request" type="submit">Başvuru Gönder</button>
+        <p class="pilot__status" id="pilotStatus" role="status" aria-live="polite"></p>
+      </form>
+      <!-- /pilot-form -->
+    </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="site-footer__grid wrap">
+        <div class="site-footer__about">
+          <a class="brand" href="/" aria-label="HızlıFatura ana sayfa">
+            <img class="brand__mark" src="/favicon.png" width="38" height="38" alt="" />HızlıFatura
+          </a><!-- site-operator -->
+          <p>Bağımsız toplu fatura hazırlama yazılımı. Resmî onay firmanızın GİB e-Arşiv Portal hesabında yapılır.</p>
+        </div>
+        <nav aria-label="Ürün bağlantıları">
+          <h2>Ürün</h2>
+          <a href="#nasil-calisir">Nasıl çalışır?</a>
+          <a href="#ozellikler">Fatura alanları</a>
+        </nav>
+        <nav aria-label="Destek bağlantıları">
+          <h2>Destek</h2>
+          <a href="#sorular">Sık sorulanlar</a>
+          <a href="/iletisim">İletişim</a>
+        </nav>
+        <nav aria-label="Yasal bağlantılar">
+          <h2>Yasal</h2>
+          <a href="/kvkk">KVKK</a>
+          <a href="/gizlilik">Gizlilik</a>
+          <a href="/cerezler">Çerez Bilgileri</a>
+        </nav>
+      </div>
+    </footer>
+    <script src="/vendor/lucide.js"></script>
+    <script type="module" src="/js/landing.js"></script>
+  </body>
+</html>

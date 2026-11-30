@@ -1,7 +1,6 @@
 import {
   DEFAULT_TAX_ID,
   DEFAULT_VAT_RATE,
-  SERVICE_NAME,
   api,
   buildInvoiceRecord,
   displayUpper,
@@ -37,7 +36,7 @@ function optionsFrom(values, selected) {
 }
 
 function newLine() {
-  return { name: linesBox.children.length ? '' : SERVICE_NAME, quantity: 1, unit: 'C62', vatRate: DEFAULT_VAT_RATE, discountRate: 0 };
+  return { name: '', quantity: 1, unit: 'C62', vatRate: DEFAULT_VAT_RATE, discountRate: 0 };
 }
 
 function renderLines(items) {
@@ -177,7 +176,7 @@ function fillInvoice(invoice) {
   Object.entries(values).forEach(([name, value]) => {
     if (form.elements[name]) form.elements[name].value = value ?? "";
   });
-  const items = invoiceLines(invoice).map((line) => ({ ...line, name: line.name || SERVICE_NAME }));
+  const items = invoiceLines(invoice);
   if (!invoice.portalDetails?.items?.length) items[0].grossInput = Number(invoice.total) || undefined;
   renderLines(items);
   updateDocumentFields();
@@ -352,14 +351,17 @@ if (user) {
   renderLines([newLine()]);
   updateDocumentFields();
   try {
-    firms = await loadFirms();
+    const editId = new URLSearchParams(location.search).get("id");
+    const [loadedFirms, edit] = await Promise.all([
+      loadFirms(),
+      editId ? api(`/api/faturalar/${encodeURIComponent(editId)}`) : null,
+    ]);
+    firms = loadedFirms;
     setParserFirms(firms);
     renderFirmOptions();
     updateIssuerFields();
-    const editId = new URLSearchParams(location.search).get("id");
     if (editId) {
-      const payload = await api("/api/faturalar");
-      editingInvoice = (payload.invoices || []).find((invoice) => invoice.id === editId) || null;
+      editingInvoice = edit?.invoice || null;
       if (!editingInvoice) throw new Error('Düzenlenecek fatura bulunamadı. Faturalar ekranına dönüp kaydı yeniden açın.');
       else if (!["Hazır", "Kontrol"].includes(editingInvoice.status)) {
         throw new Error('Gönderim kuyruğundaki veya resmi kesilmiş faturalar düzenlenemez.');
@@ -418,7 +420,7 @@ if (user) {
       updateDocumentFields();
       updateIssuerFields();
       setCustomerType('person');
-      renderLines([{ ...newLine(), name: SERVICE_NAME }]);
+      renderLines([newLine()]);
     }
     document.querySelector('#manualStatus').textContent = '';
     showValidation(readDraft());

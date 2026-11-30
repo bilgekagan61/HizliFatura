@@ -1,4 +1,5 @@
 import { createFaturaClient } from "fatura";
+import { query } from './db.mjs';
 import { portalDate, toGibPortalInvoice, validateGibDraft } from "./gib-adapter.mjs";
 import { createVerifiedGibDraft, verifiedOfficialDocumentNumber } from "./gib-portal.mjs";
 import {
@@ -33,7 +34,9 @@ import {
   deleteInvoice,
   getFirm,
   getInvoicesByIds,
+  invoiceStatusCounts,
   invoiceStatistics,
+  listBulkCheckInvoices,
   listFirms,
   listInvoices,
   listUserActions,
@@ -42,25 +45,20 @@ import {
   updateInvoice,
 } from "./records.mjs";
 import { readJson, sendJson } from "./http.mjs";
+import { acceptPilotInvite, createPilotApplication, inspectPilotInvite, issuePilotInvite, listPilotApplications, revokePilotInvite } from './pilot.mjs';
+import { pilotApplicationsOpen } from './public-site.mjs';
 import { createRateLimiter, validateApiRequest } from './security.mjs';
 
 const allowLoginFromAddress = createRateLimiter({ limit: 40 });
+const allowPilotRequest = createRateLimiter({ limit: 30 });
 
 const gibEnvironment = process.env.GIB_PORTAL_ENV === "PROD" ? "PROD" : "TEST";
 const gibProductionEnabled = process.env.GIB_ENABLE_PRODUCTION === "true";
-const gibAttemptTimestamps = [];
+const allowGibAttempt = createRateLimiter({ limit: 10 });
 
 function routeId(pathname, prefix) {
   if (!pathname.startsWith(`${prefix}/`)) return "";
   return decodeURIComponent(pathname.slice(prefix.length + 1));
-}
-
-function allowGibAttempt() {
-  const cutoff = Date.now() - 10 * 60 * 1000;
-  while (gibAttemptTimestamps.length && gibAttemptTimestamps[0] < cutoff) gibAttemptTimestamps.shift();
-  if (gibAttemptTimestamps.length >= 10) return false;
-  gibAttemptTimestamps.push(Date.now());
-  return true;
 }
 
 function withTimeout(promise, timeoutMs, message) {
@@ -170,10 +168,6 @@ async function handleGibDrafts(request, response, user) {
     sendJson(response, 409, { error: "Canlı GİB bağlantısı güvenlik anahtarıyla açılmamış." });
     return;
   }
-  if (!allowGibAttempt()) {
-    sendJson(response, 429, { error: "Çok fazla bağlantı denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
-    return;
-  }
   if (!requireWriter(user, response)) return;
 
   let token = "";
@@ -194,14 +188,14 @@ async function handleGibDrafts(request, response, user) {
       return;
     }
 
-    const firm = await getFirm(firmKey);
+    const firm = await getFirm(user, firmKey);
     if (!firm) {
       sendJson(response, 404, { error: "Faturayı kesen firma bulunamadı." });
       return;
     }
     const fieldRules = await fieldRulesForFirm(firm.id);
 
-    const loadedInvoices = await getInvoicesByIds(invoiceIds);
+    const loadedInvoices = await getInvoicesByIds(user, invoiceIds);
     const invoices = invoiceIds.map((id) => loadedInvoices.find((invoice) => invoice.id === id)).filter(Boolean);
     if (invoices.length !== invoiceIds.length) {
       sendJson(response, 404, { error: "Seçilen faturalardan biri bulunamadı." });
@@ -218,6 +212,9 @@ async function handleGibDrafts(request, response, user) {
       return;
     }
 
+    if (!allowGibAttempt(user.id)) {
+      return sendJson(response, 429, { error: "Çok fazla bağlantı denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
+    }
     stage = "login";
     client = createFaturaClient(gibEnvironment);
     token = await loginToGib(client, userCode, password);
@@ -236,7 +233,7 @@ async function handleGibDrafts(request, response, user) {
       try {
         const created = await withTimeout(createVerifiedGibDraft(client, gibEnvironment, token, toGibPortalInvoice(invoice)), 35_000, "GİB taslak zaman aşımı");
         if (!created.draft) {
-          await markInvoiceGib(user, invoice.id, {
+          await markInvoiceGib(user, invoice.id, firm.id, {
             code: "gib_kontrol",
             environment: gibEnvironment,
             portalId: null,
@@ -252,7 +249,7 @@ async function handleGibDrafts(request, response, user) {
           continue;
         }
         const draft = created.draft;
-        await markInvoiceGib(user, invoice.id, {
+        await markInvoiceGib(user, invoice.id, firm.id, {
           code: gibEnvironment === "TEST" ? "gib_test_taslagi" : "gib_taslagi",
           environment: gibEnvironment,
           portalId: draft.uuid,
@@ -290,7 +287,6 @@ async function handleGibDrafts(request, response, user) {
 async function handleGibIssuanceCheck(request, response, user) {
   if (!gibProductionEnabled) return sendJson(response, 409, { error: 'Canlı Portal doğrulaması kapalı.' });
   if (!requireWriter(user, response)) return;
-  if (!allowGibAttempt()) return sendJson(response, 429, { error: 'Çok fazla Portal denemesi yapıldı.' });
   let token;
   let client;
   try {
@@ -303,11 +299,15 @@ async function handleGibIssuanceCheck(request, response, user) {
       || !ids.length || ids.length > 100 || ids.some((id) => !/^[1-9]\d{0,17}$/.test(id))) {
       return sendJson(response, 400, { error: 'Portal hesabı, firma ve kontrol edilecek faturalar gerekli.' });
     }
-    const [firm, invoices] = await Promise.all([getFirm(firmKey), getInvoicesByIds(ids)]);
-    if (!firm || invoices.length !== ids.length || invoices.some((invoice) => invoice.issuerKey !== firmKey
+    const [firm, invoices] = await Promise.all([getFirm(user, firmKey), getInvoicesByIds(user, ids)]);
+    if (!firm || invoices.length !== ids.length) {
+      return sendJson(response, 404, { error: 'Seçilen firma veya fatura bulunamadı.' });
+    }
+    if (invoices.some((invoice) => invoice.issuerKey !== firmKey
       || invoice.gibEnvironment !== 'PROD' || !invoice.gibUuid || !['GİB Taslağı', 'Resmi Kesildi'].includes(invoice.status))) {
       return sendJson(response, 422, { error: 'Seçilen kayıtların aynı firmaya ait canlı Portal faturaları olması gerekir.' });
     }
+    if (!allowGibAttempt(user.id)) return sendJson(response, 429, { error: 'Çok fazla Portal denemesi yapıldı.' });
     client = createFaturaClient('PROD');
     token = await loginToGib(client, userCode, password);
     const portalUser = await withTimeout(client.getUserData(token), 20_000, 'GİB firma sorgusu zaman aşımı');
@@ -357,6 +357,12 @@ export async function handleApi(request, response, url) {
   }
 
   if (url.pathname === "/api/health" && request.method === "GET") {
+    try {
+      await query({ text: 'SELECT 1', query_timeout: 3000 });
+    } catch {
+      sendJson(response, 503, { ok: false, database: 'postgresql' });
+      return true;
+    }
     sendJson(response, 200, { ok: true, database: "postgresql" });
     return true;
   }
@@ -431,8 +437,58 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
+  if (request.method === 'POST' && ['/api/pilot-basvurular', '/api/davetler/kontrol', '/api/davetler/kabul'].includes(url.pathname)) {
+    if (!allowPilotRequest(`${url.pathname}:${request.socket.remoteAddress || 'local'}`)) {
+      sendJson(response, 429, { error: 'Çok fazla istek gönderildi. Birkaç dakika sonra tekrar deneyin.' });
+      return true;
+    }
+    try {
+      const body = await readJson(request, { maxBytes: 4096 });
+      if (url.pathname === '/api/pilot-basvurular') {
+        if (!pilotApplicationsOpen()) {
+          const error = 'Pilot başvuruları şu anda kapalı.';
+          sendJson(response, 503, { error }, {}, { publicError: error });
+          return true;
+        }
+        await createPilotApplication(body);
+        sendJson(response, 202, { ok: true });
+      } else if (url.pathname === '/api/davetler/kontrol') {
+        sendJson(response, 200, await inspectPilotInvite(body.token));
+      } else {
+        await acceptPilotInvite(body.token, body.password);
+        sendJson(response, 201, { ok: true });
+      }
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
+    return true;
+  }
+
   const user = await requireUser(request, response);
   if (!user) return true;
+
+  const pilotInvite = url.pathname.match(/^\/api\/yonetim\/basvurular\/([1-9]\d{0,17})\/davet$/);
+  if (url.pathname === '/api/yonetim/basvurular' || pilotInvite) {
+    if (user.roleCode !== 'sistem_yoneticisi') {
+      sendJson(response, 403, { error: 'Bu işlem yalnızca sistem yöneticisine açıktır.' });
+      return true;
+    }
+    try {
+      if (!pilotInvite && request.method === 'GET') {
+        sendJson(response, 200, await listPilotApplications(url.searchParams.get('onceki')));
+      } else if (pilotInvite && request.method === 'POST') {
+        sendJson(response, 201, await issuePilotInvite(pilotInvite[1]));
+      } else if (pilotInvite && request.method === 'DELETE') {
+        await revokePilotInvite(pilotInvite[1]);
+        sendJson(response, 200, { ok: true });
+      } else {
+        sendJson(response, 405, { error: 'Bu işlem desteklenmiyor.' });
+      }
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
+    return true;
+  }
 
   if (url.pathname === '/api/kontor' && request.method === 'GET') {
     sendJson(response, 200, await getCreditAccount(user, url.searchParams.get('detay') === '1'));
@@ -534,7 +590,7 @@ export async function handleApi(request, response, url) {
 
   if (url.pathname === "/api/istatistik" && request.method === "GET") {
     try {
-      sendJson(response, 200, await invoiceStatistics(url));
+      sendJson(response, 200, await invoiceStatistics(user, url));
     } catch (error) {
       sendJson(response, error.statusCode || 500, { error: error.message });
     }
@@ -605,7 +661,7 @@ export async function handleApi(request, response, url) {
   }
 
   if (url.pathname === "/api/firmalar" && request.method === "GET") {
-    sendJson(response, 200, { firms: await listFirms(url) });
+    sendJson(response, 200, { firms: await listFirms(user, url) });
     return true;
   }
 
@@ -653,9 +709,19 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
+  if (url.pathname === "/api/faturalar/ozet" && request.method === "GET") {
+    sendJson(response, 200, await invoiceStatusCounts(user, url.searchParams.get("tarih")));
+    return true;
+  }
+
+  if (url.pathname === "/api/faturalar/toplu-kontrol" && request.method === "GET") {
+    sendJson(response, 200, { invoices: await listBulkCheckInvoices(user) });
+    return true;
+  }
+
   if (url.pathname === "/api/faturalar" && request.method === "GET") {
     try {
-      sendJson(response, 200, { invoices: await listInvoices(url) });
+      sendJson(response, 200, { invoices: await listInvoices(user, url) });
     } catch (error) {
       sendJson(response, error.statusCode || 500, { error: error.message });
     }
@@ -674,6 +740,12 @@ export async function handleApi(request, response, url) {
   }
 
   const invoiceId = routeId(url.pathname, "/api/faturalar");
+  if (invoiceId && request.method === "GET") {
+    const [invoice] = await getInvoicesByIds(user, [invoiceId]);
+    if (!invoice) sendJson(response, 404, { error: "Düzenlenecek fatura bulunamadı. Faturalar ekranına dönüp kaydı yeniden açın." });
+    else sendJson(response, 200, { invoice });
+    return true;
+  }
   if (invoiceId && request.method === "PUT") {
     if (!requireWriter(user, response)) return true;
     try {

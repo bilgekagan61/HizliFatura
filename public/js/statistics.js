@@ -141,17 +141,15 @@ async function loadStatistics() {
   if (firmSelect.value) params.set("firmaId", firmSelect.value);
   if (statusSelect.value) params.set("durum", statusSelect.value);
   try {
-    if (!firmsLoaded) {
-      firmLoadPromise ||= loadFirms().finally(() => { firmLoadPromise = null; });
-      const firms = await firmLoadPromise;
-      if (current !== requestId) return;
+    if (!firmsLoaded) firmLoadPromise ||= loadFirms().finally(() => { firmLoadPromise = null; });
+    const [payload, firms] = await Promise.all([api(`/api/istatistik?${params.toString()}`), firmsLoaded ? null : firmLoadPromise]);
+    if (current !== requestId) return;
+    if (firms) {
       const selected = firmSelect.value;
       firmSelect.innerHTML = `<option value="">Tüm firmalar</option>${firms.filter((firm) => firm.id).map((firm) => `<option value="${escapeHtml(firm.id)}">${escapeHtml(firm.name)}</option>`).join('')}`;
       firmSelect.value = selected;
       firmsLoaded = true;
     }
-    const payload = await api(`/api/istatistik?${params.toString()}`);
-    if (current !== requestId) return;
     renderStatistics(payload);
     setStatisticsState('ready');
   } catch (error) {

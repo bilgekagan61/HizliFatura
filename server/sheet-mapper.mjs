@@ -1,12 +1,10 @@
-const REQUIRED_HEADERS = ["timestamp", "firstName", "lastName", "city", "district", "total", "issuer"];
-
 export const SHEET_FIELDS = {
-  timestamp: "Zaman damgası", plate: "Plaka", city: "Şehir", district: "İstasyon (ilçe)",
-  firstName: "Ödeme yapan kişi adı", lastName: "Ödeme yapan kişi soy adı", phone: "Telefon numarası",
-  taxId: "TC/VKN", total: "Tutar", issuer: "Satış kanalı (kesen firma)", title: "Alıcı firma unvanı",
+  timestamp: "Fatura tarihi / zaman damgası", plate: "Plaka", city: "Şehir", district: "İlçe",
+  firstName: "Alıcı adı", lastName: "Alıcı soyadı", phone: "Telefon numarası",
+  taxId: "TC/VKN", total: "Tutar", issuer: "Kesen firma", title: "Alıcı firma unvanı", note: "Fatura notu",
 };
 
-export const REQUIRED_SHEET_FIELDS = [...REQUIRED_HEADERS, "taxId", "title"];
+export const REQUIRED_SHEET_FIELDS = ["timestamp", "taxId", "total", "issuer"];
 
 const FULL_SHEET_HEADERS = [
   "Zaman damgası", "PERSONEL ADI", "RUHSAT SERİ NO", "PLAKA", "ŞEHİR", "TARİH", "SAAT", "İSTASYON",
@@ -16,6 +14,8 @@ const FULL_SHEET_HEADERS = [
 
 const HEADER_ALIASES = new Map([
   ["ZAMAN DAMGASI", "timestamp"],
+  ["FATURA TARIHI", "timestamp"],
+  ["FATURA TARIHI ZAMAN DAMGASI", "timestamp"],
   ["PLAKA", "plate"],
   ["PLAKA NO", "plate"],
   ["PLAKA NUMARASI", "plate"],
@@ -23,6 +23,7 @@ const HEADER_ALIASES = new Map([
   ["ARAC PLAKASI", "plate"],
   ["ARAC PLAKA NO", "plate"],
   ["SEHIR", "city"],
+  ["IL", "city"],
   ["ISTASYON", "district"],
   ["ILCE", "district"],
   ["ISTASYON ILCE", "district"],
@@ -32,12 +33,17 @@ const HEADER_ALIASES = new Map([
   ["ODEME YAPAN KISI SOY ADI", "lastName"],
   ["ODEME YAPAN KISI SOYADI", "lastName"],
   ["SOYAD", "lastName"],
+  ["ALICI SOY ADI", "lastName"],
   ["ALICI SOYADI", "lastName"],
   ["TELEFON NUMARASI", "phone"],
   ["TELEFON", "phone"],
   ["TC KIMLIK NO", "taxId"],
   ["TC KIMLIK NUMARASI", "taxId"],
   ["TC VKN", "taxId"],
+  ["VKN TCKN", "taxId"],
+  ["TCKN VKN", "taxId"],
+  ["VKN", "taxId"],
+  ["TCKN", "taxId"],
   ["TUTAR", "total"],
   ["SATIS KANALI", "issuer"],
   ["SATIS KANALI KESEN FIRMA", "issuer"],
@@ -45,6 +51,8 @@ const HEADER_ALIASES = new Map([
   ["ALICI FIRMA UNVANI", "title"],
   ["ALICI UNVANI", "title"],
   ["UNVAN", "title"],
+  ["FATURA NOTU", "note"],
+  ["FATURA ACIKLAMASI", "note"],
 ]);
 
 export function prepareSheetGrid(values, headerMode = "auto") {
@@ -155,6 +163,7 @@ function mapRows(rows, columns, firstDataRow, defaultTaxId) {
       district,
       plate,
       phone: phone || phoneDigits,
+      note: value("note") ? String(row[columns.note]).replace(/\r\n?/g, "\n").trim().slice(0, 2000) : "",
       taxId: rawTaxId ? taxDigits || rawTaxId : defaultTaxId,
       taxIdProvided: Boolean(rawTaxId),
       taxIdConfirmed: !rawTaxId,
@@ -255,15 +264,16 @@ function findHeaderRow(rows) {
   return rows.slice(0, 20).findIndex((row) => {
     const fields = Object.keys(mapHeaders(row));
     return (fields.includes("timestamp") && fields.length >= 2)
-      || REQUIRED_HEADERS.filter((field) => fields.includes(field)).length >= 5;
+      || fields.length >= 5;
   });
 }
 
 function mapHeaders(row) {
   const columns = {};
   (Array.isArray(row) ? row : []).forEach((cell, index) => {
-    const field = HEADER_ALIASES.get(normalizeHeader(cell));
-    if (field && columns[field] === undefined) columns[field] = index;
+    const header = normalizeHeader(cell);
+    const field = HEADER_ALIASES.get(header);
+    if (field && (columns[field] === undefined || header === "ZAMAN DAMGASI")) columns[field] = index;
   });
   return columns;
 }

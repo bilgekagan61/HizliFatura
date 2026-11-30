@@ -106,6 +106,10 @@
                 <i data-lucide="database"></i>
                 <span>Verilerim</span>
               </button>
+              <button class="account-menu__item" type="button" data-section="pilot" id="pilotMenu" hidden>
+                <i data-lucide="user-plus"></i>
+                <span>Başvurular ve Davetler</span>
+              </button>
             </nav>
             <div class="account-body">
               <section class="account-section" data-section="profile">
@@ -232,6 +236,28 @@
                 <p class="account-section__lead">Fatura kayıtları CSV olarak iner. Veritabanının tamamı dışa verilmez.</p>
                 <button class="btn btn--primary" id="exportInvoicesBtn" type="button">Faturaları CSV indir</button>
                 <p id="exportStatus" class="form__status" role="status"></p>
+              </section>
+              <section class="account-section" data-section="pilot" hidden>
+                <div class="account-pilot__head">
+                  <h2>Başvurular ve Davetler</h2>
+                  <button class="btn btn--ghost" id="refreshPilot" type="button">Yenile</button>
+                </div>
+                <p class="account-section__lead">Pilot başvurularını inceleyin. Oluşturduğunuz davet bağlantısını başvuru sahibine e-postayla gönderin.</p>
+                <div class="account-pilot__invite" id="pilotInvitePanel" hidden>
+                  <label for="pilotInviteLink">Davet bağlantısı</label>
+                  <div class="account-pilot__copy">
+                    <input id="pilotInviteLink" type="url" readonly />
+                    <button class="btn btn--primary" id="copyPilotInvite" type="button">Bağlantıyı Kopyala</button>
+                  </div>
+                  <p id="pilotInviteRecipient"></p>
+                  <p id="pilotCopyStatus" class="form__status" role="status" aria-live="polite"></p>
+                </div>
+                <p id="pilotAdminStatus" class="form__status" role="status" aria-live="polite"></p>
+                <ul class="account-pilot__list" id="pilotApplications"></ul>
+                <div class="account-pilot__pages" id="pilotPages" hidden>
+                  <button class="btn btn--ghost" id="previousPilot" type="button">Önceki</button>
+                  <button class="btn btn--ghost" id="nextPilot" type="button">Sonraki</button>
+                </div>
               </section>
             </div>
           </div>

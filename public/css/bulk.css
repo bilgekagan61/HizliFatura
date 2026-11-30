@@ -147,6 +147,10 @@
   }
 }
 
+.bulk-review__pager {
+  padding: 0 14px 10px;
+}
+
 .bulk-separator {
   display: grid;
   grid-template-columns: auto minmax(100px, 160px);

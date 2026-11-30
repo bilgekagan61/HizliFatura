@@ -68,7 +68,7 @@ Hesabım → Aktif oturumlar bölümünde kendi oturumlarınız listelenir. Her 
 - Sıfırlama bağlantıları 30 dakika geçerlidir; yalnızca özeti saklanır ve aynı bağlantı eşzamanlı isteklerde de bir kez kullanılabilir. Önceki sürümün bağlantıları kabul edilmez.
 - Parola değişikliği ve sıfırlama tüm mevcut kullanıcı oturumlarını kapatır. Parola değişikliği bekleyen sıfırlama bağlantısını da iptal eder. Oturumlar 30 dakika işlem yapılmadığında sona erer.
 - Girişte hesap ve bağlantı adresi bazında deneme sınırı uygulanır. Yazma isteklerinde `X-HF-Request: 1` başlığı, izin verilen kaynak ve JSON gövde doğrulaması uygulanır. İç sunucu hataları istemciye açıklanmaz.
-- Yerelde `127.0.0.1` ve `localhost` kabul edilir. HTTPS üzerinden yayımlamada `APP_ORIGIN=https://uygulama-adresiniz` tanımlayın; bu değer izin verilen adresi sabitler ve oturum çerezine `Secure` ekler. Uygulama yerelde dinlemeye devam eder; HTTPS için ters vekil gerekir. Yönlendirilmiş başlıklar güvenilir kaynak sayılmaz.
+- Yerelde `127.0.0.1` ve `localhost` kabul edilir. HTTPS üzerinden yayımlamada `APP_ORIGIN` değerini son, herkese açık adres olarak tanımlayın. Uygulama API isteklerinde bu adresi doğrular ve oturum çerezine `Secure` ekler. Yönlendirilmiş başlıklar güvenilir kaynak sayılmaz.
 - CSV dışa aktarmada formül başlangıçları etkisizleştirilir. GİB Portal işlemleri, işlem sırasında girilen firma hesabıyla yapılır.
 
 ## Kontroller
@@ -76,6 +76,15 @@ Hesabım → Aktif oturumlar bölümünde kendi oturumlarınız listelenir. Her 
 Manuel fatura formundaki firma bilgileri salt okunurdur; kalıcı firma değişiklikleri Firmalar ekranında yapılır. Alan uyarıları formda gösterilir; kontrol bekleyen taslakların kaydı açık kullanıcı onayı gerektirir. Kaydetme boyunca form kilitlenir ve sonuç mesajı Faturalar ekranında gösterilir. Firmalar ekranında otomatik kaydetme durumu ve hata sonrası tekrar deneme, istatistiklerde yüklenme/hata durumları bulunur. Genel bildirimler kullanıcı kapatana kadar görünür kalır.
 
 Ertelenen canlı testler ve güvenlik kontrolleri [TEST_PLANI.md](TEST_PLANI.md) dosyasında takip edilir.
+
+## Pilot sitesini yayımlama
+
+- Node.js 24 ile `npm ci` ve `npm start` çalıştırın. Yayın için ayrı PostgreSQL ortamını temel şemayla kurun. Yayın ortamının `DATABASE_URL` değerini yalnız hosting panelinde saklayın.
+- Hosting üzerinde `NODE_ENV=production` ve HTTPS ile başlayan `APP_ORIGIN` ayarlayın. Yönetilen Node.js hizmeti kendi portunu veriyorsa `APP_HOST=0.0.0.0` kullanın. Aynı makinede ters vekil varsa varsayılan yerel adres kullanılabilir. HTTP’yi HTTPS’ye hosting veya ters vekil üzerinden yönlendirin. Sağlık kontrolü adresi `/api/health`. Bu adres PostgreSQL bağlantısını da kontrol eder.
+- Boş kullanıcı tablosunda ilk yönetici için `APP_BOOTSTRAP_ADMIN_EMAIL` ve benzersiz güçlü bir `APP_BOOTSTRAP_PASSWORD` ayarlayın. Pilot sırasında GİB bağlantısını ayrı test hesabıyla doğrulayana kadar üretim GİB ayarını kapalı tutun.
+- Veri sorumlusunun onayladığı unvanı, iletişim e-postasını, yazılı başvuru adresini, gerçek işleme şartlarını ve aktarım ayrıntılarını `.env.example` dosyasındaki `SITE_*` değişkenlerine girin. `SITE_DATA_RECIPIENTS` alanında barındırma, veritabanı ve davet e-postası gibi gerçek alıcı gruplarını, bunların amaçlarını ve varsa yurt dışı aktarımını açıklayın. Üretimde eksik bilgilerle başvuru alınmaz. [KVKK aydınlatma yükümlülüğü](https://www.kvkk.gov.tr/Icerik/2033/Aydinlatma-Yukumlulugu-)
+- HTTPS ve işletme bilgileri hazır olduğunda `/robots.txt`, `/sitemap.xml` ve canonical URL’leri kontrol edin. `GOOGLE_SITE_VERIFICATION` ile isteğe bağlı Search Console HTML etiketi eklenebilir. Search Console’dan alan adını doğrulayıp site haritasını gönderin. Google Ads’in hedef URL’si olarak herkese açık tanıtım sayfasının son adresini kullanın. [Google Search site haritası yönergesi](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) · [Google Ads hedef sayfa kuralları](https://support.google.com/adspolicy/answer/6368661)
+- Pilot başvurusu, davet, ilk oturum ve firma ayrımını yayın adresinde test hesaplarıyla deneyin. Oturumlar bellekte kaldığı için sunucu yeniden başlatıldığında kullanıcıların tekrar giriş yapması gerekir.
 
 ```bash
 npm run check
