@@ -1,13 +1,14 @@
+@import url("./brand.css");
 :root {
   color-scheme: light;
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: var(--brand-font);
   color: #15263b;
   background: #f8fafc;
-  --forest: #122840;
-  --green: #127356;
-  --mint: #bcf0b1;
-  --muted: #465c70;
-  --line: #dbe5ed;
+  --forest: var(--brand-navy);
+  --green: var(--brand-green);
+  --mint: var(--brand-mint);
+  --muted: var(--brand-muted);
+  --line: var(--brand-line);
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }
@@ -40,7 +41,8 @@ main section[id] { scroll-margin-top: 6rem; }
 }
 .brand, .front-header nav, .front-header__actions { display: flex; align-items: center; }
 .brand { gap: .65rem; font-size: 1.3rem; font-weight: 750; text-decoration: none; }
-.brand__mark { flex: none; border-radius: .65rem; }
+.brand__mark { display: block; flex: none; width: 48px; height: 36px; }
+.site-header .brand { color: #122840; }
 .front-header nav { gap: .65rem; }
 .front-header__actions { gap: .6rem; }
 .site-nav__group { position: relative; }

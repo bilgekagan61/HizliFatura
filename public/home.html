@@ -7,8 +7,9 @@
     <title>HızlıFatura | Ana Sayfa</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/home.css" />
+    <link rel="icon" href="/brand-mark.svg" type="image/svg+xml" />
   </head>
-  <body>
+  <body class="page-home">
     <div class="app">
       <header class="topnav">
         <div class="topnav__start">
@@ -16,14 +17,7 @@
             <i data-lucide="menu"></i>
           </button>
           <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
-            <svg class="topnav__mark" viewBox="0 0 64 48" aria-hidden="true" focusable="false">
-              <path fill="#1d4ed8" d="M4 6.5h22.4a2 2 0 0 1 1.42.59L37.2 16.3a2 2 0 0 1 .58 1.41V40a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V10.5a4 4 0 0 1 4-4Z"/>
-              <path fill="#dbeafe" d="M26.4 7.2V16a1.4 1.4 0 0 0 1.4 1.4H37L26.4 7.2Z"/>
-              <path stroke="#eff6ff" stroke-width="2.1" stroke-linecap="round" d="M12 23h14M12 28.5h10M12 34h12"/>
-              <path stroke="#1e40af" stroke-width="2.6" stroke-linecap="round" d="M44 20h16"/>
-              <path stroke="#3b82f6" stroke-width="2.6" stroke-linecap="round" d="M47 28h13"/>
-              <path stroke="#93c5fd" stroke-width="2.6" stroke-linecap="round" d="M50 36h10"/>
-            </svg>
+            <img class="topnav__mark" src="/brand-mark.svg" width="48" height="36" alt="" />
             <span>HızlıFatura</span>
           </a>
           <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
@@ -64,34 +58,19 @@
         </div>
       </header>
 <main class="app__main">
-        <header class="topbar">
-          <div>
-            <h1>Ana Sayfa</h1>
-            <p>Fatura operasyonunun güncel durumu.</p>
-          </div>
-          <a class="home__credits" href="account.html#kontorlerim">
+
+        <div class="app__content">
+          <div class="home__lead">
+            <div>
+              <span class="home__eyebrow">ÇALIŞMA ALANINIZ</span>
+              <h1>Merhaba, <span id="dashboardUserName">…</span></h1>
+              <p id="dashboardDateLabel"></p>
+            </div>
+<a class="home__credits" href="account.html#kontorlerim">
             <i data-lucide="wallet" aria-hidden="true"></i>
             <span>Kalan kontör</span>
             <strong id="homeCreditBalance" aria-live="polite">…</strong>
           </a>
-        </header>
-        <div class="app__content">
-          <div class="home__lead">
-            <div>
-              <span class="home__eyebrow">GÜNLÜK ÖZET</span>
-              <h2>Merhaba, <span id="dashboardUserName">Bilge</span></h2>
-              <p id="dashboardDateLabel"></p>
-            </div>
-            <div class="home__actions">
-              <a class="btn" href="manual.html">
-                <i data-lucide="file-plus-2"></i>
-                <span>Manuel Fatura</span>
-              </a>
-              <a class="btn btn--primary" href="bulk.html">
-                <i data-lucide="layers"></i>
-                <span>Toplu Kesim</span>
-              </a>
-            </div>
           </div>
 
           <div class="home__company">
@@ -99,7 +78,7 @@
               <span class="home__company-icon"><i data-lucide="building-2"></i></span>
               <div>
                 <span>Aktif çalışma alanı</span>
-                <strong id="dashboardFirmName">İKRADOR</strong>
+                <strong id="dashboardFirmName">…</strong>
               </div>
             </div>
             <div class="home__company-status"><i></i>GİB TEST ortamı</div>
@@ -133,11 +112,10 @@
               <div class="panel__header">
                 <div>
                   <h2>Son Faturalar</h2>
-                  <p class="u-muted">En son eklenen kayıtlar</p>
+                  <p class="u-muted">Son 4 kayıt</p>
                 </div>
-                <a class="btn btn--ghost" href="archive.html">
+                <a class="home__text-link" href="archive.html">
                   <span>Tümünü Gör</span>
-                  <i data-lucide="arrow-up-right"></i>
                 </a>
               </div>
               <div class="table__wrap home__table-wrap">
@@ -146,7 +124,6 @@
                     <tr>
                       <th>Fatura No</th>
                       <th>Müşteri</th>
-                      <th>Firma</th>
                       <th>Durum</th>
                       <th class="u-num">Tutar</th>
                     </tr>
@@ -159,16 +136,16 @@
             <aside class="home__side">
               <section class="panel home__quick">
                 <div class="panel__header">
-                  <h2>Hızlı İşlemler</h2>
+                  <h2>Çalışmaya devam edin</h2>
                 </div>
                 <a class="home__action" href="bulk.html">
                   <span class="home__action-icon"><i data-lucide="scan-text"></i></span>
-                  <span><strong>Kayıtları çözümle</strong><small>Toplu Kesim ekranını aç</small></span>
+                  <span><strong>Toplu fatura</strong><small>Kayıtları yapıştırın ve kontrol edin</small></span>
                   <i data-lucide="chevron-right"></i>
                 </a>
-                <a class="home__action" href="bulk.html?sheets=1">
-                  <span class="home__action-icon"><i data-lucide="file-spreadsheet"></i></span>
-                  <span><strong>Tablo yapıştır</strong><small>Kopyalanan hücreleri içeri aktar</small></span>
+                <a class="home__action" href="manual.html">
+                  <span class="home__action-icon"><i data-lucide="file-plus-2"></i></span>
+                  <span><strong>Manuel fatura</strong><small>Tek bir fatura hazırlayın</small></span>
                   <i data-lucide="chevron-right"></i>
                 </a>
                 <a class="home__action" href="firms.html">

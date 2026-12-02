@@ -1,32 +1,33 @@
+@import url("./brand.css");
 /* Blok, eleman (__), durum (--). Açılıp kapanan sınıflar is- ile başlar. */
 /* 1. Değişkenler */
 :root {
   color-scheme: light;
-  --bg: #f3f6f8;
+  --bg: var(--brand-bg);
   --surface: #ffffff;
-  --surface-2: #eef3f6;
-  --surface-hover: #f8fbfb;
-  --line: #d2dde4;
+  --surface-2: #edf4f9;
+  --surface-hover: #f5faf7;
+  --line: var(--brand-line);
   --line-strong: #a8bac6;
-  --ink: #172b3a;
-  --muted: #637582;
-  --accent: #087f8c;
-  --accent-strong: #056773;
-  --accent-soft: #d9eef0;
-  --accent-fill: #087f8c;
-  --accent-fill-hover: #056773;
-  --focus: #087f8c;
-  --link: #1d4ed8;
-  --link-strong: #1e3a8a;
-  --link-soft: #eff6ff;
-  --link-selected: #dbeafe;
-  --link-ring: #93c5fd;
-  --link-fill: #1d4ed8;
-  --link-fill-hover: #1e40af;
-  --table-head: #144d58;
+  --ink: var(--brand-navy);
+  --muted: var(--brand-muted);
+  --accent: var(--brand-green);
+  --accent-strong: var(--brand-green-strong);
+  --accent-soft: var(--brand-soft);
+  --accent-fill: var(--brand-navy);
+  --accent-fill-hover: var(--brand-navy-hover);
+  --focus: var(--brand-green);
+  --link: var(--brand-navy);
+  --link-strong: var(--brand-navy);
+  --link-soft: var(--brand-soft);
+  --link-selected: var(--brand-mint);
+  --link-ring: #8ccfb0;
+  --link-fill: var(--brand-navy);
+  --link-fill-hover: var(--brand-navy-hover);
+  --table-head: var(--brand-navy);
   --toast-surface: #102a28;
-  --navy: #102a43;
-  --navy-2: #173f5f;
+  --navy: var(--brand-navy);
+  --navy-2: var(--brand-navy-hover);
   --danger: #b42318;
   --danger-soft: #fee4e2;
   --danger-fill: #b42318;
@@ -35,8 +36,8 @@
   --ok: #087443;
   --ok-soft: #d9f1e4;
   --shadow: 0 14px 34px rgba(21, 49, 47, 0.09);
-  --radius: 8px;
-  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  --radius: var(--brand-radius);
+  font-family: var(--brand-font);
 }
 
 :root[data-theme="dark"] {
@@ -49,19 +50,19 @@
   --line-strong: #5b738d;
   --ink: #e9f1fa;
   --muted: #afc0d3;
-  --accent: #5edac8;
-  --accent-strong: #8aeadd;
-  --accent-soft: #193f43;
+  --accent: #9bdcb9;
+  --accent-strong: #bcf0b1;
+  --accent-soft: #203e34;
   --accent-fill: #116c65;
   --accent-fill-hover: #157a71;
   --focus: #7ee6d7;
-  --link: #9ecaff;
-  --link-strong: #c2deff;
+  --link: #9bdcb9;
+  --link-strong: #dcf5e6;
   --link-soft: #203650;
-  --link-selected: #284563;
-  --link-ring: #8ebdff;
-  --link-fill: #2854a8;
-  --link-fill-hover: #304b82;
+  --link-selected: #254a3b;
+  --link-ring: #9bdcb9;
+  --link-fill: #244260;
+  --link-fill-hover: #2d5378;
   --table-head: #193d47;
   --toast-surface: #184048;
   --navy: #0c1b2e;
@@ -111,7 +112,7 @@ button, .btn {
   background: var(--surface);
   color: var(--ink);
   min-height: 36px;
-  border-radius: 6px;
+  border-radius: var(--brand-control-radius);
   padding: 0 12px;
   display: inline-flex;
   align-items: center;
@@ -289,7 +290,7 @@ textarea {
   width: 100%;
   min-height: 36px;
   border: 1px solid var(--line-strong);
-  border-radius: 5px;
+  border-radius: var(--brand-control-radius);
   padding: 7px 9px;
   background: var(--surface);
   color: var(--ink);
@@ -718,7 +719,7 @@ a.topnav__icon,
 .switcher {
   display: inline-flex;
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
+  border-radius: var(--brand-control-radius);
   overflow: hidden;
 }
 
@@ -779,7 +780,7 @@ a.topnav__icon,
   align-items: center;
   gap: 8px;
   flex: none;
-  color: var(--link-strong);
+  color: var(--ink);
   font-weight: 800;
   font-size: 18px;
   letter-spacing: -0.02em;

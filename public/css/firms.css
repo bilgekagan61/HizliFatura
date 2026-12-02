@@ -124,7 +124,7 @@
   min-height: 34px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--brand-control-radius);
   background: transparent;
   color: var(--muted);
 }

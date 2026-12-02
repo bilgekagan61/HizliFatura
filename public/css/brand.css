@@ -1,0 +1,15 @@
+/* Tum sayfalarda ortak marka renkleri ve olculer. */
+:root {
+  --brand-navy: #122840;
+  --brand-navy-hover: #204966;
+  --brand-green: #127356;
+  --brand-green-strong: #0d5942;
+  --brand-mint: #bcf0b1;
+  --brand-soft: #e9f5ee;
+  --brand-bg: #f2f7fb;
+  --brand-line: #dbe5ed;
+  --brand-muted: #465c70;
+  --brand-font: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  --brand-radius: 12px;
+  --brand-control-radius: 8px;
+}

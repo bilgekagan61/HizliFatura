@@ -1,16 +1,52 @@
 /* 4. Giriş */
+.login-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.login-header__inner {
+  width: min(100% - 3rem, 75rem);
+  min-height: 4.7rem;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.login-header__brand {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  color: var(--ink);
+  font-size: 1.3rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.login-header__brand img { display: block; flex: none; }
+.login-header__back {
+  padding: .65rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--brand-control-radius);
+  color: var(--ink);
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.login-header__back:hover { background: var(--surface-2); }
 body.page-login {
-  --login-bg: #e8eef5;
-  --login-text: #12263a;
-  --login-control: #f2f5fa;
-  --login-brand: linear-gradient(165deg, #2f6fe0 0%, #1d4ed8 42%, #16357a 100%);
-  --login-submit: linear-gradient(90deg, #1d4ed8 0%, #2563eb 48%, #3b82f6 100%);
+  --login-bg: var(--bg);
+  --login-text: var(--ink);
+  --login-control: var(--surface-2);
+  --login-brand: linear-gradient(145deg, #243f5c, var(--brand-navy) 65%);
+  --login-submit: var(--accent-fill);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   background: var(--login-bg);
   color: var(--login-text);
-  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--brand-font);
 }
 
 :root[data-theme="dark"] body.page-login {
@@ -34,7 +70,8 @@ body.page-login {
   grid-template-columns: minmax(300px, 0.92fr) minmax(340px, 1.08fr);
   min-height: 620px;
   background: var(--surface);
-  border-radius: 28px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
   overflow: hidden;
   box-shadow: 0 22px 50px rgba(30, 58, 110, 0.12);
 }
@@ -64,7 +101,7 @@ body.page-login {
   height: 230px;
   top: -88px;
   right: -72px;
-  background: rgba(147, 214, 246, 0.72);
+  background: rgba(188, 240, 177, 0.22);
 }
 
 .login__orb--ring {
@@ -72,7 +109,7 @@ body.page-login {
   height: 320px;
   left: -130px;
   bottom: -150px;
-  border: 46px solid rgba(147, 197, 253, 0.28);
+  border: 46px solid rgba(188, 240, 177, 0.16);
 }
 
 .login__orb--bottom {
@@ -80,7 +117,7 @@ body.page-login {
   height: 210px;
   left: 18px;
   bottom: -96px;
-  background: rgba(96, 165, 250, 0.28);
+  background: rgba(18, 115, 86, 0.3);
 }
 
 .login__brand-name,
@@ -153,7 +190,7 @@ body.page-login {
 }
 
 .login__wordmark {
-  color: var(--link-strong);
+  color: var(--ink);
   font-size: 30px;
   font-weight: 800;
   line-height: 1;
@@ -195,10 +232,8 @@ body.page-login {
 
 .login__form > label:not(.login__remember) > span {
   color: var(--ink);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .login__form input[type="email"],
@@ -206,8 +241,8 @@ body.page-login {
 .login__form input[type="text"] {
   width: 100%;
   min-height: 48px;
-  border: 1px solid transparent;
-  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--brand-control-radius);
   padding: 0 16px;
   color: var(--login-text);
   background: var(--login-control);
@@ -327,13 +362,13 @@ body.page-login {
   width: 100%;
   min-height: 50px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--brand-control-radius);
   padding: 0 18px;
   background: var(--login-submit);
   color: #fff;
   font-size: 16px;
   font-weight: 700;
-  box-shadow: 0 10px 18px rgba(37, 99, 235, 0.24);
+  box-shadow: 0 10px 18px rgba(18, 40, 64, 0.16);
   cursor: pointer;
 }
 

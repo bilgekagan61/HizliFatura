@@ -65,9 +65,9 @@ function renderDashboard(user, firms, invoices, backup) {
   const body = document.querySelector("#dashboardInvoiceBody");
   const recent = [...invoices]
     .sort((a, b) => String(b.createdAt || b.issueDate || b.localNo || "").localeCompare(String(a.createdAt || a.issueDate || a.localNo || "")))
-    .slice(0, 6);
+    .slice(0, 4);
   if (!recent.length) {
-    body.innerHTML = `<tr class="home__empty"><td colspan="5">Henüz fatura kaydı bulunmuyor.</td></tr>`;
+    body.innerHTML = `<tr class="home__empty"><td colspan="4">Henüz fatura kaydı bulunmuyor.</td></tr>`;
     return;
   }
   body.innerHTML = recent.map((invoice) => {
@@ -75,8 +75,7 @@ function renderDashboard(user, firms, invoices, backup) {
     const chipClass = status === "Hazır" || status.includes("Taslağı") ? "chip--ok" : status === "Kontrol" ? "chip--warn" : "";
     return `<tr>
       <td><strong>${escapeHtml(invoice.officialNo || invoice.localNo || "-")}</strong></td>
-      <td>${escapeHtml(customerDisplayName(invoice) || "-")}</td>
-      <td>${escapeHtml(firmName(firms, invoice.issuerKey) || "-")}</td>
+      <td><span class="home__customer">${escapeHtml(customerDisplayName(invoice) || "-")}</span><small class="home__issuer">${escapeHtml(firmName(firms, invoice.issuerKey) || "-")}</small></td>
       <td><span class="chip ${chipClass}">${escapeHtml(status)}</span></td>
       <td class="u-num">${formatCurrency(invoice.total, invoice.portalDetails?.currency)}</td>
     </tr>`;

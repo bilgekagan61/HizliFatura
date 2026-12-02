@@ -144,7 +144,7 @@
   padding: 8px 10px;
   min-height: 42px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--brand-control-radius);
   cursor: pointer;
 }
 
@@ -162,8 +162,8 @@
   flex: none;
 }
 
-.account-theme__swatch--light { background: #f3f6f8; box-shadow: inset 0 -4px #087f8c; }
-.account-theme__swatch--dark { background: #0e1724; box-shadow: inset 0 -4px #5edac8; }
+.account-theme__swatch--light { background: #f3f6f8; box-shadow: inset 0 -4px #127356; }
+.account-theme__swatch--dark { background: #0e1724; box-shadow: inset 0 -4px #9bdcb9; }
 
 .account-notices__head {
   display: flex;
