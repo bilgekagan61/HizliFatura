@@ -30,6 +30,8 @@ let pendingGibInvoiceIds = [];
 let gibPortalEnvironment = "TEST";
 let gibProductionEnabled = false;
 let gibOperation = "draft";
+let appliedArchiveFilters = new URLSearchParams();
+let archiveRequestId = 0;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -37,6 +39,7 @@ const nodes = {
   archiveStartDate: document.querySelector("#archiveStartDate"),
   archiveEndDate: document.querySelector("#archiveEndDate"),
   archiveFirmFilter: document.querySelector("#archiveFirmFilter"),
+  archiveStatusFilter: document.querySelector("#archiveStatusFilter"),
   archiveSearch: document.querySelector("#archiveSearch"),
   exportCsvBtn: document.querySelector("#exportCsvBtn"),
   deleteSelectedBtn: document.querySelector("#deleteSelectedBtn"),
@@ -47,6 +50,11 @@ const nodes = {
   selectAllInvoices: document.querySelector("#selectAllInvoices"),
   invoiceTableBody: document.querySelector("#invoiceTableBody"),
   archiveSummary: document.querySelector("#archiveSummary"),
+  archiveListTitle: document.querySelector("#archiveListTitle"),
+  archiveTable: document.querySelector("#archiveTable"),
+  archiveEmpty: document.querySelector("#archiveEmpty"),
+  archiveEmptyMessage: document.querySelector("#archiveEmptyMessage"),
+  clearArchiveDates: document.querySelector("#clearArchiveDates"),
   invoiceDialog: document.querySelector("#invoiceDialog"),
   invoicePreview: document.querySelector("#invoicePreview"),
   dialogPdfBtn: document.querySelector("#dialogPdfBtn"),
@@ -95,19 +103,34 @@ function renderFirmFilter() {
   if ([...nodes.archiveFirmFilter.options].some((option) => option.value === current)) nodes.archiveFirmFilter.value = current;
 }
 
-async function loadArchiveInvoices() {
+function archiveFilters() {
   const params = new URLSearchParams();
   if (nodes.archiveStartDate.value) params.set("baslangic", nodes.archiveStartDate.value);
   if (nodes.archiveEndDate.value) params.set("bitis", nodes.archiveEndDate.value);
   if (nodes.archiveFirmFilter.value) params.set("firmaId", nodes.archiveFirmFilter.value);
+  if (nodes.archiveStatusFilter.value) params.set("durum", nodes.archiveStatusFilter.value);
   if (nodes.archiveSearch.value.trim()) params.set("q", nodes.archiveSearch.value.trim());
+  return params;
+}
+
+async function loadArchiveInvoices(params) {
   const payload = await api(`/api/faturalar?${params.toString()}`);
   return payload.invoices || [];
 }
 
 async function refreshArchiveFromServer() {
-  invoices = await loadArchiveInvoices();
-  renderArchive();
+  const requestId = ++archiveRequestId;
+  const params = archiveFilters();
+  try {
+    const loaded = await loadArchiveInvoices(params);
+    if (requestId !== archiveRequestId) return;
+    if (appliedArchiveFilters.get("durum") !== params.get("durum")) selectedInvoiceIds.clear();
+    appliedArchiveFilters = params;
+    invoices = loaded;
+    renderArchive();
+  } catch (error) {
+    if (requestId === archiveRequestId) throw error;
+  }
 }
 
 async function loadGibStatus() {
@@ -123,6 +146,29 @@ async function loadGibStatus() {
   }
 }
 
+function renderArchiveEmptyState() {
+  const empty = invoices.length === 0;
+  const start = formatDate(appliedArchiveFilters.get("baslangic"));
+  const end = formatDate(appliedArchiveFilters.get("bitis"));
+  const dateFiltered = Boolean(start || end);
+  const clearHadFocus = document.activeElement === nodes.clearArchiveDates;
+  nodes.archiveTable.hidden = empty;
+  nodes.archiveEmpty.hidden = !empty;
+  nodes.clearArchiveDates.hidden = !dateFiltered || !empty;
+
+  if (empty) {
+    let range = "";
+    if (start && end) range = start === end ? `${start} tarihinde` : `${start} – ${end} aralığında`;
+    else if (start) range = `${start} ve sonrasında`;
+    else if (end) range = `${end} ve öncesinde`;
+
+    nodes.archiveEmptyMessage.textContent = dateFiltered
+      ? `${range} filtrelere uyan fatura bulunamadı.`
+      : appliedArchiveFilters.size ? "Seçili filtrelere uyan fatura bulunamadı." : "Henüz fatura kaydı yok.";
+  }
+  if (clearHadFocus && nodes.clearArchiveDates.hidden) nodes.archiveListTitle.focus({ preventScroll: true });
+}
+
 function renderArchive() {
   const visibleIds = new Set(invoices.map((invoice) => invoice.id));
   const selectedVisibleCount = [...selectedInvoiceIds].filter((id) => visibleIds.has(id)).length;
@@ -130,8 +176,9 @@ function renderArchive() {
   nodes.selectAllInvoices.checked = invoices.length > 0 && selectedVisibleCount === invoices.length;
   nodes.selectAllInvoices.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < invoices.length;
   updateSubmissionButton();
+  renderArchiveEmptyState();
   if (!invoices.length) {
-    nodes.invoiceTableBody.innerHTML = `<tr class="archive__empty-row"><td colspan="9" class="u-muted">Kayıt yok.</td></tr>`;
+    nodes.invoiceTableBody.innerHTML = "";
     return;
   }
 
@@ -227,14 +274,22 @@ function openGibDialog(ids, operation = "draft") {
     return;
   }
 
+  const environment = verifying ? "PROD" : gibPortalEnvironment;
+  const isTest = environment === "TEST";
+  const missingVkn = groups.find(({ vkn }) => !vkn);
+  if (!isTest && missingVkn) {
+    toast(`${missingVkn.firm.name} için geçerli bir VKN girin. VKN’yi Firmalar sayfasından güncelleyebilirsiniz.`);
+    return;
+  }
+
   gibOperation = operation;
   pendingGibInvoiceIds = invoices.map((invoice) => invoice.id);
   nodes.gibDialogTitle.textContent = verifying ? "Portal Onayını Kontrol Et" : "GİB Portal Bağlantısı";
   nodes.gibSubmitLabel.textContent = verifying ? "Onayı Kontrol Et" : "Taslakları Oluştur";
   nodes.gibFirmName.textContent = groups.length === 1 ? groups[0].firm.name : `${groups.length} firma`;
   nodes.gibInvoiceCount.textContent = String(invoices.length);
-  nodes.gibEnvironment.textContent = verifying ? "PROD" : gibPortalEnvironment;
-  nodes.gibCredentialGroups.innerHTML = groups.map(({ firm, invoices: firmInvoices }) => `
+  nodes.gibEnvironment.textContent = environment;
+  nodes.gibCredentialGroups.innerHTML = groups.map(({ firm, invoices: firmInvoices, vkn }) => `
     <section class="gib__group" data-firm-key="${escapeHtml(firm.key)}">
       <div class="gib__group-head">
         <strong>${escapeHtml(firm.name)}</strong>
@@ -242,20 +297,22 @@ function openGibDialog(ids, operation = "draft") {
       </div>
       <div class="gib__fields">
         <label>
-          <span>GİB Kullanıcı Kodu</span>
-          <input class="gib__user" autocomplete="username" required />
+          <span>${isTest ? "GİB Test Kullanıcı Kodu" : "Firma VKN’si"}</span>
+          <input class="gib__user" value="${vkn}" ${isTest ? 'maxlength="100" required' : "readonly"} />
         </label>
         <label>
           <span>GİB Parolası</span>
-          <input class="gib__password" type="password" autocomplete="current-password" required />
+          <input class="gib__password" type="password" required />
         </label>
       </div>
     </section>`).join("");
   nodes.gibFormStatus.textContent = verifying
-    ? "Onayı doğrulanan her fatura için taslağı gönderen hesaptan 1 kontör düşer."
-    : gibPortalEnvironment === "TEST" ? "GİB test hesabınızın bilgilerini girin." : "Kendi GİB hesabınızla giriş yapın. Faturalar canlı Portal hesabında onaysız taslak olarak oluşturulur.";
+    ? "Onay kontrolü, faturanın resmi durumunu ve belge numarasını günceller."
+    : isTest
+      ? "Test hesabınız farklıysa kullanıcı kodunu değiştirebilirsiniz. Test taslakları ücretsizdir."
+      : "Her firmanın GİB parolasını girin. Canlı Portal’da doğrulanan her taslak 1 kontör kullanır.";
   nodes.gibDialog.showModal();
-  $(".gib__user", nodes.gibCredentialGroups)?.focus();
+  $(isTest && missingVkn ? ".gib__user:invalid" : ".gib__password", nodes.gibCredentialGroups)?.focus();
 }
 
 function closeGibDialog() {
@@ -269,10 +326,11 @@ function groupGibInvoices(invoices) {
     if (!grouped.has(invoice.issuerKey)) grouped.set(invoice.issuerKey, []);
     grouped.get(invoice.issuerKey).push(invoice);
   });
-  return [...grouped.entries()].map(([firmKey, firmInvoices]) => ({
-    firm: firms.find((firm) => firm.key === firmKey),
-    invoices: firmInvoices,
-  }));
+  return [...grouped.entries()].map(([firmKey, firmInvoices]) => {
+    const firm = firms.find((entry) => entry.key === firmKey);
+    const vkn = String(firm?.vkn ?? "").replace(/\D/g, "");
+    return { firm, invoices: firmInvoices, vkn: /^\d{10}$/.test(vkn) ? vkn : "" };
+  });
 }
 
 function pendingGibGroups() {
@@ -347,9 +405,8 @@ async function submitGibOperation(event) {
     await refreshArchiveFromServer();
     if (verifying) {
       if (succeeded.length) {
-        const charged = succeeded.filter((item) => item.charged).length;
         closeGibDialog();
-        toast(`${succeeded.length} resmi onay doğrulandı. ${charged} kontör düşüldü.${failed.length ? ` ${failed.length} kayıt doğrulanamadı. ${errors}` : ""}`);
+        toast(`${succeeded.length} resmi onay doğrulandı.${failed.length ? ` ${failed.length} kayıt doğrulanamadı. ${errors}` : ""}`);
       } else {
         nodes.gibFormStatus.textContent = errors || "Portal onayı doğrulanamadı.";
       }
@@ -360,7 +417,9 @@ async function submitGibOperation(event) {
       const mismatchNote = testMismatchCount ? " Test hesabı VKN'si farklı olduğu için eşleşme yalnızca canlı ortamda zorunlu tutulacak." : "";
       const reviewNote = requiresReview.length ? ` ${requiresReview.length} kayıt Portal kontrolüne alındı ve tekrar gönderime kapatıldı.` : "";
       const hardFailures = failed.length - requiresReview.length;
-      toast(`${succeeded.length} GİB ${gibPortalEnvironment === "TEST" ? "test " : ""}taslağı doğrulandı.${reviewNote}${hardFailures ? ` ${hardFailures} kayıt başarısız. ${gibErrorSummary(failed.filter((item) => !item.requiresReview))}` : ""}${mismatchNote}`);
+      const charged = succeeded.filter((item) => item.charged).length;
+      const creditNote = charged ? ` ${charged} kontör düşüldü.` : "";
+      toast(`${succeeded.length} GİB ${gibPortalEnvironment === "TEST" ? "test " : ""}taslağı doğrulandı.${creditNote}${reviewNote}${hardFailures ? ` ${hardFailures} kayıt başarısız. ${gibErrorSummary(failed.filter((item) => !item.requiresReview))}` : ""}${mismatchNote}`);
     } else {
       nodes.gibFormStatus.textContent = errors || "Taslak oluşturulamadı.";
     }
@@ -640,15 +699,21 @@ function exportArchiveCsv() {
 
 function bindArchive() {
   let archiveTimer = 0;
+  const reload = () => refreshArchiveFromServer().catch((error) => toast(error instanceof Error ? error.message : "Arşiv yüklenemedi."));
   const queue = () => {
     clearTimeout(archiveTimer);
-    archiveTimer = setTimeout(() => {
-      refreshArchiveFromServer().catch((error) => toast(error instanceof Error ? error.message : "Arşiv yüklenemedi."));
-    }, 250);
+    archiveRequestId += 1;
+    archiveTimer = setTimeout(reload, 250);
   };
-  [nodes.archiveStartDate, nodes.archiveEndDate, nodes.archiveFirmFilter, nodes.archiveSearch].forEach((node) => {
+  [nodes.archiveStartDate, nodes.archiveEndDate, nodes.archiveFirmFilter, nodes.archiveStatusFilter, nodes.archiveSearch].forEach((node) => {
     node.addEventListener("input", queue);
     node.addEventListener("change", queue);
+  });
+  nodes.clearArchiveDates.addEventListener("click", () => {
+    clearTimeout(archiveTimer);
+    nodes.archiveStartDate.value = "";
+    nodes.archiveEndDate.value = "";
+    void reload();
   });
   nodes.exportCsvBtn.addEventListener("click", exportArchiveCsv);
   nodes.deleteSelectedBtn.addEventListener("click", () => { void deleteSelectedInvoices(); });
@@ -676,8 +741,13 @@ if (sessionUser) {
   requestedInvoiceId = pageParams.get("id")?.trim() || "";
   const saved = pageParams.get('saved');
   const savedDate = /^\d{4}-\d{2}-\d{2}$/.test(pageParams.get('date') || '') ? pageParams.get('date') : '';
-  nodes.archiveStartDate.value = savedDate || localDateValue();
-  nodes.archiveEndDate.value = savedDate || localDateValue();
+  const requestedStatus = pageParams.get("durum");
+  if ([...nodes.archiveStatusFilter.options].some(({ value }) => value === requestedStatus)) {
+    nodes.archiveStatusFilter.value = requestedStatus;
+  }
+  const initialDate = savedDate || (nodes.archiveStatusFilter.value ? "" : localDateValue());
+  nodes.archiveStartDate.value = initialDate;
+  nodes.archiveEndDate.value = initialDate;
   if (['created', 'updated'].includes(saved)) {
     const message = saved === 'updated' ? 'Fatura taslağı güncellendi.' : 'Fatura taslağı kaydedildi.';
     const review = pageParams.get('review') === '1';
@@ -686,7 +756,9 @@ if (sessionUser) {
     history.replaceState(null, '', `${location.pathname}${pageParams.size ? `?${pageParams}` : ''}${location.hash}`);
   }
   try {
-    const [loadedFirms, loadedInvoices] = await Promise.all([loadFirms(), loadArchiveInvoices(), loadGibStatus()]);
+    const params = archiveFilters();
+    const [loadedFirms, loadedInvoices] = await Promise.all([loadFirms(), loadArchiveInvoices(params), loadGibStatus()]);
+    appliedArchiveFilters = params;
     firms = loadedFirms;
     invoices = loadedInvoices;
     renderFirmFilter();

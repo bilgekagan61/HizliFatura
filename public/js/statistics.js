@@ -1,193 +1,133 @@
 import { api, escapeHtml, formatMoney, loadFirms, localDateValue, requireSession } from "./common.js";
 
+const filters = document.querySelector("#statsFilters");
 const startInput = document.querySelector("#statsStart");
 const endInput = document.querySelector("#statsEnd");
 const firmSelect = document.querySelector("#statsFirm");
-const statusSelect = document.querySelector("#statsStatus");
-const filters = document.querySelector("#statsFilters");
-const STATUS_ORDER = ["hazir", "gib_kontrol", "gib_test_taslagi", "gib_taslagi", "resmi_kesildi", "kontrol"];
+const chartPanel = document.querySelector("#statsCharts");
+const chartGrid = document.querySelector("#statsFirmCharts");
+const empty = document.querySelector("#statsEmpty");
+const count = document.querySelector("#statsCount");
+const amount = document.querySelector("#statsAmount");
+const notice = document.querySelector("#statsRequestState");
+const retry = document.querySelector("#statsRetryBtn");
+const numberFormat = new Intl.NumberFormat("tr-TR");
+const shareFormat = new Intl.NumberFormat("tr-TR", { style: "percent", maximumFractionDigits: 2 });
 
-const chartPanel = document.querySelector("#statsSinglePanel");
-const cornerSelect = document.querySelector("#statsCornerSelect");
-const chartHeader = document.querySelector("#statsChartHeader");
-const chartTitle = document.querySelector("#statsChartTitle");
-const selectedLine = document.querySelector("#statsSelected");
-const prevButton = document.querySelector("#statsPrev");
-const nextButton = document.querySelector("#statsNext");
+const statuses = [
+  { code: "kontrol", label: "Kontrol bekliyor", color: "var(--stats-review)" },
+  { code: "hazir", label: "Hazır", color: "var(--stats-ready)" },
+  { code: "gib_taslagi", label: "GİB taslağı", color: "var(--stats-portal)" },
+  { code: "resmi_kesildi", label: "Resmi kesildi", color: "var(--stats-issued)" },
+];
+
 let requestId = 0;
-let activeStatus = "";
-let currentGroups = [];
 let firmsLoaded = false;
-let firmLoadPromise = null;
+let firmLoadPromise;
+let reloadTimer;
 
-function setStatisticsState(state, message = '') {
-  const notice = document.querySelector('#statsRequestState');
-  notice.hidden = state === 'ready';
-  notice.className = state === 'error' ? 'notice notice--error' : 'notice';
-  notice.setAttribute('aria-busy', String(state === 'loading'));
-  document.querySelector('#statsRequestMessage').textContent = message;
-  document.querySelector('#statsRetryBtn').hidden = state !== 'error';
-  if (state !== 'ready') {
-    chartPanel.hidden = true;
-    currentGroups = [];
-    document.querySelector('#statsCount').textContent = '—';
-    document.querySelector('#statsAmount').textContent = '—';
+function setStatisticsState(state, message = "") {
+  const ready = state === "ready";
+  notice.hidden = ready;
+  notice.className = state === "error" ? "notice notice--error" : "notice";
+  notice.setAttribute("aria-busy", String(state === "loading"));
+  document.querySelector("#statsRequestMessage").textContent = message;
+  retry.hidden = state !== "error";
+  chartPanel.hidden = !ready;
+  if (!ready) {
+    count.textContent = "—";
+    amount.textContent = "—";
   }
 }
 
-function chartMarkup(points, barMax) {
-  const maxAmount = Math.max(...points.map((point) => point.amount), 0);
-  const maxCount = Math.max(...points.map((point) => point.count), 0);
-  const useAmount = maxAmount > 0;
-  const max = useAmount ? maxAmount : maxCount;
-  return points.map((point) => {
-    const value = useAmount ? point.amount : point.count;
-    const height = max ? Math.max(8, Math.round((value / max) * barMax)) : 8;
-    return `<div class="stats__col">
-      <strong>${escapeHtml(String(point.count))} adet</strong>
-      <i class="stats__bar" style="height:${height}px" title="${escapeHtml(formatMoney(point.amount))} TL"></i>
-      <span>${escapeHtml(point.label)}<br />${escapeHtml(formatMoney(point.amount))} TL</span>
-    </div>`;
-  }).join("");
-}
-
-function renderChart(points, emptyText) {
-  const chart = document.querySelector("#statsChart");
-  const empty = document.querySelector("#statsEmpty");
-  if (!points.length) {
-    chart.innerHTML = "";
-    empty.textContent = emptyText;
-    empty.hidden = false;
-    return;
-  }
-  empty.hidden = true;
-  chart.innerHTML = chartMarkup(points, 150);
-}
-
-function orderedGroups(groups) {
-  return [...groups].sort((left, right) => {
-    const leftIndex = STATUS_ORDER.indexOf(left.status);
-    const rightIndex = STATUS_ORDER.indexOf(right.status);
-    return (leftIndex < 0 ? STATUS_ORDER.length : leftIndex) - (rightIndex < 0 ? STATUS_ORDER.length : rightIndex);
+function firmChart(firm) {
+  const byStatus = new Map(firm.statuses.map((status) => [status.code, status]));
+  const segments = statuses.flatMap((status) => {
+    const value = byStatus.get(status.code);
+    return value?.count > 0 ? [{ ...status, ...value }] : [];
   });
-}
+  let cumulative = 0;
+  const stops = segments.map((segment, index) => {
+    const start = cumulative / firm.totalCount * 100;
+    cumulative += segment.count;
+    const end = index === segments.length - 1 ? 100 : cumulative / firm.totalCount * 100;
+    return `${segment.color} ${start}% ${end}%`;
+  });
+  const rows = segments.map((segment) => {
+    const ratio = segment.count / firm.totalCount;
+    const share = ratio < 0.0001 ? "<%0,01" : shareFormat.format(ratio);
+    return `<li class="stats__legend-row">
+      <span class="stats__swatch" style="--stats-swatch:${segment.color}" aria-hidden="true"></span>
+      <span class="stats__legend-label"><strong>${segment.label}</strong><span>${formatMoney(segment.amount)} TL</span></span>
+      <span class="stats__legend-value"><strong>${numberFormat.format(segment.count)} adet</strong><span>${escapeHtml(share)}</span></span>
+    </li>`;
+  }).join("");
 
-function setBrowse(enabled) {
-  const showList = enabled && currentGroups.length > 0;
-  const showArrows = enabled && currentGroups.length > 1;
-  chartHeader.classList.toggle("is-browse", showList);
-  cornerSelect.hidden = !showList;
-  prevButton.hidden = !showArrows;
-  nextButton.hidden = !showArrows;
-}
-
-function showGroup(code) {
-  const group = currentGroups.find((item) => item.status === code) || currentGroups[0];
-  if (!group) {
-    activeStatus = "";
-    chartTitle.textContent = "";
-    selectedLine.hidden = true;
-    selectedLine.textContent = "";
-    renderChart([], "Bu süzgeçte fatura yok.");
-    return;
-  }
-  activeStatus = group.status;
-  if (cornerSelect.value !== activeStatus) cornerSelect.value = activeStatus;
-  chartTitle.textContent = group.label || "";
-  selectedLine.hidden = false;
-  selectedLine.innerHTML = `<strong>${escapeHtml(group.label || "")}</strong> · <strong>${escapeHtml(String(group.totalCount || 0))}</strong> adet · <strong>${escapeHtml(formatMoney(group.totalAmount || 0))} TL</strong>`;
-  renderChart(group.points || [], "Bu durumda fatura yok.");
-}
-
-function stepGroup(direction) {
-  if (currentGroups.length < 2) return;
-  let index = currentGroups.findIndex((item) => item.status === activeStatus);
-  if (index < 0) index = 0;
-  else index = (index + direction + currentGroups.length) % currentGroups.length;
-  showGroup(currentGroups[index].status);
+  return `<article class="panel stats__firm">
+    <header class="stats__firm-head"><h3>${escapeHtml(firm.name)}</h3><strong>${formatMoney(firm.totalAmount)} TL</strong></header>
+    <div class="stats__donut" style="--stats-distribution:conic-gradient(${stops.join(",")})">
+      <div class="stats__donut-center"><strong>${numberFormat.format(firm.totalCount)}</strong><span>fatura</span></div>
+    </div>
+    <ul class="stats__legend" aria-label="Fatura durumları">${rows}</ul>
+  </article>`;
 }
 
 function renderStatistics(payload) {
-  document.querySelector("#statsCount").textContent = String(payload.totalCount || 0);
-  document.querySelector("#statsAmount").textContent = `${formatMoney(payload.totalAmount || 0)} TL`;
-  chartPanel.hidden = false;
-  if (payload.status === "tumu") {
-    currentGroups = orderedGroups(Array.isArray(payload.groups) ? payload.groups : []);
-    cornerSelect.innerHTML = currentGroups.map((group) => `<option value="${escapeHtml(group.status)}">${escapeHtml(group.label || "")}</option>`).join("");
-    setBrowse(true);
-    const code = currentGroups.some((group) => group.status === activeStatus) ? activeStatus : (currentGroups[0]?.status || "");
-    showGroup(code);
-    return;
-  }
-  currentGroups = [];
-  cornerSelect.innerHTML = "";
-  setBrowse(false);
-  chartTitle.textContent = statusSelect.selectedOptions[0]?.textContent.trim() || "Dağılım";
-  selectedLine.hidden = true;
-  selectedLine.textContent = "";
-  renderChart(payload.points || [], "Bu süzgeçte fatura yok.");
+  count.textContent = numberFormat.format(payload.totalCount);
+  amount.textContent = `${formatMoney(payload.totalAmount)} TL`;
+  empty.hidden = payload.firms.length > 0;
+  chartGrid.innerHTML = payload.firms.map(firmChart).join("");
+  setStatisticsState("ready");
 }
 
 async function loadStatistics() {
   const current = ++requestId;
-  setStatisticsState('loading', 'İstatistikler yükleniyor…');
+  setStatisticsState("loading", "İstatistikler yükleniyor…");
   if (startInput.value && endInput.value && startInput.value > endInput.value) {
-    setStatisticsState('error', 'Başlangıç tarihi bitiş tarihinden sonra olamaz. Tarihleri düzeltin.');
+    setStatisticsState("error", "Başlangıç tarihi bitiş tarihinden sonra olamaz.");
     return;
   }
-  const params = new URLSearchParams();
-  if (startInput.value) params.set("baslangic", startInput.value);
-  if (endInput.value) params.set("bitis", endInput.value);
-  if (firmSelect.value) params.set("firmaId", firmSelect.value);
-  if (statusSelect.value) params.set("durum", statusSelect.value);
+  const params = new URLSearchParams({ gorunum: "firma" });
+  for (const input of [startInput, endInput, firmSelect]) {
+    if (input.value) params.set(input.name, input.value);
+  }
+
   try {
     if (!firmsLoaded) firmLoadPromise ||= loadFirms().finally(() => { firmLoadPromise = null; });
-    const [payload, firms] = await Promise.all([api(`/api/istatistik?${params.toString()}`), firmsLoaded ? null : firmLoadPromise]);
+    const [payload, firms] = await Promise.all([api(`/api/istatistik?${params}`), firmsLoaded ? null : firmLoadPromise]);
     if (current !== requestId) return;
     if (firms) {
       const selected = firmSelect.value;
-      firmSelect.innerHTML = `<option value="">Tüm firmalar</option>${firms.filter((firm) => firm.id).map((firm) => `<option value="${escapeHtml(firm.id)}">${escapeHtml(firm.name)}</option>`).join('')}`;
+      firmSelect.innerHTML = `<option value="">Tüm firmalar</option>${firms.filter((firm) => firm.id).map((firm) =>
+        `<option value="${escapeHtml(firm.id)}">${escapeHtml(firm.name)}</option>`).join("")}`;
       firmSelect.value = selected;
       firmsLoaded = true;
     }
     renderStatistics(payload);
-    setStatisticsState('ready');
   } catch (error) {
     if (current !== requestId) return;
-    setStatisticsState('error', error instanceof Error ? error.message : 'İstatistikler yüklenemedi. Tekrar deneyin.');
+    setStatisticsState("error", error instanceof Error ? error.message : "İstatistikler yüklenemedi.");
   }
 }
 
-function monthStart(today = localDateValue()) {
-  return `${today.slice(0, 8)}01`;
+function queueReload() {
+  clearTimeout(reloadTimer);
+  requestId += 1;
+  setStatisticsState("loading", "İstatistikler yükleniyor…");
+  reloadTimer = setTimeout(loadStatistics, 250);
 }
 
 filters.addEventListener("submit", (event) => event.preventDefault());
-prevButton.addEventListener("click", () => stepGroup(-1));
-nextButton.addEventListener("click", () => stepGroup(1));
-cornerSelect.addEventListener("change", () => {
-  showGroup(cornerSelect.value);
-});
-
-let reloadTimer = 0;
-const queueReload = () => {
-  clearTimeout(reloadTimer);
-  requestId += 1;
-  setStatisticsState('loading', 'İstatistikler yükleniyor…');
-  reloadTimer = setTimeout(() => {
-    void loadStatistics();
-  }, 250);
-};
 filters.addEventListener("change", queueReload);
-filters.addEventListener("input", queueReload);
-document.querySelector('#statsRetryBtn').addEventListener('click', () => {
+retry.addEventListener("click", () => {
   clearTimeout(reloadTimer);
   void loadStatistics();
 });
 
 const user = await requireSession();
 if (user) {
-  startInput.value = monthStart();
-  endInput.value = localDateValue();
+  const today = localDateValue();
+  startInput.value = `${today.slice(0, 8)}01`;
+  endInput.value = today;
   await loadStatistics();
 }

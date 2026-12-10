@@ -42,6 +42,11 @@
   gap: 10px;
 }
 
+.gib__fields input[readonly] {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
 .gib__summary {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

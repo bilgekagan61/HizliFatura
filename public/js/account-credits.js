@@ -22,7 +22,6 @@ export function bindCreditSection(user) {
     const awaiting = account.requests.some((request) => request.status === 'bekliyor');
     const mayRequest = user.roleCode !== 'goruntuleme' && !awaiting;
     balance.textContent = quantity.format(account.balance);
-    section.querySelector('#creditNegative').hidden = account.balance >= 0;
     balance.classList.toggle('account-credits__negative', account.balance < 0);
     packages.innerHTML = account.packages.map((pack) => `<div class="account-credits__package">
       <h4>${escapeHtml(pack.name)}</h4><p><strong>${quantity.format(pack.quantity)}</strong> kontör</p>
@@ -34,7 +33,7 @@ export function bindCreditSection(user) {
       <span>${quantity.format(request.quantity)} kontör</span><span class="chip ${request.status === 'bekliyor' ? 'chip--warn' : ''}">${statusLabel[request.status]}</span>
     </li>`).join('') || empty('Henüz paket talebiniz yok.');
     movements.innerHTML = account.movements.map((movement) => `<li class="account-credits__row">
-      <div><strong>${escapeHtml(movement.documentNumber || packageNames.get(movement.packageCode) || 'Paket yüklemesi')}</strong>
+      <div><strong>${escapeHtml(movement.documentNumber || movement.localNumber || packageNames.get(movement.packageCode) || 'Paket yüklemesi')}</strong>
         <small>${dateFormat.format(new Date(movement.date))}</small></div>
       <strong>${movement.delta > 0 ? '+' : ''}${quantity.format(movement.delta)} kontör</strong>
     </li>`).join('') || empty('Henüz kontör hareketiniz yok.');
@@ -77,7 +76,7 @@ export function bindCreditSection(user) {
     }
   });
 
-  return async () => {
+  async function refresh() {
     if (busy) return;
     busy = true;
     status.textContent = 'Kontörler yükleniyor…';
@@ -89,5 +88,11 @@ export function bindCreditSection(user) {
     } finally {
       busy = false;
     }
-  };
+  }
+
+  window.addEventListener('pageshow', (event) => { if (event.persisted && !section.hidden) void refresh(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !section.hidden) void refresh();
+  });
+  return refresh;
 }

@@ -55,7 +55,7 @@
 .signin .login__form { width: 100%; gap: .875rem; }
 .signin .login__heading h2 { font-size: 1.875rem; font-weight: 750; }
 .signin .login__heading p { font-size: .875rem; margin-bottom: 0; }
-.signin .login__form input { background: var(--surface); }
+.signin .login__form input { background: var(--control-surface); }
 .signin .login__form input::placeholder { color: var(--muted); }
 .signin__options { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .signin__options .login__remember, .signin__options .login__forgot { margin: 0; font-size: .8125rem; }

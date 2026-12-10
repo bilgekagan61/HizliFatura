@@ -17,6 +17,7 @@ import { bindPilotAdmin } from "./pilot-admin.js";
 
 let loadCreditSection;
 let loadPilotSection;
+let loadSystemSection;
 
 function showSection(name) {
   document.querySelectorAll(".account-menu__item").forEach((button) => {
@@ -33,6 +34,77 @@ function showSection(name) {
   if (name === 'sessions') void loadActiveSessions();
   if (name === "credits") void loadCreditSection();
   if (name === "pilot") void loadPilotSection?.();
+  if (name === "system") loadSystemSection?.();
+}
+
+function bindSystemSection() {
+  const health = document.querySelector("#systemHealth");
+  const gib = document.querySelector("#systemGibEnvironment");
+  const backupState = document.querySelector("#systemBackupState");
+  const backupButton = document.querySelector("#systemBackupButton");
+  const feedback = document.querySelector("#systemBackupFeedback");
+  const backupLabels = { suruyor: "Sürüyor", basarili: "Başarılı", basarisiz: "Başarısız" };
+
+  function renderBackup(backup) {
+    const timestamp = backup?.finishedAt || backup?.startedAt;
+    const date = timestamp ? sessionTime(timestamp) : "";
+    const status = backup?.status;
+    backupState.dataset.state = status === "basarili" ? "ok" : status === "basarisiz" ? "error" : "";
+    backupState.textContent = backup
+      ? [date, backupLabels[status], status === "basarisiz" ? backup.summary : ""].filter(Boolean).join(" · ")
+      : "Henüz yedek alınmadı";
+  }
+
+  async function refreshBackup() {
+    try {
+      const { backup } = await api("/api/yedek");
+      renderBackup(backup);
+      return backup;
+    } catch {
+      backupState.dataset.state = "error";
+      backupState.textContent = "Yedek durumu alınamadı.";
+      return null;
+    }
+  }
+
+  backupButton.addEventListener("click", async () => {
+    backupButton.disabled = true;
+    backupButton.textContent = "Yedek alınıyor…";
+    feedback.textContent = "";
+    try {
+      const { backup } = await api("/api/yedek", { method: "POST" });
+      renderBackup(backup);
+      feedback.textContent = "Yedek alındı.";
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Yedek alınamadı.";
+      const latest = await refreshBackup();
+      if (latest?.summary !== message) feedback.textContent = message;
+    } finally {
+      backupButton.disabled = false;
+      backupButton.textContent = "Yedek al";
+    }
+  });
+
+  return () => {
+    void api("/api/health").then(({ ok }) => {
+      health.textContent = ok ? "Çalışıyor" : "Kontrol gerekli";
+      health.dataset.state = ok ? "ok" : "error";
+    }).catch(() => {
+      health.textContent = "Kontrol gerekli";
+      health.dataset.state = "error";
+    });
+    void api("/api/gib/status").then(({ environment, enabled }) => {
+      gib.textContent = !enabled ? "Kapalı" : environment === "PROD" ? "Canlı" : "Test";
+      gib.dataset.state = enabled && environment === "PROD" ? "ok" : "";
+    }).catch(() => {
+      gib.textContent = "Alınamadı";
+      gib.dataset.state = "error";
+    });
+    if (!backupButton.disabled) {
+      backupButton.disabled = true;
+      void refreshBackup().finally(() => { backupButton.disabled = false; });
+    }
+  };
 }
 
 let sessionsLoading = false;
@@ -199,6 +271,57 @@ function downloadInvoiceCsv(invoices, firms) {
   URL.revokeObjectURL(link.href);
 }
 
+function bindAdminUserForm() {
+  const form = document.querySelector('#adminUserForm');
+  const status = document.querySelector('#adminUserStatus');
+  const panel = document.querySelector('#adminUserLinkPanel');
+  const link = document.querySelector('#adminUserSetupLink');
+  const info = document.querySelector('#adminUserLinkInfo');
+  const copyStatus = document.querySelector('#adminUserCopyStatus');
+  const submit = form.querySelector('button[type="submit"]');
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    status.textContent = 'Hesap oluşturuluyor…';
+    panel.hidden = true;
+    link.value = '';
+    copyStatus.textContent = '';
+    try {
+      const result = await api('/api/kullanicilar', {
+        method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      });
+      link.value = new URL(result.resetPath, location.href).href;
+      info.textContent = `${result.email} · Son kullanım ${new Date(result.expiresAt).toLocaleString('tr-TR')}`;
+      panel.hidden = false;
+      status.textContent = 'Hesap oluşturuldu. Bağlantıyı yalnızca hesap sahibiyle paylaşın.';
+      form.reset();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  document.querySelector('#copyAdminUserLink').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(link.value);
+      copyStatus.textContent = 'Bağlantı kopyalandı.';
+    } catch {
+      link.focus();
+      link.select();
+      copyStatus.textContent = 'Bağlantı seçildi. Klavyenizden kopyalayabilirsiniz.';
+    }
+  });
+
+  return ({ name, email }) => {
+    form.elements.namedItem('name').value = name;
+    form.elements.namedItem('email').value = email;
+    form.elements.namedItem('name').focus();
+  };
+}
+
 const user = await requireSession();
 if (user) {
   const nameInput = document.querySelector("#accountName");
@@ -208,12 +331,20 @@ if (user) {
 
   loadCreditSection = bindCreditSection(user);
   const isAdmin = user.roleCode === "sistem_yoneticisi";
+  const sectionHashes = { credits: "#kontorlerim", system: "#sistem-ayarlari", pilot: "#basvurular", users: "#kullanicilar" };
   if (isAdmin) {
+    document.querySelector("#systemSettingsMenu").hidden = false;
+    loadSystemSection = bindSystemSection();
     document.querySelector("#pilotMenu").hidden = false;
-    loadPilotSection = bindPilotAdmin();
+    document.querySelector("#adminUsersMenu").hidden = false;
+    const fillAdminUser = bindAdminUserForm();
+    loadPilotSection = bindPilotAdmin((application) => {
+      navigateSection("users");
+      fillAdminUser(application);
+    });
   }
-  const sectionHashes = { credits: "#kontorlerim", pilot: "#basvurular" };
   function navigateSection(name) {
+    if (!isAdmin && (name === "system" || name === "pilot" || name === "users")) return;
     const hash = sectionHashes[name] || "";
     if (location.hash !== hash) history.replaceState(null, "", location.pathname + location.search + hash);
     showSection(name);
@@ -224,7 +355,8 @@ if (user) {
   document.querySelector("#openCreditPackages").addEventListener("click", () => navigateSection("credits"));
   function showLinkedSection() {
     const match = Object.keys(sectionHashes).find((name) => sectionHashes[name] === location.hash);
-    showSection(match && (match !== "pilot" || isAdmin) ? match : "profile");
+    const allowed = match === "credits" || (isAdmin && match);
+    showSection(allowed ? match : "profile");
   }
   window.addEventListener("hashchange", showLinkedSection);
   if (location.hash) showLinkedSection();

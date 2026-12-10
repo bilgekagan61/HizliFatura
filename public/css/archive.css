@@ -2,6 +2,17 @@
   flex: 1;
 }
 
+.archive__empty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 20px 16px;
+  color: var(--muted);
+}
+
+.archive__empty[hidden],
+.archive__empty button[hidden] { display: none; }
+
 .archive__field-label,
 .archive__action-label {
   display: none;
@@ -71,6 +82,7 @@
     min-width: 0;
     padding: 0;
     border: 0;
+    background: transparent;
     font-size: 14px;
   }
 
@@ -179,20 +191,6 @@
 
   .archive__action-label {
     display: inline;
-  }
-
-  .archive__empty-row {
-    display: block;
-    padding: 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--surface);
-  }
-
-  .archive__empty-row td {
-    display: block;
-    padding: 0;
-    border: 0;
   }
 
   .archive__table #invoiceTableBody tr.is-target {

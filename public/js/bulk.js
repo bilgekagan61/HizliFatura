@@ -75,6 +75,7 @@ const nodes = {
   loadSampleBtn: document.querySelector("#loadSampleBtn"),
   selectAllParsedBtn: document.querySelector("#selectAllParsedBtn"),
   clearParsedBtn: document.querySelector("#clearParsedBtn"),
+  draftPreviewTitle: document.querySelector("#draftPreviewTitle"),
   parsedTableBody: document.querySelector("#parsedTableBody"),
   draftPager: document.querySelector("#draftPager"),
   draftPreviousPage: document.querySelector("#draftPreviousPage"),
@@ -132,10 +133,11 @@ function importEditedSheetData(event) {
   try {
     const rows = mapEditedSheetRows(sheetsGrid, { defaultTaxId: DEFAULT_TAX_ID });
     if (!rows.length) throw new Error("Fatura alanlarına eşlenmiş dolu bir satır ekleyin.");
-    draftPage = 0;
+    setDraftFilter("all");
     parsedDrafts = rows.map((row, index) => sheetRowToDraft(row, index + 1));
     updateServiceName(nodes.sheetsServiceName.value);
     nodes.sheetsDialog.close();
+    nodes.draftPreviewTitle.focus();
     toast(`${rows.length} Sheets kaydı çözümlendi.`);
   } catch (error) {
     nodes.sheetsFormStatus.textContent = error.message;
@@ -588,14 +590,25 @@ async function saveSelectedDrafts() {
   }
 }
 
+function setDraftFilter(filter) {
+  draftFilter = filter;
+  draftPage = 0;
+  $$("[data-draft-filter]").forEach((button) => {
+    const active = button.dataset.draftFilter === filter;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
 function bindBulk() {
   nodes.bulkServiceName.addEventListener("change", () => updateServiceName(nodes.bulkServiceName.value));
   nodes.parseBulkBtn.addEventListener("click", () => {
     if (loadingBulkData) return;
     setParserFirms(firms);
-    draftPage = 0;
+    setDraftFilter("all");
     parsedDrafts = parseBulkText(nodes.bulkInput.value, nodes.bulkDate.value, nodes.bulkDefaultFirm.value, invoices, nodes.bulkSeparator.value);
     updateServiceName(nodes.bulkServiceName.value);
+    nodes.draftPreviewTitle.focus();
     toast(`${parsedDrafts.length} kayıt çözümlendi.`);
   });
   nodes.openSheetsBtn.addEventListener("click", openSheetsDialog);
@@ -641,12 +654,7 @@ function bindBulk() {
     if (selected > 100) toast('İlk 100 hazır kayıt seçildi. Aktardıktan sonra kalanları seçebilirsiniz.');
   });
   $$('[data-draft-filter]').forEach((button) => button.addEventListener('click', () => {
-    draftFilter = button.dataset.draftFilter;
-    draftPage = 0;
-    $$('[data-draft-filter]').forEach((item) => {
-      item.classList.toggle('is-active', item === button);
-      item.setAttribute('aria-pressed', String(item === button));
-    });
+    setDraftFilter(button.dataset.draftFilter);
     renderParsedTable();
   }));
   nodes.parsedTableBody.addEventListener('click', (event) => {

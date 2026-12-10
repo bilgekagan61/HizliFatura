@@ -7,9 +7,10 @@
     <title>HızlıFatura | Hesabım</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/account.css" />
-    <link rel="icon" href="/brand-mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="/images/brand-mark.svg" type="image/svg+xml" />
   </head>
   <body>
+    <a class="skip-link" href="#appMain">??eri?e ge?</a>
     <div class="app">
       <header class="topnav">
         <div class="topnav__start">
@@ -17,14 +18,14 @@
             <i data-lucide="menu"></i>
           </button>
           <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
-            <img class="topnav__mark" src="/brand-mark.svg" width="48" height="36" alt="" />
+            <img class="topnav__mark" src="/images/brand-mark.svg" width="48" height="36" alt="" />
             <span>HızlıFatura</span>
           </a>
           <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
             <a class="topnav__page" href="home.html">Ana Sayfa</a>
-            <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page topnav__page--shortcut" href="bulk.html">Toplu Kesim</a>
             <a class="topnav__page" href="manual.html">Manuel Fatura</a>
-            <a class="topnav__page" href="archive.html">Faturalar</a>
+            <a class="topnav__page topnav__page--shortcut" href="archive.html">Faturalar</a>
             <a class="topnav__page" href="firms.html">Firmalar</a>
             <a class="topnav__page" href="statistics.html">İstatistikler</a>
           </nav>
@@ -47,7 +48,7 @@
           <a class="topnav__icon" href="help.html" aria-label="Yardım" title="Yardım">
             <i data-lucide="circle-help"></i>
           </a>
-          <a class="topnav__account is-active" href="account.html">
+          <a class="topnav__account is-active" href="account.html" aria-current="page">
             <span class="topnav__avatar" id="topnavAvatar">HF</span>
             <span class="topnav__account-copy">
               <strong id="topnavUserName">Hesap</strong>
@@ -57,7 +58,7 @@
           <button class="topnav__logout" type="button" data-logout>Çıkış</button>
         </div>
       </header>
-<main class="app__main">
+<main class="app__main" id="appMain" tabindex="-1">
         <header class="topbar">
           <div>
             <h1>Hesabım</h1>
@@ -100,9 +101,17 @@
                 <i data-lucide="database"></i>
                 <span>Verilerim</span>
               </button>
+              <button class="account-menu__item" type="button" data-section="system" id="systemSettingsMenu" hidden>
+                <i data-lucide="settings"></i>
+                <span>Sistem Ayarları</span>
+              </button>
               <button class="account-menu__item" type="button" data-section="pilot" id="pilotMenu" hidden>
                 <i data-lucide="user-plus"></i>
                 <span>Başvurular ve Davetler</span>
+              </button>
+              <button class="account-menu__item" type="button" data-section="users" id="adminUsersMenu" hidden>
+                <i data-lucide="users"></i>
+                <span>Kullanıcı Hesabı Aç</span>
               </button>
             </nav>
             <div class="account-body">
@@ -177,8 +186,8 @@
                 <div class="account-credits__balance">
                   <span>Kalan kontör</span>
                   <strong id="creditBalance">…</strong>
-                  <p>Portal onayı doğrulanan her canlı fatura 1 kontör kullanır.</p>
-                  <p id="creditNegative" hidden>Paket yüklemesi önce eksi bakiyeyi kapatır.</p>
+                  <p>Canlı ortamda GİB Taslağı durumuna geçen her fatura 1 kontör kullanır. GİB test taslakları ücretsizdir.</p>
+                  <p>Yetersiz bakiyeyle canlı taslak gönderimi başlatılamaz.</p>
                 </div>
                 <p class="u-muted" id="creditStatus" role="status"></p>
                 <div class="account-credits__group">
@@ -231,12 +240,22 @@
                 <button class="btn btn--primary" id="exportInvoicesBtn" type="button">Faturaları CSV indir</button>
                 <p id="exportStatus" class="form__status" role="status"></p>
               </section>
+              <section class="account-section" id="sistem-ayarlari" data-section="system" aria-labelledby="systemSettingsHeading" hidden>
+                <h2 id="systemSettingsHeading">Sistem Ayarları</h2>
+                <dl class="account-system" aria-live="polite">
+                  <div><dt>Sunucu ve veritabanı</dt><dd id="systemHealth">Yükleniyor…</dd></div>
+                  <div><dt>GİB ortamı</dt><dd id="systemGibEnvironment">Yükleniyor…</dd></div>
+                  <div><dt>Son yedek</dt><dd id="systemBackupState">Yükleniyor…</dd></div>
+                </dl>
+                <button class="btn" type="button" id="systemBackupButton">Yedek al</button>
+                <p class="form__status" id="systemBackupFeedback" role="status"></p>
+              </section>
               <section class="account-section" data-section="pilot" hidden>
                 <div class="account-pilot__head">
                   <h2>Başvurular ve Davetler</h2>
                   <button class="btn btn--ghost" id="refreshPilot" type="button">Yenile</button>
                 </div>
-                <p class="account-section__lead">Pilot başvurularını inceleyin. Oluşturduğunuz davet bağlantısını başvuru sahibine e-postayla gönderin.</p>
+                <p class="account-section__lead">Pilot başvurusundan hesap açabilir veya davet bağlantısını kopyalayıp başvuru sahibiyle paylaşabilirsiniz.</p>
                 <div class="account-pilot__invite" id="pilotInvitePanel" hidden>
                   <label for="pilotInviteLink">Davet bağlantısı</label>
                   <div class="account-pilot__copy">
@@ -251,6 +270,25 @@
                 <div class="account-pilot__pages" id="pilotPages" hidden>
                   <button class="btn btn--ghost" id="previousPilot" type="button">Önceki</button>
                   <button class="btn btn--ghost" id="nextPilot" type="button">Sonraki</button>
+                </div>
+              </section>
+              <section class="account-section" data-section="users" hidden>
+                <h2>Kullanıcı Hesabı Aç</h2>
+                <p class="account-section__lead">Firma yöneticisi hesabı oluşturun. Kullanıcı, paylaşacağınız tek kullanımlık bağlantıyla kendi parolasını belirler.</p>
+                <form id="adminUserForm" class="account-form">
+                  <label><span>Ad soyad</span><input name="name" autocomplete="off" minlength="2" maxlength="120" required /></label>
+                  <label><span>Kullanıcının e-postası</span><input name="email" type="email" autocomplete="off" maxlength="254" required /></label>
+                  <div class="account-form__actions"><button class="btn btn--primary" type="submit">Hesabı Oluştur</button></div>
+                  <p id="adminUserStatus" class="form__status" role="status"></p>
+                </form>
+                <div class="account-pilot__invite" id="adminUserLinkPanel" hidden>
+                  <label for="adminUserSetupLink">Parola belirleme bağlantısı</label>
+                  <div class="account-pilot__copy">
+                    <input id="adminUserSetupLink" type="url" readonly />
+                    <button class="btn btn--primary" id="copyAdminUserLink" type="button">Bağlantıyı Kopyala</button>
+                  </div>
+                  <p id="adminUserLinkInfo"></p>
+                  <p class="form__status" id="adminUserCopyStatus" role="status"></p>
                 </div>
               </section>
             </div>

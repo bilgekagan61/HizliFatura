@@ -45,7 +45,7 @@ async function createBackupNotification(user, tur, baslik, mesaj) {
       tur,
       baslik,
       mesaj,
-      baglanti: "home.html",
+      baglanti: "account.html#sistem-ayarlari",
     });
   } catch (error) {
     console.error("Yedek bildirimi oluşturulamadı.", error);

@@ -7,9 +7,10 @@
     <title>HızlıFatura | Manuel Fatura</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/manual.css" />
-    <link rel="icon" href="/brand-mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="/images/brand-mark.svg" type="image/svg+xml" />
   </head>
   <body>
+    <a class="skip-link" href="#appMain">??eri?e ge?</a>
     <div class="app">
       <header class="topnav">
         <div class="topnav__start">
@@ -17,14 +18,14 @@
             <i data-lucide="menu"></i>
           </button>
           <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
-            <img class="topnav__mark" src="/brand-mark.svg" width="48" height="36" alt="" />
+            <img class="topnav__mark" src="/images/brand-mark.svg" width="48" height="36" alt="" />
             <span>HızlıFatura</span>
           </a>
           <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
             <a class="topnav__page" href="home.html">Ana Sayfa</a>
-            <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
-            <a class="topnav__page is-active" href="manual.html">Manuel Fatura</a>
-            <a class="topnav__page" href="archive.html">Faturalar</a>
+            <a class="topnav__page topnav__page--shortcut" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page is-active" href="manual.html" aria-current="page">Manuel Fatura</a>
+            <a class="topnav__page topnav__page--shortcut" href="archive.html">Faturalar</a>
             <a class="topnav__page" href="firms.html">Firmalar</a>
             <a class="topnav__page" href="statistics.html">İstatistikler</a>
           </nav>
@@ -57,7 +58,7 @@
           <button class="topnav__logout" type="button" data-logout>Çıkış</button>
         </div>
       </header>
-<main class="app__main">
+<main class="app__main" id="appMain" tabindex="-1">
         <header class="topbar">
           <div>
             <h1>Manuel Fatura</h1>

@@ -11,11 +11,18 @@ import { servePublicSite, validatePublicSiteConfig } from "./server/public-site.
 
 const host = process.env.APP_HOST || "127.0.0.1";
 const port = Number(process.env.PORT || 8787);
-const publicRoot = resolve(process.cwd(), "public");
+const projectRoot = import.meta.dirname;
+const publicRoot = resolve(projectRoot, "public");
+const pagesRoot = resolve(projectRoot, "pages");
+const appPages = new Set(["account", "archive", "bulk", "davet", "firms", "help", "home", "login", "manual", "reset", "statistics"]
+  .map((name) => `/${name}.html`));
+const brandMark = resolve(publicRoot, "images", "brand-mark.svg");
 const extraFiles = new Map([
-  ["/sheet-mapper.mjs", resolve(process.cwd(), "server", "sheet-mapper.mjs")],
-  ["/vendor/html2pdf.js", resolve(process.cwd(), "node_modules", "html2pdf.js", "dist", "html2pdf.bundle.min.js")],
-  ["/vendor/lucide.js", resolve(process.cwd(), "node_modules", "lucide", "dist", "umd", "lucide.min.js")],
+  ["/brand-mark.svg", brandMark],
+  ["/favicon.png", brandMark],
+  ["/sheet-mapper.mjs", resolve(projectRoot, "server", "sheet-mapper.mjs")],
+  ["/vendor/html2pdf.js", resolve(projectRoot, "node_modules", "html2pdf.js", "dist", "html2pdf.bundle.min.js")],
+  ["/vendor/lucide.js", resolve(projectRoot, "node_modules", "lucide", "dist", "umd", "lucide.min.js")],
 ]);
 
 const mimeTypes = {
@@ -37,6 +44,7 @@ function fileForRequest(pathname) {
     return "";
   }
   if (decoded.includes("\0")) return "";
+  if (appPages.has(decoded)) return resolve(pagesRoot, decoded.slice(1));
   const filePath = resolve(publicRoot, `.${decoded}`);
   if (filePath !== publicRoot && !filePath.startsWith(`${publicRoot}${sep}`)) return "";
   return filePath;
@@ -79,7 +87,7 @@ const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url || "/", `http://${host}:${port}`);
     if (await handleApi(request, response, url)) return;
-    if (await servePublicSite(request, response, url, publicRoot)) return;
+    if (await servePublicSite(request, response, url, pagesRoot)) return;
     await serveStatic(url.pathname, request, response);
   } catch (error) {
     console.error('İstek tamamlanamadı.', error.code || error.name);

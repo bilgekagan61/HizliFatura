@@ -25,6 +25,8 @@ const details = {
   paymentTotal: 120,
 };
 
+const accepted = () => new Response(JSON.stringify({ data: "Faturanız başarıyla oluşturulmuştur." }));
+
 test("yeni GİB taslağında ETTN Portal tarafından üretilir", () => {
   const payload = toGibDraftPayload(details);
   assert.equal("faturaUuid" in payload, false);
@@ -47,9 +49,86 @@ test("Portalın ürettiği ETTN yeni listeden doğrulanır", async () => {
       return listCall === 1 ? [] : [createdRecord];
     },
   };
-  const fetchImpl = async () => new Response(JSON.stringify({ data: "Faturanız başarıyla oluşturulmuştur." }), { status: 200 });
-  const result = await createVerifiedGibDraft(client, "TEST", "token", details, { fetchImpl, waitImpl: async () => {} });
+  const result = await createVerifiedGibDraft(client, "TEST", "token", details, { fetchImpl: accepted, waitImpl: async () => {} });
   assert.equal(result.draft.uuid, createdRecord.ettn);
+});
+
+test("Aynı tarihli toplu gönderimde yalnızca ilk taslağın öncesinde liste alınır", async () => {
+  const records = [];
+  let listCalls = 0;
+  const client = {
+    async getAllInvoicesByDateRange() {
+      listCalls += 1;
+      return [...records];
+    },
+  };
+  const fetchImpl = async () => {
+    records.push({ ettn: crypto.randomUUID(), aliciVknTckn: details.taxIDOrTRID, aliciUnvanAdSoyad: "TEST ALICI" });
+    return accepted();
+  };
+  let previousSnapshot;
+  for (let index = 0; index < 20; index += 1) {
+    const result = await createVerifiedGibDraft(client, "TEST", "token", details, { fetchImpl, previousSnapshot });
+    assert.equal(result.draft.uuid, records[index].ettn);
+    previousSnapshot = result.snapshot;
+  }
+  assert.equal(records.length, 20);
+  assert.equal(listCalls, 21);
+});
+
+test("Tarih değiştiğinde veya önceki liste eskidiğinde yeni bir başlangıç listesi alınır", async () => {
+  for (const previousSnapshot of [
+    { date: "25/08/2026", readStartedAt: performance.now() },
+    { date: details.date, readStartedAt: performance.now() - 10_000 },
+  ]) {
+    const calls = [];
+    const record = { ettn: details.uuid, aliciVknTckn: details.taxIDOrTRID, aliciUnvanAdSoyad: "TEST ALICI" };
+    const client = {
+      async getAllInvoicesByDateRange(_token, range) {
+        assert.deepEqual(range, { startDate: details.date, endDate: details.date });
+        calls.push("list");
+        return calls.length === 1 ? [] : [record];
+      },
+    };
+    const fetchImpl = async () => {
+      calls.push("create");
+      return accepted();
+    };
+    const result = await createVerifiedGibDraft(client, "TEST", "token", details, { fetchImpl, previousSnapshot });
+    assert.equal(result.draft.uuid, record.ettn);
+    assert.deepEqual(calls, ["list", "create", "list"]);
+  }
+});
+
+test("Önceki liste kullanıldığında belirsiz ETTN veya yalnızca aynı TC/VKN doğrulanmaz", async () => {
+  const sameBuyer = { ettn: details.uuid, aliciVknTckn: details.taxIDOrTRID, aliciUnvanAdSoyad: "TEST ALICI" };
+  const anotherBuyer = { ...sameBuyer, aliciUnvanAdSoyad: "FARKLI ALICI" };
+  for (const records of [[anotherBuyer], [sameBuyer, { ...sameBuyer, ettn: crypto.randomUUID() }]]) {
+    const client = { async getAllInvoicesByDateRange() { return records; } };
+    const previousSnapshot = { date: details.date, readStartedAt: performance.now(), ids: new Set() };
+    const result = await createVerifiedGibDraft(client, "TEST", "token", details, {
+      previousSnapshot,
+      fetchImpl: accepted,
+      waitImpl: async () => {},
+    });
+    assert.equal(result.draft, null);
+    assert.equal(result.snapshot, undefined);
+  }
+});
+
+test("Başlangıç listesi beklenirken iptal edilen istek Portal'a taslak göndermez", async () => {
+  const controller = new AbortController();
+  const client = {
+    async getAllInvoicesByDateRange() {
+      controller.abort();
+      return [];
+    },
+  };
+  const fetchImpl = async () => assert.fail("Taslak isteği başlamamalı");
+  await assert.rejects(() => createVerifiedGibDraft(client, "TEST", "token", details, {
+    fetchImpl,
+    signal: controller.signal,
+  }), { name: "AbortError" });
 });
 
 test("Portal başarı mesajı vermediğinde taslak reddedilir", async () => {

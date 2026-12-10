@@ -1,7 +1,7 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { pool, query } from "./db.mjs";
-import { createPasswordRecovery } from "./password-recovery.mjs";
+import { createPasswordRecovery, newPasswordLink } from "./password-recovery.mjs";
 import { createRateLimiter, httpError } from './security.mjs';
 export { requestPasswordReset } from "./password-recovery.mjs";
 
@@ -24,6 +24,7 @@ function publicUser(row) {
     name: adSoyad || DISPLAY_NAMES[username] || username || row.eposta || "Kullanıcı",
     role: row.rol_ad,
     roleCode: row.rol_id,
+    onboardingPending: row.baslangic_turu_bekliyor === true,
   };
 }
 
@@ -143,7 +144,8 @@ export async function userFromToken(token) {
     return null;
   }
   const result = await query(`
-    SELECT kullanici.id, kullanici.kullanici_adi, kullanici.eposta, kullanici.ad_soyad, kullanici.rol_id, rol.ad AS rol_ad
+    SELECT kullanici.id, kullanici.kullanici_adi, kullanici.eposta, kullanici.ad_soyad, kullanici.rol_id,
+      kullanici.baslangic_turu_bekliyor, rol.ad AS rol_ad
     FROM kullanici
     JOIN rol ON rol.kod = kullanici.rol_id
     WHERE kullanici.id = $1
@@ -157,6 +159,10 @@ export function invalidateUserSessions(userId) {
   for (const [token, session] of sessions) {
     if (String(session.userId) === String(userId)) sessions.delete(token);
   }
+}
+
+export async function finishOnboarding(userId) {
+  await query('UPDATE kullanici SET baslangic_turu_bekliyor = false WHERE id = $1 AND baslangic_turu_bekliyor', [userId]);
 }
 
 export const { issuePasswordReset, resetPassword } = createPasswordRecovery({
@@ -224,7 +230,8 @@ export async function updateDisplayName(userId, rawName) {
     client.release();
   }
   const result = await query(`
-    SELECT kullanici.id, kullanici.kullanici_adi, kullanici.eposta, kullanici.ad_soyad, kullanici.rol_id, rol.ad AS rol_ad
+    SELECT kullanici.id, kullanici.kullanici_adi, kullanici.eposta, kullanici.ad_soyad, kullanici.rol_id,
+      kullanici.baslangic_turu_bekliyor, rol.ad AS rol_ad
     FROM kullanici
     JOIN rol ON rol.kod = kullanici.rol_id
     WHERE kullanici.id = $1
@@ -235,7 +242,8 @@ export async function updateDisplayName(userId, rawName) {
 export async function authenticate(email, password) {
   const login = String(email || "").trim();
   const result = await query(`
-    SELECT kullanici.id, kullanici.kullanici_adi, kullanici.eposta, kullanici.ad_soyad, kullanici.parola_ozeti, kullanici.rol_id, rol.ad AS rol_ad
+    SELECT kullanici.id, kullanici.kullanici_adi, kullanici.eposta, kullanici.ad_soyad, kullanici.parola_ozeti, kullanici.rol_id,
+      kullanici.baslangic_turu_bekliyor, rol.ad AS rol_ad
     FROM kullanici
     JOIN rol ON rol.kod = kullanici.rol_id
     WHERE lower(kullanici.eposta) = lower($1) OR lower(kullanici.kullanici_adi) = lower($1)
@@ -318,12 +326,47 @@ export async function listUsers(actor) {
     throw error;
   }
   const result = await query(`
-    SELECT kullanici.id, kullanici.kullanici_adi, kullanici.eposta, kullanici.ad_soyad, kullanici.rol_id, rol.ad AS rol_ad
+    SELECT kullanici.id, kullanici.kullanici_adi, kullanici.eposta, kullanici.ad_soyad, kullanici.rol_id,
+      kullanici.baslangic_turu_bekliyor, rol.ad AS rol_ad
     FROM kullanici
     JOIN rol ON rol.kod = kullanici.rol_id
     ORDER BY kullanici.id
   `);
   return result.rows.map(publicUser);
+}
+
+export async function createCustomerAccount(actor, input) {
+  if (actor.roleCode !== 'sistem_yoneticisi') throw httpError(403, 'Kullanıcı hesabını yalnızca sistem yöneticisi açabilir.');
+  const name = typeof input.name === 'string' ? input.name.trim().replace(/\s+/g, ' ') : '';
+  const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+  if (name.length < 2 || name.length > 120) throw httpError(400, 'Ad soyad 2 ile 120 karakter arasında olmalıdır.');
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, 'Geçerli bir e-posta adresi girin.');
+  const { digest, resetPath } = newPasswordLink();
+  const unavailablePassword = await hashPassword(randomBytes(32).toString('base64url'));
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Use the same lock order as invite acceptance.
+    await client.query('SELECT id FROM pilot_basvuru WHERE eposta = $1 FOR UPDATE', [email]);
+    const { rows: [created] } = await client.query(`
+      INSERT INTO kullanici (eposta, ad_soyad, rol_id, parola_ozeti, sifre_sifirlama_jetonu, sifre_sifirlama_bitis, baslangic_turu_bekliyor)
+      SELECT $1, $2, 'firma_yoneticisi', $3, $4, now() + interval '48 hours', true
+      WHERE NOT EXISTS (SELECT 1 FROM kullanici WHERE lower(eposta) = $1 OR lower(kullanici_adi) = $1)
+      ON CONFLICT DO NOTHING RETURNING id, sifre_sifirlama_bitis
+    `, [email, name, unavailablePassword, digest]);
+    if (!created) throw httpError(409, 'Bu e-posta adresi zaten bir kullanıcı hesabında kayıtlı.');
+    await client.query(`UPDATE pilot_basvuru SET hesap_id = $2, davet_ozeti = NULL, davet_bitis = NULL
+      WHERE eposta = $1 AND hesap_id IS NULL`, [email, created.id]);
+    await client.query(`INSERT INTO islem_kaydi (kullanici_id, islem, varlik_turu, varlik_id, sonuc, ozet)
+      VALUES ($1, 'kullanici_hesabi_ac', 'kullanici', $2, 'basarili', 'Firma yöneticisi hesabı oluşturuldu.')`, [actor.id, created.id]);
+    await client.query('COMMIT');
+    return { email, resetPath, expiresAt: created.sifre_sifirlama_bitis };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export function readCookie(request, name) {

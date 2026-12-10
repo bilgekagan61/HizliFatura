@@ -12,6 +12,10 @@ const STATUS_TO_CODE = {
 
 const CODE_TO_STATUS = Object.fromEntries(Object.entries(STATUS_TO_CODE).map(([label, code]) => [code, label]));
 
+export function isInvoiceStatusCode(code) {
+  return Object.hasOwn(CODE_TO_STATUS, code);
+}
+
 function trimmed(value) {
   const text = String(value ?? "").replace(/\s+/g, " ").trim();
   return text || null;
@@ -40,6 +44,10 @@ function asDate(value) {
   }
   const text = String(value ?? "").slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+}
+
+export function localInvoiceNumber(id, date) {
+  return `YRL${asDate(date)?.slice(0, 4) || new Date().getFullYear()}${String(id).padStart(9, "0")}`;
 }
 
 export function sourceCode(invoice) {
@@ -247,7 +255,7 @@ export function fromDatabaseInvoice(row) {
     salesChannel: row.satis_kanali || "",
     warnings,
     uuid: row.istek_anahtari,
-    localNo: `YRL${issueDate.slice(0, 4) || new Date().getFullYear()}${id.padStart(9, "0")}`,
+    localNo: localInvoiceNumber(id, issueDate),
     officialNo: row.resmi_belge_no || "",
     gibStatus: row.gib_islem_sonucu || "",
     gibUuid: row.portal_fatura_id || "",

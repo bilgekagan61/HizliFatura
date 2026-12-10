@@ -13,7 +13,7 @@ export async function createPilotApplication(input) {
     throw httpError(400, 'Ad soyad ve firma adını girin.');
   }
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw httpError(400, 'Geçerli bir iş e-postası girin.');
+    throw httpError(400, 'Geçerli bir iletişim e-postası girin.');
   }
   await query(`
     INSERT INTO pilot_basvuru (ad_soyad, firma_adi, eposta)
@@ -109,8 +109,8 @@ export async function acceptPilotInvite(token, password) {
       WHERE davet_ozeti = $1 AND davet_bitis > now() AND hesap_id IS NULL
       FOR UPDATE
     ), created AS (
-      INSERT INTO kullanici (eposta, ad_soyad, parola_ozeti, rol_id)
-      SELECT e.eposta, e.ad_soyad, $2, 'firma_yoneticisi'
+      INSERT INTO kullanici (eposta, ad_soyad, parola_ozeti, rol_id, baslangic_turu_bekliyor)
+      SELECT e.eposta, e.ad_soyad, $2, 'firma_yoneticisi', true
       FROM eligible e
       WHERE NOT EXISTS (SELECT 1 FROM kullanici WHERE lower(eposta) = e.eposta OR lower(kullanici_adi) = e.eposta)
       ON CONFLICT DO NOTHING

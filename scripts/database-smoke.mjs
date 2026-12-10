@@ -6,6 +6,8 @@ import { createServer } from 'node:http';
 import { pool } from '../server/db.mjs';
 import { createSession, destroySession, hashPassword } from '../server/accounts.mjs';
 import { handleApi } from '../server/api.mjs';
+import { releaseGibCredit, reserveGibCredit } from '../server/credits.mjs';
+import { markInvoiceGib, recordOfficialInvoice } from '../server/records.mjs';
 
 const port = '18787';
 const base = `http://127.0.0.1:${port}`;
@@ -71,10 +73,44 @@ async function checkPilotFlow(apiBase, db, admin, member) {
   assert.equal(user.name, lead.name);
   assert.equal(user.email, lead.email);
   assert.equal(user.roleCode, 'firma_yoneticisi');
+  assert.equal(user.onboardingPending, true);
   const cookie = response.headers.get('set-cookie').split(';')[0];
   const firms = await fetch(apiBase + '/api/firmalar', { headers: { Cookie: cookie } });
   assert.deepEqual(await firms.json(), { firms: [] });
   destroySession(decodeURIComponent(cookie.slice('hf_session='.length)));
+
+  const customer = { name: 'Yönetici Kaydı', firm: 'Örnek Firma', email: 'manual-account@example.invalid' };
+  await request('/api/pilot-basvurular', 202, customer);
+  await member('/api/kullanicilar', 403, 'POST', customer);
+  const direct = await admin('/api/kullanicilar', 201, 'POST', { ...customer, roleCode: 'sistem_yoneticisi' });
+  await admin('/api/kullanicilar', 409, 'POST', { ...customer, email: customer.email.toUpperCase() });
+  const userList = await admin('/api/kullanicilar');
+  assert.equal(userList.users.find((account) => account.email === customer.email).roleCode, 'firma_yoneticisi');
+  const allLeads = await admin(adminPath);
+  assert.equal(allLeads.applications.find((lead) => lead.email === customer.email).status, 'activated');
+  const setupToken = new URL(direct.resetPath, apiBase).hash.slice('#token='.length);
+  await request('/api/oturum/sifre-sifirla', 200, { token: setupToken, newPassword: password });
+  await request('/api/oturum/sifre-sifirla', 400, { token: setupToken, newPassword: password });
+  const customerLogin = await request('/api/oturum', 200, { email: customer.email, password });
+  const customerToken = customerLogin.headers.get('set-cookie').split(';')[0];
+  const { user: newUser } = await customerLogin.json();
+  assert.equal(newUser.roleCode, 'firma_yoneticisi');
+  assert.equal(newUser.onboardingPending, true);
+  const initialFirms = await fetch(apiBase + '/api/firmalar', { headers: { Cookie: customerToken } });
+  assert.deepEqual(await initialFirms.json(), { firms: [] });
+  const tourPath = '/api/hesap/baslangic-turu';
+  await request(tourPath, 401, {});
+  const tourHeaders = { Cookie: customerToken, Origin: apiBase, 'X-HF-Request': '1' };
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const completed = await fetch(apiBase + tourPath, { method: 'POST', headers: tourHeaders });
+    assert.equal(completed.status, 200);
+    assert.deepEqual(await completed.json(), { onboardingPending: false });
+  }
+  const completedUser = await fetch(apiBase + '/api/oturum', { headers: { Cookie: customerToken } });
+  assert.equal((await completedUser.json()).user.onboardingPending, false);
+  const { rows: stillPending } = await db.query('SELECT baslangic_turu_bekliyor FROM kullanici WHERE id = $1', [user.id]);
+  assert.equal(stillPending[0].baslangic_turu_bekliyor, true);
+  destroySession(decodeURIComponent(customerToken.slice('hf_session='.length)));
 }
 
 async function checkFirmIsolation(apiBase) {
@@ -85,7 +121,7 @@ async function checkFirmIsolation(apiBase) {
   try {
     // Route only this process to private tables. API transactions can commit
     // without modifying any real rows or advancing the public sequences.
-    for (const table of ['kullanici', 'firma', 'firma_kullanici', 'firma_fatura_alani', 'fatura', 'fatura_uyari', 'aktarim', 'islem_kaydi', 'bildirim', 'pilot_basvuru']) {
+    for (const table of ['kullanici', 'firma', 'firma_kullanici', 'firma_fatura_alani', 'fatura', 'fatura_uyari', 'aktarim', 'islem_kaydi', 'bildirim', 'pilot_basvuru', 'kontor_paket_talebi', 'kontor_hareket', 'kontor_rezervasyon']) {
       await db.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING ALL)`);
     }
     const password = await hashPassword('private-smoke-test-password');
@@ -111,6 +147,7 @@ async function checkFirmIsolation(apiBase) {
         return response.json();
       };
     });
+    assert.equal((await a('/api/oturum')).user.onboardingPending, false);
     const newFirm = (name, vkn) => ({ name, title: name, vkn, taxOffice: 'Test' });
     const { firm: first } = await a('/api/firmalar', 201, 'POST', newFirm('Örnek A', '0000000001'));
     const { firm: second } = await a('/api/firmalar', 201, 'POST', newFirm('Örnek B', '0000000002'));
@@ -143,6 +180,9 @@ async function checkFirmIsolation(apiBase) {
     assert.equal((await a(`/api/faturalar/ozet?tarih=${date}`)).today, 3);
     const statistics = `/api/istatistik?baslangic=${date}&bitis=${date}&durum=tumu`;
     assert.equal((await a(`${statistics}&firmaId=${foreign.id}`)).totalCount, 0);
+    const firmStatistics = `/api/istatistik?baslangic=${date}&bitis=${date}&gorunum=firma`;
+    assert.deepEqual((await a(`${firmStatistics}&firmaId=${foreign.id}`)).firms, []);
+    assert.deepEqual((await b(firmStatistics)).firms.map((firm) => firm.id), [foreign.id]);
     await a(`/api/faturalar/${other.id}`, 404);
     await b(`/api/faturalar/${unassigned.id}`, 404);
     await a(`/api/faturalar/${other.id}`, 404, 'PUT', ownDraft);
@@ -152,6 +192,57 @@ async function checkFirmIsolation(apiBase) {
     assert.equal(moved.issuerKey, second.id);
     await b(`/api/faturalar/${other.id}`, 200, 'DELETE');
     assert.equal((await a('/api/faturalar')).invoices.length, 3);
+    const creditPath = '/api/kontor';
+    await db.query("UPDATE fatura SET durum_kod = 'hazir' WHERE id = ANY($1::bigint[])", [[own.id, another.id]]);
+    const userId = users[0].id;
+    await assert.rejects(reserveGibCredit(userId, own.id, second.id), { statusCode: 402 });
+    await db.query(`WITH seed AS (INSERT INTO kontor_paket_talebi (kullanici_id, paket, adet, durum)
+      VALUES ($1, 'test', 1, 'onaylandi') RETURNING id)
+      INSERT INTO kontor_hareket (kullanici_id, miktar, paket_talebi_id) SELECT $1, 1, id FROM seed`, [userId]);
+    const firstHold = await reserveGibCredit(userId, own.id, second.id);
+    await assert.rejects(reserveGibCredit(userId, another.id, second.id), { statusCode: 402 });
+    await releaseGibCredit(userId, own.id, firstHold);
+    const hold = await reserveGibCredit(userId, own.id, second.id);
+    const ettn = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const patch = { code: 'gib_taslagi', environment: 'PROD', portalId: ettn, message: 'Test Portal taslağı oluşturuldu', ok: true,
+      creditReservation: hold };
+    assert.deepEqual(await markInvoiceGib(users[0], own.id, second.id, patch), { charged: true });
+    assert.equal((await a(creditPath)).balance, 0);
+    await assert.rejects(reserveGibCredit(userId, another.id, second.id), { statusCode: 402 });
+    await assert.rejects(markInvoiceGib(users[0], own.id, second.id, patch), { statusCode: 409 });
+    await markInvoiceGib(users[0], another.id, second.id, {
+      ...patch, code: 'gib_test_taslagi', environment: 'TEST', portalId: 'aaaaaaaa-bbbb-4ccc-8ddd-000000000000',
+    });
+    const { balance, movements } = await a(`${creditPath}?detay=1`);
+    assert.equal(balance, 0);
+    assert.deepEqual(movements.map(({ delta, localNumber }) => [delta, localNumber]), [[-1, own.localNo], [1, null]]);
+    assert.equal((await b(creditPath)).balance, 0);
+    const { invoice: portalDraft } = await a(`/api/faturalar/${own.id}`);
+    assert.equal(portalDraft.status, 'GİB Taslağı');
+    const documentNumber = 'ABC2026000000001';
+    assert.deepEqual(await recordOfficialInvoice(portalDraft, documentNumber), { charged: false, documentNumber });
+    assert.equal((await a(creditPath)).balance, 0);
+    const { invoices: [ready, review, portalReview] } = await a('/api/faturalar', 201, 'POST', {
+      invoices: [draft(first.id, 'Alfa'), draft(first.id, 'Beta'), draft(first.id, 'Gama')],
+    });
+    await db.query("UPDATE fatura SET durum_kod = 'hazir' WHERE id = ANY($1::bigint[])", [[ready.id, portalReview.id]]);
+    await db.query("UPDATE fatura SET durum_kod = 'kontrol' WHERE id = $1", [review.id]);
+    await markInvoiceGib(users[0], portalReview.id, first.id, {
+      code: 'gib_kontrol', environment: 'PROD', message: 'Test kaydı', ok: false,
+    });
+    const distribution = await a(firmStatistics);
+    assert.equal(distribution.totalCount, 5);
+    assert.equal(distribution.totalAmount, 600);
+    assert.deepEqual(distribution.firms.map((firm) => firm.id), [first.id, second.id, null]);
+    const filtered = await a(`${firmStatistics}&firmaId=${first.id}`);
+    assert.deepEqual(filtered.firms[0].statuses.toSorted((left, right) => left.code.localeCompare(right.code)), [
+      { code: 'hazir', count: 1, amount: 120 }, { code: 'kontrol', count: 2, amount: 240 },
+    ]);
+    assert.equal(filtered.totalCount, 3);
+    assert.deepEqual(distribution.firms[1].statuses, [{ code: 'resmi_kesildi', count: 1, amount: 120 }]);
+    const { request: packageRequest } = await a(`${creditPath}/talepler`, 201, 'POST', { packageCode: 'baslangic' });
+    await a(`${creditPath}/talepler/${packageRequest.id}/karar`, 200, 'POST', { decision: 'onay' });
+    assert.equal((await a(creditPath)).balance, 100);
     await checkPilotFlow(apiBase, db, a, b);
   } finally {
     for (const token of tokens) destroySession(token);
@@ -174,9 +265,16 @@ try {
   for (let i = 0; i < 100 && !started && child.exitCode === null; i++) await delay(200);
   assert(started, 'Application startup failed');
   stage = 'pages';
-  for (const path of ['/', '/kvkk', '/gizlilik', '/cerezler', '/iletisim', '/robots.txt', '/favicon.png',
-    '/api/health', '/login.html', '/davet.html', '/js/login.js', '/statistics.html', '/css/statistics.css', '/js/statistics.js']) {
+  const screens = ['account', 'archive', 'bulk', 'davet', 'firms', 'help', 'home', 'login', 'manual', 'reset', 'statistics'];
+  for (const path of [
+    '/', '/kvkk', '/gizlilik', '/cerezler', '/iletisim', '/robots.txt', '/api/health',
+    ...screens.map((name) => `/${name}.html`),
+    '/images/brand-mark.svg', '/brand-mark.svg', '/favicon.png', '/js/login.js', '/css/statistics.css', '/js/statistics.js',
+  ]) {
     assert.equal((await fetch(base + path)).status, 200, path);
+  }
+  for (const path of ['/layout.html', '/kvkk.html', '/pages/home.html']) {
+    assert.equal((await fetch(base + path)).status, 404, path);
   }
   const asset = await fetch(base + '/vendor/lucide.js');
   const etag = asset.headers.get('etag');
@@ -243,9 +341,10 @@ try {
   }
   stage = 'firm-isolation-and-pilot';
   await checkFirmIsolation(apiBase);
-  console.log(JSON.stringify({ startup: true, pages: true, authenticatedReads: true, writePermissions: true, firmIsolation: true, pilotFlow: true, persistedTestChanges: false }));
+  console.log(JSON.stringify({ startup: true, pages: true, authenticatedReads: true, writePermissions: true, firmIsolation: true, creditFlow: true, pilotFlow: true, persistedTestChanges: false }));
 } catch (error) {
-  console.error(JSON.stringify({ failedStage: stage, code: error.code, ...(error.code === 'ERR_ASSERTION' ? { assertion: error.message } : {}) }));
+  console.error(JSON.stringify({ failedStage: stage, name: error.name, code: error.code, status: error.statusCode,
+    source: error.stack?.split('\n').slice(1, 4), ...(error.code === 'ERR_ASSERTION' ? { assertion: error.message } : {}) }));
   process.exitCode = 1;
 } finally {
   if (api) { api.closeAllConnections(); await new Promise(resolve => api.close(resolve)); }

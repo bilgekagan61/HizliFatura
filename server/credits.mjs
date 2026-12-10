@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { pool, query } from './db.mjs';
+import { firmAccess } from './firm-access.mjs';
+import { localInvoiceNumber } from './record-map.mjs';
 import { httpError } from './security.mjs';
 
 export const CREDIT_PACKAGES = [
@@ -33,7 +36,7 @@ export async function getCreditAccount(user, detailed) {
   if (!detailed) return { balance };
   const [requests, movements, pending] = await Promise.all([
     query(`SELECT * FROM kontor_paket_talebi WHERE kullanici_id = $1 ORDER BY id DESC LIMIT 20`, [user.id]),
-    query(`SELECT h.miktar, h.olusturulma, f.resmi_belge_no, t.paket
+    query(`SELECT h.miktar, h.olusturulma, h.fatura_id, f.fatura_tarihi, f.resmi_belge_no, t.paket
       FROM kontor_hareket h LEFT JOIN fatura f ON f.id = h.fatura_id
       LEFT JOIN kontor_paket_talebi t ON t.id = h.paket_talebi_id
       WHERE h.kullanici_id = $1 ORDER BY h.id DESC LIMIT 30`, [user.id]),
@@ -41,7 +44,10 @@ export async function getCreditAccount(user, detailed) {
       JOIN kullanici k ON k.id = t.kullanici_id WHERE t.durum = 'bekliyor' ORDER BY t.id LIMIT 100`) : null,
   ]);
   return { balance, packages: CREDIT_PACKAGES, requests: requests.rows.map(packageView),
-    movements: movements.rows.map((row) => ({ delta: row.miktar, date: row.olusturulma, documentNumber: row.resmi_belge_no, packageCode: row.paket })),
+    movements: movements.rows.map((row) => ({
+      delta: row.miktar, date: row.olusturulma, documentNumber: row.resmi_belge_no, packageCode: row.paket,
+      localNumber: row.fatura_id ? localInvoiceNumber(row.fatura_id, row.fatura_tarihi) : null,
+    })),
     ...(pending ? { pending: pending.rows.map(packageView) } : {}) };
 }
 
@@ -73,21 +79,51 @@ export async function decideCreditPackage(user, id, decision) {
   });
 }
 
-export async function recordOfficialInvoice(invoice, documentNumber) {
+async function availableCredits(client, userId) {
+  const { rows: [row] } = await client.query(`SELECT
+    (SELECT coalesce(sum(miktar), 0) FROM kontor_hareket WHERE kullanici_id = $1)
+    - (SELECT count(*) FROM kontor_rezervasyon WHERE kullanici_id = $1 AND bitis > now()) AS available`, [userId]);
+  return Number(row.available);
+}
+
+function insufficientCredits(required) {
+  return httpError(402, `Bu gönderim için ${required} kullanılabilir kontör gerekli. Hesabım → Kontörlerim bölümünden paket talep edin.`);
+}
+
+export async function assertGibCredits(userId, required) {
+  if (await availableCredits(pool, userId) < required) throw insufficientCredits(required);
+}
+
+async function lockCreditAccount(client, userId) {
+  await client.query('SELECT id FROM kullanici WHERE id = $1 FOR NO KEY UPDATE', [userId]);
+}
+
+export async function reserveGibCredit(userId, invoiceId, firmId) {
+  const key = randomUUID();
   return transaction(async (client) => {
-    const result = await client.query(`SELECT durum_kod, gib_ortam, portal_fatura_id, resmi_belge_no, kesen_firma_id,
-      gib_gonderen_kullanici_id FROM fatura WHERE id = $1 FOR UPDATE`, [invoice.id]);
-    const row = result.rows[0];
-    const ettn = String(invoice.gibUuid || '').toLowerCase();
-    if (!row || row.gib_ortam !== 'canli' || String(row.portal_fatura_id).toLowerCase() !== ettn
-      || String(row.kesen_firma_id) !== invoice.issuerKey) throw httpError(409, 'Faturanın Portal bilgileri değişti. Listeyi yenileyin.');
-    if (row.durum_kod === 'resmi_kesildi') return { charged: false, documentNumber: row.resmi_belge_no };
-    if (row.durum_kod !== 'gib_taslagi' || !row.gib_gonderen_kullanici_id) throw httpError(409, 'Bu kayda ait canlı gönderim hesabı bulunamadı.');
-    const created = await client.query(`INSERT INTO kontor_hareket (kullanici_id, miktar, fatura_id, portal_ettn)
-      VALUES ($1, -1, $2, $3) ON CONFLICT DO NOTHING RETURNING id`, [row.gib_gonderen_kullanici_id, invoice.id, ettn]);
-    if (!created.rowCount) throw httpError(409, 'Bu Portal belgesi daha önce başka bir kayıtla eşleştirildi.');
-    await client.query(`UPDATE fatura SET durum_kod = 'resmi_kesildi', resmi_belge_no = $2,
-      gib_islem_sonucu = 'Portal resmi onayı doğrulandı', guncellenme = now() WHERE id = $1`, [invoice.id, documentNumber]);
-    return { charged: true, documentNumber };
+    await lockCreditAccount(client, userId);
+    if (await availableCredits(client, userId) < 1) throw insufficientCredits(1);
+    const saved = await client.query(`INSERT INTO kontor_rezervasyon (fatura_id, kullanici_id, anahtar, bitis)
+      SELECT f.id, $1, $4, now() + interval '3 minutes' FROM fatura f
+      WHERE f.id = $2 AND f.kesen_firma_id = $3 AND f.durum_kod = 'hazir' AND ${firmAccess('f.kesen_firma_id', '$1')}
+      ON CONFLICT (fatura_id) DO UPDATE SET kullanici_id = EXCLUDED.kullanici_id, anahtar = EXCLUDED.anahtar, bitis = EXCLUDED.bitis
+      WHERE kontor_rezervasyon.bitis <= now()`, [userId, invoiceId, firmId, key]);
+    if (!saved.rowCount) throw httpError(409, 'Fatura artık hazır değil veya başka bir gönderimde işleniyor.');
+    return key;
   });
+}
+
+export async function releaseGibCredit(userId, invoiceId, key) {
+  await query('DELETE FROM kontor_rezervasyon WHERE kullanici_id = $1 AND fatura_id = $2 AND anahtar = $3', [userId, invoiceId, key]);
+}
+
+export async function chargeGibDraft(client, userId, invoiceId, portalId, key) {
+  await lockCreditAccount(client, userId);
+  const consumed = await client.query(`DELETE FROM kontor_rezervasyon
+    WHERE kullanici_id = $1 AND fatura_id = $2 AND anahtar = $3 AND bitis > now()`, [userId, invoiceId, key]);
+  if (!consumed.rowCount) throw httpError(409, 'Kontör ayırma süresi doldu. Tekrar göndermeden önce Portalı kontrol edin.');
+  const created = await client.query(`INSERT INTO kontor_hareket (kullanici_id, miktar, fatura_id, portal_ettn)
+    SELECT $1, -1, $2, $3 WHERE (SELECT coalesce(sum(miktar), 0) FROM kontor_hareket WHERE kullanici_id = $1) >= 1
+    ON CONFLICT DO NOTHING RETURNING id`, [userId, invoiceId, portalId.toLowerCase()]);
+  if (!created.rowCount) throw httpError(409, 'Bu fatura veya Portal belgesi için kontör hareketi zaten kaydedilmiş.');
 }

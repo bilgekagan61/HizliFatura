@@ -55,7 +55,7 @@ form?.addEventListener('submit', async (event) => {
       body: JSON.stringify(Object.fromEntries(new FormData(form))),
     });
     form.reset();
-    status.textContent = 'Başvurunuz alındı. Erişim durumuyla ilgili size e-postayla ulaşacağız.';
+    status.textContent = 'Başvurunuz alındı ve yönetici incelemesine iletildi.';
   } catch (error) {
     status.classList.add('is-error');
     status.textContent = error.message;

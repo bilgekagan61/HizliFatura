@@ -1,10 +1,11 @@
 import { query, pool } from "./db.mjs";
+import { chargeGibDraft } from "./credits.mjs";
 import { fieldRulesForFirm } from "./fields.mjs";
 import { firmAccess, invoiceAccess } from "./firm-access.mjs";
 import { createNotification } from "./notifications.mjs";
 import { seedDefaultFields } from "./schema.mjs";
 import { applyInvoiceFields, fieldRulesOf, fieldsFromRows } from "../public/js/fields.js";
-import { fromDatabaseFirm, fromDatabaseInvoice, sourceTypeFromCode, toDatabaseInvoice, validateFirmInput } from "./record-map.mjs";
+import { fromDatabaseFirm, fromDatabaseInvoice, isInvoiceStatusCode, sourceTypeFromCode, toDatabaseInvoice, validateFirmInput } from "./record-map.mjs";
 
 const invoiceSelect = `
   SELECT
@@ -308,13 +309,45 @@ function resolveStatisticRange(url) {
   return { start, end, bucket: bucketForSpan(start, end) };
 }
 
+const FIRM_STATUSES = ["kontrol", "hazir", "gib_taslagi", "resmi_kesildi"];
+
+async function invoiceStatisticsByFirm(user, { start, end }, firmId) {
+  const { rows } = await query(`
+    SELECT f.kesen_firma_id AS firma_id, COALESCE(firma.kisa_ad, 'Firması seçilmemiş') AS firma_adi,
+           CASE WHEN f.durum_kod = 'gib_kontrol' THEN 'kontrol' ELSE f.durum_kod END AS durum,
+           count(*)::int AS adet,
+           COALESCE(sum(COALESCE(f.odenecek_toplam, f.tutar)), 0)::float8 AS tutar
+    FROM fatura f LEFT JOIN firma ON firma.id = f.kesen_firma_id
+    WHERE ${invoiceAccess("$5")}
+      AND f.fatura_tarihi BETWEEN $1::date AND $2::date
+      AND ($3::bigint IS NULL OR f.kesen_firma_id = $3)
+      AND f.durum_kod = ANY($4::text[])
+    GROUP BY f.kesen_firma_id, firma.kisa_ad, durum
+    ORDER BY f.kesen_firma_id IS NULL, firma.kisa_ad, f.kesen_firma_id
+  `, [start, end, firmId, [...FIRM_STATUSES, "gib_kontrol"], user.id]);
+
+  const groups = new Map();
+  for (const row of rows) {
+    if (!groups.has(row.firma_id)) groups.set(row.firma_id, { id: row.firma_id, name: row.firma_adi, statuses: [] });
+    groups.get(row.firma_id).statuses.push({ code: row.durum, count: row.adet, amount: row.tutar });
+  }
+  const firms = [...groups.values()].map((firm) => ({ ...firm, ...summarize(firm.statuses) }));
+  return {
+    start,
+    end,
+    firms,
+    ...summarize(firms.flatMap((firm) => firm.statuses)),
+  };
+}
+
 export async function invoiceStatistics(user, url) {
   const range = resolveStatisticRange(url);
+  const { firmId } = invoiceFilters(url);
+  if (url.searchParams.get("gorunum") === "firma") return invoiceStatisticsByFirm(user, range, firmId);
+
   const trunc = { gun: "day", ay: "month", yil: "year" }[range.bucket];
   const status = String(url.searchParams.get("durum") || "");
   if (status && status !== "tumu" && !ALL_STATUSES.includes(status)) throw httpError(400, "Durum tanınmıyor.");
-  const firmParam = url.searchParams.get("firmaId");
-  const firmId = /^\d+$/.test(firmParam || "") ? firmParam : null;
   const statuses = status === "tumu" ? ALL_STATUSES : status ? [status] : ISSUED_STATUSES;
   const result = await query(`
     SELECT durum_kod,
@@ -360,12 +393,14 @@ export async function invoiceStatistics(user, url) {
 
 export async function listInvoices(user, url) {
   const filters = invoiceFilters(url);
+  const status = url.searchParams.get("durum");
   const result = await query(`
     ${invoiceSelect}
     WHERE ${invoiceAccess("$5")}
       AND ($1::date IS NULL OR f.fatura_tarihi >= $1)
       AND ($2::date IS NULL OR f.fatura_tarihi <= $2)
       AND ($3::bigint IS NULL OR f.kesen_firma_id = $3)
+      AND ($6::text IS NULL OR f.durum_kod = $6)
       AND (
         $4::text IS NULL
         OR EXISTS (
@@ -378,7 +413,7 @@ export async function listInvoices(user, url) {
       )
     GROUP BY f.id, firma.id
     ORDER BY f.fatura_tarihi DESC, f.id DESC
-  `, [filters.start, filters.end, filters.firmId, filters.search, user.id]);
+  `, [filters.start, filters.end, filters.firmId, filters.search, user.id, isInvoiceStatusCode(status) ? status : null]);
   return result.rows.map(fromDatabaseInvoice);
 }
 
@@ -662,10 +697,12 @@ export async function markInvoiceGib(user, id, firmId, patch) {
   if (patch.code === "gib_test_taslagi" && environment !== "test") {
     throw httpError(400, "Test taslağı yalnız test ortamında kaydedilir.");
   }
-  if (patch.code === "gib_taslagi" && environment !== "canli") {
-    throw httpError(400, "Canlı taslak yalnız canlı ortamda kaydedilir.");
+  const liveDraft = patch.code === "gib_taslagi";
+  if (liveDraft && (environment !== "canli" || !patch.ok || !portalId)) {
+    throw httpError(400, "Canlı taslak için doğrulanmış Portal kaydı gerekli.");
   }
-  await withTransaction(async (client) => {
+  return withTransaction(async (client) => {
+    if (liveDraft) await chargeGibDraft(client, user.id, id, portalId, patch.creditReservation);
     const updated = await client.query(`
       UPDATE fatura SET
         durum_kod = $2,
@@ -675,15 +712,31 @@ export async function markInvoiceGib(user, id, firmId, patch) {
         gib_gonderim_zamani = now(),
         gib_gonderen_kullanici_id = $6,
         guncellenme = now()
-      WHERE id = $1 AND kesen_firma_id = $7 AND durum_kod <> 'resmi_kesildi'
+      WHERE id = $1 AND kesen_firma_id = $7 AND durum_kod = 'hazir'
         AND ${firmAccess("fatura.kesen_firma_id", "$6")}
     `, [id, patch.code, environment, portalId, message, user.id, firmId]);
-    if (!updated.rowCount) throw httpError(404, "Fatura bulunamadı.");
+    if (!updated.rowCount) throw httpError(409, "Fatura artık Hazır durumunda değil. Listeyi yenileyin.");
     await client.query(`
       INSERT INTO islem_kaydi (kullanici_id, firma_id, islem, varlik_turu, varlik_id, sonuc, ozet)
       SELECT $1, kesen_firma_id, 'gib_taslak', 'fatura', $2, $3, $4
       FROM fatura
       WHERE id = $2
     `, [user.id, id, patch.ok ? "basarili" : "hata", message || "GİB taslak sonucu kaydedildi."]);
+    return { charged: liveDraft };
+  });
+}
+
+export async function recordOfficialInvoice(invoice, documentNumber) {
+  return withTransaction(async (client) => {
+    const { rows: [row] } = await client.query(`SELECT durum_kod, gib_ortam, portal_fatura_id, resmi_belge_no,
+      kesen_firma_id FROM fatura WHERE id = $1 FOR UPDATE`, [invoice.id]);
+    const ettn = String(invoice.gibUuid || '').toLowerCase();
+    if (!row || !ettn || row.gib_ortam !== 'canli' || String(row.portal_fatura_id).toLowerCase() !== ettn
+      || String(row.kesen_firma_id) !== invoice.issuerKey) throw httpError(409, 'Faturanın Portal bilgileri değişti. Listeyi yenileyin.');
+    if (row.durum_kod === 'resmi_kesildi') return { charged: false, documentNumber: row.resmi_belge_no };
+    if (row.durum_kod !== 'gib_taslagi') throw httpError(409, 'Bu kayıt canlı Portal taslağı değil.');
+    await client.query(`UPDATE fatura SET durum_kod = 'resmi_kesildi', resmi_belge_no = $2,
+      gib_islem_sonucu = 'Portal resmi onayı doğrulandı', guncellenme = now() WHERE id = $1`, [invoice.id, documentNumber]);
+    return { charged: false, documentNumber };
   });
 }

@@ -8,9 +8,11 @@ import {
   canWrite,
   changePassword,
   clearSessionCookie,
+  createCustomerAccount,
   updateDisplayName,
   createSession,
   destroySession,
+  finishOnboarding,
   listUsers,
   listActiveSessions,
   revokeUserSession,
@@ -23,7 +25,7 @@ import {
   userFromToken,
 } from "./accounts.mjs";
 import { createBackup, latestBackup } from "./backup.mjs";
-import { decideCreditPackage, getCreditAccount, recordOfficialInvoice, requestCreditPackage } from './credits.mjs';
+import { assertGibCredits, decideCreditPackage, getCreditAccount, releaseGibCredit, requestCreditPackage, reserveGibCredit } from './credits.mjs';
 import { fieldRulesForFirm, saveFirmFields } from "./fields.mjs";
 import { createNotification, listNotifications, markAllNotificationsRead, markNotificationRead } from "./notifications.mjs";
 import { blankClosedFields } from "../public/js/fields.js";
@@ -41,6 +43,7 @@ import {
   listInvoices,
   listUserActions,
   markInvoiceGib,
+  recordOfficialInvoice,
   updateFirm,
   updateInvoice,
 } from "./records.mjs";
@@ -193,9 +196,10 @@ async function handleGibDrafts(request, response, user) {
       sendJson(response, 404, { error: "Faturayı kesen firma bulunamadı." });
       return;
     }
-    const fieldRules = await fieldRulesForFirm(firm.id);
-
-    const loadedInvoices = await getInvoicesByIds(user, invoiceIds);
+    const [fieldRules, loadedInvoices] = await Promise.all([
+      fieldRulesForFirm(firm.id),
+      getInvoicesByIds(user, invoiceIds),
+    ]);
     const invoices = invoiceIds.map((id) => loadedInvoices.find((invoice) => invoice.id === id)).filter(Boolean);
     if (invoices.length !== invoiceIds.length) {
       sendJson(response, 404, { error: "Seçilen faturalardan biri bulunamadı." });
@@ -212,6 +216,7 @@ async function handleGibDrafts(request, response, user) {
       return;
     }
 
+    if (gibEnvironment === 'PROD') await assertGibCredits(user.id, preparedInvoices.length);
     if (!allowGibAttempt(user.id)) {
       return sendJson(response, 429, { error: "Çok fazla bağlantı denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
     }
@@ -229,9 +234,19 @@ async function handleGibDrafts(request, response, user) {
     }
 
     const results = [];
+    let previousSnapshot;
     for (const invoice of preparedInvoices) {
+      let creditReservation;
+      const baseline = previousSnapshot;
+      previousSnapshot = undefined;
+      const controller = new AbortController();
       try {
-        const created = await withTimeout(createVerifiedGibDraft(client, gibEnvironment, token, toGibPortalInvoice(invoice)), 35_000, "GİB taslak zaman aşımı");
+        if (gibEnvironment === 'PROD') creditReservation = await reserveGibCredit(user.id, invoice.id, firm.id);
+        const draftRequest = createVerifiedGibDraft(client, gibEnvironment, token, toGibPortalInvoice(invoice), {
+          previousSnapshot: baseline,
+          signal: controller.signal,
+        });
+        const created = await withTimeout(draftRequest, 35_000, "GİB taslak zaman aşımı");
         if (!created.draft) {
           await markInvoiceGib(user, invoice.id, firm.id, {
             code: "gib_kontrol",
@@ -249,16 +264,26 @@ async function handleGibDrafts(request, response, user) {
           continue;
         }
         const draft = created.draft;
-        await markInvoiceGib(user, invoice.id, firm.id, {
+        const { charged } = await markInvoiceGib(user, invoice.id, firm.id, {
           code: gibEnvironment === "TEST" ? "gib_test_taslagi" : "gib_taslagi",
           environment: gibEnvironment,
           portalId: draft.uuid,
           message: `${gibEnvironment} Portal taslağı oluşturuldu`,
           ok: true,
+          creditReservation,
         });
-        results.push({ id: invoice.id, ok: true, uuid: draft.uuid });
+        creditReservation = null;
+        previousSnapshot = created.snapshot;
+        results.push({ id: invoice.id, ok: true, uuid: draft.uuid, charged });
       } catch (error) {
         results.push({ id: invoice.id, ok: false, error: safeGibError(error) });
+      } finally {
+        controller.abort();
+        if (creditReservation) {
+          await releaseGibCredit(user.id, invoice.id, creditReservation).catch((error) => {
+            console.error('Kontör ayırma kaydı kapatılamadı.', error.code || error.name);
+          });
+        }
       }
     }
 
@@ -467,6 +492,12 @@ export async function handleApi(request, response, url) {
   const user = await requireUser(request, response);
   if (!user) return true;
 
+  if (url.pathname === '/api/hesap/baslangic-turu' && request.method === 'POST') {
+    await finishOnboarding(user.id);
+    sendJson(response, 200, { onboardingPending: false });
+    return true;
+  }
+
   const pilotInvite = url.pathname.match(/^\/api\/yonetim\/basvurular\/([1-9]\d{0,17})\/davet$/);
   if (url.pathname === '/api/yonetim/basvurular' || pilotInvite) {
     if (user.roleCode !== 'sistem_yoneticisi') {
@@ -654,6 +685,23 @@ export async function handleApi(request, response, url) {
   if (url.pathname === "/api/kullanicilar" && request.method === "GET") {
     try {
       sendJson(response, 200, { users: await listUsers(user) });
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
+    return true;
+  }
+
+  if (url.pathname === "/api/kullanicilar" && request.method === "POST") {
+    if (user.roleCode !== 'sistem_yoneticisi') {
+      sendJson(response, 403, { error: 'Kullanıcı hesabını yalnızca sistem yöneticisi açabilir.' });
+      return true;
+    }
+    if (!allowPilotRequest(`create-user:${user.id}`)) {
+      sendJson(response, 429, { error: 'Çok fazla hesap oluşturma isteği gönderildi. Birkaç dakika sonra tekrar deneyin.' });
+      return true;
+    }
+    try {
+      sendJson(response, 201, await createCustomerAccount(user, await readJson(request, { maxBytes: 4096 })));
     } catch (error) {
       sendJson(response, error.statusCode || 500, { error: error.message });
     }

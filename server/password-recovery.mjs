@@ -10,6 +10,11 @@ function tokenDigest(token) {
   return `reset-v1:${createHash("sha256").update(token).digest("hex")}`;
 }
 
+export function newPasswordLink() {
+  const token = randomBytes(32).toString("base64url");
+  return { digest: tokenDigest(token), resetPath: `reset.html#token=${token}` };
+}
+
 // Keep the public response independent of whether an account exists.
 export function requestPasswordReset() {
   return { message: PASSWORD_RECOVERY_MESSAGE };
@@ -30,7 +35,7 @@ export function createPasswordRecovery({ query, hashPassword, verifyPassword, in
       throw httpError(403, "Mevcut parola doğrulanamadı.");
     }
 
-    const token = randomBytes(32).toString("base64url");
+    const { digest, resetPath } = newPasswordLink();
     const result = await query(`
       WITH updated AS (
         UPDATE kullanici
@@ -45,9 +50,9 @@ export function createPasswordRecovery({ query, hashPassword, verifyPassword, in
              'Yönetici tek kullanımlık parola sıfırlama bağlantısı oluşturdu.'
       FROM updated
       RETURNING varlik_id AS id
-    `, [login, tokenDigest(token), actor.id]);
+    `, [login, digest, actor.id]);
     if (!result.rows.length) throw httpError(404, "Kullanıcı bulunamadı.");
-    return { resetPath: `reset.html#token=${token}`, expiresInMinutes: 30 };
+    return { resetPath, expiresInMinutes: 30 };
   }
 
   async function resetPassword(token, newPassword) {

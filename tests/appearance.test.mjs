@@ -45,7 +45,7 @@ test('a storage restriction does not prevent switching themes on the current pag
 
 test('account and sign-in pages load appearance before the base stylesheet', () => {
   for (const name of ['account', 'archive', 'bulk', 'firms', 'help', 'home', 'login', 'manual', 'reset', 'statistics']) {
-    const html = readFileSync(new URL(`../public/${name}.html`, import.meta.url), 'utf8');
+    const html = readFileSync(new URL(`../pages/${name}.html`, import.meta.url), 'utf8');
     assert.match(html, /<script src="js\/appearance\.js"><\/script>[\s\S]*?<link rel="stylesheet" href="css\/base\.css"/);
   }
 });

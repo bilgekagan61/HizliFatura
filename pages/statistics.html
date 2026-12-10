@@ -7,9 +7,10 @@
     <title>HızlıFatura | İstatistikler</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/statistics.css" />
-    <link rel="icon" href="/brand-mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="/images/brand-mark.svg" type="image/svg+xml" />
   </head>
   <body>
+    <a class="skip-link" href="#appMain">??eri?e ge?</a>
     <div class="app">
       <header class="topnav">
         <div class="topnav__start">
@@ -17,16 +18,16 @@
             <i data-lucide="menu"></i>
           </button>
           <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
-            <img class="topnav__mark" src="/brand-mark.svg" width="48" height="36" alt="" />
+            <img class="topnav__mark" src="/images/brand-mark.svg" width="48" height="36" alt="" />
             <span>HızlıFatura</span>
           </a>
           <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
             <a class="topnav__page" href="home.html">Ana Sayfa</a>
-            <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page topnav__page--shortcut" href="bulk.html">Toplu Kesim</a>
             <a class="topnav__page" href="manual.html">Manuel Fatura</a>
-            <a class="topnav__page" href="archive.html">Faturalar</a>
+            <a class="topnav__page topnav__page--shortcut" href="archive.html">Faturalar</a>
             <a class="topnav__page" href="firms.html">Firmalar</a>
-            <a class="topnav__page is-active" href="statistics.html">İstatistikler</a>
+            <a class="topnav__page is-active" href="statistics.html" aria-current="page">İstatistikler</a>
           </nav>
         </div>
         <form class="topnav__search" action="archive.html" method="get" role="search">
@@ -57,11 +58,11 @@
           <button class="topnav__logout" type="button" data-logout>Çıkış</button>
         </div>
       </header>
-      <main class="app__main">
+      <main class="app__main" id="appMain" tabindex="-1">
         <header class="topbar">
           <div>
             <h1>İstatistikler</h1>
-            <p>Kesilen faturaların adet ve tutar dağılımı.</p>
+            <p>Firma bazında fatura adedi ve tutarları.</p>
           </div>
         </header>
         <div class="app__content">
@@ -81,19 +82,6 @@
                   <option value="">Tüm firmalar</option>
                 </select>
               </label>
-              <label class="stats__filter--status">
-                <span>Durum</span>
-                <select id="statsStatus" name="durum">
-                  <option value="tumu" selected>Tümü</option>
-                  <option value="">Hazır ve sonrası</option>
-                  <option value="hazir">Hazır</option>
-                  <option value="gib_kontrol">GİB Kontrol</option>
-                  <option value="gib_test_taslagi">GİB Test Taslağı</option>
-                  <option value="gib_taslagi">GİB Taslağı</option>
-                  <option value="resmi_kesildi">Resmi Kesildi</option>
-                  <option value="kontrol">Kontrol</option>
-                </select>
-              </label>
             </form>
           </section>
           <div id="statsRequestState" class="notice" role="status" aria-live="polite" hidden>
@@ -102,36 +90,21 @@
           </div>
           <div class="stats__totals">
             <article class="panel">
-              <span>Adet</span>
+              <span>Toplam fatura adedi</span>
               <strong id="statsCount">0</strong>
             </article>
             <article class="panel">
-              <span>Tutar</span>
+              <span>Toplam tutar</span>
               <strong id="statsAmount">0,00 TL</strong>
             </article>
           </div>
-          <section class="panel stats__chart-panel" id="statsSinglePanel" hidden>
-            <div class="stats__head" id="statsChartHeader">
-              <h2 class="stats__title" id="statsChartTitle">Dağılım</h2>
-              <select id="statsCornerSelect" class="stats__corner" aria-label="Durum seç" hidden></select>
-            </div>
-            <p class="stats__selected" id="statsSelected" hidden></p>
-            <div class="stats__stage">
-              <button class="stats__nav" id="statsPrev" type="button" hidden aria-label="Önceki grafik">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <path d="M15 6 9 12l6 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </button>
-              <div class="stats__body">
-                <p class="stats__empty" id="statsEmpty" hidden>Bu süzgeçte fatura yok.</p>
-                <div class="stats__chart" id="statsChart"></div>
-              </div>
-              <button class="stats__nav" id="statsNext" type="button" hidden aria-label="Sonraki grafik">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </button>
-            </div>
+          <section class="stats__charts" id="statsCharts" aria-labelledby="statsChartsTitle" hidden>
+            <header class="stats__head">
+              <h2 id="statsChartsTitle">Firmalara göre dağılım</h2>
+              <p>Dilimler fatura adedini gösterir. Test taslakları kapsam dışıdır.</p>
+            </header>
+            <p class="panel stats__empty" id="statsEmpty" hidden>Seçilen aralıkta gösterilecek fatura yok.</p>
+            <div class="stats__grid" id="statsFirmCharts"></div>
           </section>
         </div>
       </main>

@@ -11,39 +11,12 @@
     <meta property="og:description" content="Tablonuzu yapıştırın, kayıtları kontrol edin ve faturalarınızı kendi firmalarınıza göre hazırlayın." />
     <!-- site-head -->
     <title>HızlıFatura | Excel ve Sheets’ten toplu e-Arşiv taslağı</title>
-    <link rel="icon" href="/brand-mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="/images/brand-mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/css/landing.css" />
   </head>
   <body>
     <a class="skip-link" href="#icerik">İçeriğe geç</a>
-    <header class="site-header">
-      <div class="front-header wrap">
-        <a class="brand" href="/" aria-label="HızlıFatura ana sayfa">
-          <img class="brand__mark" src="/brand-mark.svg" width="48" height="36" alt="" />
-          HızlıFatura
-        </a>
-        <nav class="site-nav" id="siteNav" aria-label="Ana menü">
-          <details class="site-nav__group" name="site-navigation">
-            <summary>Ürün <i data-lucide="chevron-down" aria-hidden="true"></i></summary>
-            <div class="site-nav__links">
-              <a href="#nasil-calisir">Nasıl çalışır?</a>
-              <a href="#ozellikler">Tablo ve fatura alanları</a>
-            </div>
-          </details>
-          <details class="site-nav__group" name="site-navigation">
-            <summary>Yardım <i data-lucide="chevron-down" aria-hidden="true"></i></summary>
-            <div class="site-nav__links">
-              <a href="#sorular">Sık sorulanlar</a>
-              <a href="/iletisim">İletişim</a>
-            </div>
-          </details>
-        </nav>
-        <div class="front-header__actions">
-          <a class="button button--outline" href="/login.html">Giriş Yap</a>
-          <button class="site-nav__toggle" type="button" aria-controls="siteNav" aria-expanded="false" aria-label="Menü"><i data-lucide="menu" aria-hidden="true"></i></button>
-        </div>
-      </div>
-    </header>
+    <!-- site-header -->
     <main id="icerik">
       <div class="hero-surface">
         <section class="hero wrap" aria-labelledby="hero-title">
@@ -152,20 +125,21 @@
         <details><summary>Tablomu değiştirmem gerekiyor mu?</summary><p>Mevcut Excel veya Google Sheets tablonuzu kopyalayın. Uygulamada hangi sütunun hangi fatura alanına karşılık geldiğini seçebilirsiniz.</p></details>
         <details><summary>Birden fazla firma kullanabilir miyim?</summary><p>Evet. Hesabınıza birden fazla firma ekleyebilir, aynı tablodaki satırları fatura kesen firmaya göre hazırlayabilirsiniz.</p></details>
         <details><summary>GİB e-Arşiv Portal hesabı hangi aşamada kullanılır?</summary><p>Taslak hazırlamak için HızlıFatura hesabınıza girersiniz. Hazır kayıtları aktarırken ilgili firmanın e-Arşiv Portal hesabını kullanırsınız. Resmî onayı Portal’da verirsiniz.</p></details>
-        <details><summary>Başvurudan sonra ne olur?</summary><p>Başvurunuzu inceleriz. Erişim açıldığında e-postanıza tek kullanımlık davet bağlantısı göndeririz. Bağlantı üzerinden kendi parolanızı belirlersiniz.</p></details>
+        <details><summary>Başvurudan sonra ne olur?</summary><p>Başvurunuzu inceleriz. Erişim açıldığında yönetici sizinle bir bağlantı paylaşır. Bu bağlantıyla kendi parolanızı belirlersiniz.</p></details>
       </div>
     </section>
 
     <section class="pilot wrap" id="pilot" aria-labelledby="pilot-title">
       <div class="pilot__copy">
         <h2 id="pilot-title">Firmanızla deneyin</h2>
-        <p>Firma ve iletişim bilgilerinizi paylaşın. Başvurunuz onaylandığında hesap açma bağlantısını e-postayla alın.</p>
+        <p>Firma ve iletişim bilgilerinizi paylaşın. Başvurunuz inceleme için yönetici paneline kaydedilir.</p>
+        <!-- site-contact -->
       </div>
       <!-- pilot-form -->
       <form class="pilot__form" id="pilotForm" method="post" action="/api/pilot-basvurular">
         <label>Ad soyad<input name="name" autocomplete="name" required minlength="2" maxlength="120" /></label>
         <label>Firma adı<input name="firm" autocomplete="organization" required minlength="2" maxlength="160" /></label>
-        <label>İş e-postası<input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
+        <label>İletişim e-postası<input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
         <p class="pilot__privacy">Bilgilerinizi başvurunuzu değerlendirmek ve sizinle iletişime geçmek için kullanırız. <a href="/kvkk">KVKK Aydınlatma Metni</a> ve <a href="/gizlilik">Gizlilik Politikası</a></p>
         <button class="button button--request" type="submit">Başvuru Gönder</button>
         <p class="pilot__status" id="pilotStatus" role="status" aria-live="polite"></p>
@@ -178,7 +152,7 @@
       <div class="site-footer__grid wrap">
         <div class="site-footer__about">
           <a class="brand" href="/" aria-label="HızlıFatura ana sayfa">
-            <img class="brand__mark" src="/brand-mark.svg" width="48" height="36" alt="" />HızlıFatura
+            <img class="brand__mark" src="/images/brand-mark.svg" width="48" height="36" alt="" />HızlıFatura
           </a><!-- site-operator -->
           <p>Bağımsız toplu fatura hazırlama yazılımı. Resmî onay firmanızın GİB e-Arşiv Portal hesabında yapılır.</p>
         </div>

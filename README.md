@@ -13,7 +13,7 @@ HızlıFatura, yoğun fatura operasyonlarında manuel ve toplu kayıt oluşturma
 - Eksik alan ve veri biçimi kontrolleri
 - Fatura arşivi ve toplu işlemler
 - GİB e-Arşiv Portal test/üretim taslak bağlantısı
-- Kontör bakiyesi, paket talepleri ve resmi onay doğrulaması
+- Kontör bakiyesi ve paket talepleri. Canlı Portal gönderimi kullanılabilir bakiye gerektirir. Doğrulanıp kaydedilen her canlı taslak 1 kontör kullanır. Test taslakları ücretsizdir. Resmi onay sorgusu yalnızca belge durumunu günceller.
 - Masaüstü ve mobil uyumlu arayüz
 
 ## Kullanılan teknolojiler
@@ -27,7 +27,7 @@ Uygulama, önceden hazırlanmış PostgreSQL şemasını kullanır. Başlangıç
 
 ## Yerelde çalıştırma
 
-Aynı Neon bulut veritabanına iki bilgisayardan bağlanmak için [Neon kurulum ve taşıma adımlarını](NEON_KURULUM.md) izleyin. Bulut bağlantısında yerel PostgreSQL sunucusu gerekmez.
+Aynı Neon bulut veritabanına iki bilgisayardan bağlanmak için [Neon kurulum ve taşıma adımlarını](docs/NEON_KURULUM.md) izleyin. Bulut bağlantısında yerel PostgreSQL sunucusu gerekmez.
 
 1. Node.js kurulu olmalıdır. PostgreSQL'de `hizlifatura` veritabanı ve mevcut tablolar hazır olmalıdır.
 2. Proje klasöründe bağımlılıkları yükleyin:
@@ -75,22 +75,34 @@ Hesabım → Aktif oturumlar bölümünde kendi oturumlarınız listelenir. Her 
 
 Manuel fatura formundaki firma bilgileri salt okunurdur; kalıcı firma değişiklikleri Firmalar ekranında yapılır. Alan uyarıları formda gösterilir; kontrol bekleyen taslakların kaydı açık kullanıcı onayı gerektirir. Kaydetme boyunca form kilitlenir ve sonuç mesajı Faturalar ekranında gösterilir. Firmalar ekranında otomatik kaydetme durumu ve hata sonrası tekrar deneme, istatistiklerde yüklenme/hata durumları bulunur. Genel bildirimler kullanıcı kapatana kadar görünür kalır.
 
-Ertelenen canlı testler ve güvenlik kontrolleri [TEST_PLANI.md](TEST_PLANI.md) dosyasında takip edilir.
+Ertelenen canlı testler ve güvenlik kontrolleri [test planında](docs/TEST_PLANI.md) takip edilir.
 
 ## Pilot sitesini yayımlama
 
 - Node.js 24 ile `npm ci` ve `npm start` çalıştırın. Yayın için ayrı PostgreSQL ortamını temel şemayla kurun. Yayın ortamının `DATABASE_URL` değerini yalnız hosting panelinde saklayın.
 - Hosting üzerinde `NODE_ENV=production` ve HTTPS ile başlayan `APP_ORIGIN` ayarlayın. Yönetilen Node.js hizmeti kendi portunu veriyorsa `APP_HOST=0.0.0.0` kullanın. Aynı makinede ters vekil varsa varsayılan yerel adres kullanılabilir. HTTP’yi HTTPS’ye hosting veya ters vekil üzerinden yönlendirin. Sağlık kontrolü adresi `/api/health`. Bu adres PostgreSQL bağlantısını da kontrol eder.
 - Boş kullanıcı tablosunda ilk yönetici için `APP_BOOTSTRAP_ADMIN_EMAIL` ve benzersiz güçlü bir `APP_BOOTSTRAP_PASSWORD` ayarlayın. Pilot sırasında GİB bağlantısını ayrı test hesabıyla doğrulayana kadar üretim GİB ayarını kapalı tutun.
-- Veri sorumlusunun onayladığı unvanı, iletişim e-postasını, yazılı başvuru adresini, gerçek işleme şartlarını ve aktarım ayrıntılarını `.env.example` dosyasındaki `SITE_*` değişkenlerine girin. `SITE_DATA_RECIPIENTS` alanında barındırma, veritabanı ve davet e-postası gibi gerçek alıcı gruplarını, bunların amaçlarını ve varsa yurt dışı aktarımını açıklayın. Üretimde eksik bilgilerle başvuru alınmaz. [KVKK aydınlatma yükümlülüğü](https://www.kvkk.gov.tr/Icerik/2033/Aydinlatma-Yukumlulugu-)
+- Veri sorumlusunun onayladığı unvanı, iletişim e-postasını, yazılı başvuru adresini, gerçek işleme şartlarını ve aktarım ayrıntılarını `.env.example` dosyasındaki `SITE_*` değişkenlerine girin. `SITE_DATA_RECIPIENTS` alanında barındırma ve veritabanı gibi kullanılan dış hizmetlerin alıcı gruplarını, amaçlarını ve varsa yurt dışı aktarımını açıklayın. Üretimde eksik bilgilerle başvuru alınmaz. [KVKK aydınlatma yükümlülüğü](https://www.kvkk.gov.tr/Icerik/2033/Aydinlatma-Yukumlulugu-)
 - HTTPS ve işletme bilgileri hazır olduğunda `/robots.txt`, `/sitemap.xml` ve canonical URL’leri kontrol edin. `GOOGLE_SITE_VERIFICATION` ile isteğe bağlı Search Console HTML etiketi eklenebilir. Search Console’dan alan adını doğrulayıp site haritasını gönderin. Google Ads’in hedef URL’si olarak herkese açık tanıtım sayfasının son adresini kullanın. [Google Search site haritası yönergesi](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) · [Google Ads hedef sayfa kuralları](https://support.google.com/adspolicy/answer/6368661)
-- Pilot başvurusu, davet, ilk oturum ve firma ayrımını yayın adresinde test hesaplarıyla deneyin. Oturumlar bellekte kaldığı için sunucu yeniden başlatıldığında kullanıcıların tekrar giriş yapması gerekir.
+- Pilot başvuruları sistem yöneticisinin paneline kaydedilir. Yönetici davet oluşturabilir veya **Hesabım → Kullanıcı Hesabı Aç** ekranından yeni firma yöneticisi hesabı açabilir. Oluşturulan parola belirleme bağlantısı 48 saat geçerlidir ve kullanıcıyla elle paylaşılır.
+- Pilot başvurusu, kullanıcı hesabı açma, ilk oturum ve firma ayrımını yayın adresinde test hesaplarıyla deneyin. Oturumlar bellekte kaldığı için sunucu yeniden başlatıldığında kullanıcıların tekrar giriş yapması gerekir.
 
 ```bash
 npm run check
 npm test
 ```
 
-Sayfalar `public/` altındadır. Veritabanı, oturum, fatura ve GİB kodu `server/` altındadır. Kökteki `server.mjs` statik dosyayı yayınlar ve API isteklerini bu modüllere bırakır.
+## Dosya yapısı
+
+| Klasör | İçerik |
+| --- | --- |
+| `pages/` | Uygulama ekranları, tanıtım sayfası ve yasal sayfa şablonları |
+| `public/` | `css/`, `js/` ve `images/` içindeki tarayıcı dosyaları |
+| `server/` | API, veritabanı, oturum, fatura ve GİB modülleri |
+| `scripts/` | Veritabanı kontrolü ve taşıma araçları |
+| `tests/` | Otomatik testler |
+| `docs/` | Kurulum rehberi ve test planı |
+
+Kökteki `server.mjs` uygulamayı başlatır. `pages/home.html` dosyası tarayıcıda `/home.html` adresinden açılır.
 
 Depo özeldir. Ekip arkadaşları **Settings → Collaborators → Add people** bölümünden GitHub kullanıcı adlarıyla eklenebilir.

@@ -7,9 +7,10 @@
     <title>HızlıFatura | Ana Sayfa</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/home.css" />
-    <link rel="icon" href="/brand-mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="/images/brand-mark.svg" type="image/svg+xml" />
   </head>
   <body class="page-home">
+    <a class="skip-link" href="#appMain">??eri?e ge?</a>
     <div class="app">
       <header class="topnav">
         <div class="topnav__start">
@@ -17,14 +18,14 @@
             <i data-lucide="menu"></i>
           </button>
           <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
-            <img class="topnav__mark" src="/brand-mark.svg" width="48" height="36" alt="" />
+            <img class="topnav__mark" src="/images/brand-mark.svg" width="48" height="36" alt="" />
             <span>HızlıFatura</span>
           </a>
           <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
-            <a class="topnav__page is-active" href="home.html">Ana Sayfa</a>
-            <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page is-active" href="home.html" aria-current="page">Ana Sayfa</a>
+            <a class="topnav__page topnav__page--shortcut" href="bulk.html">Toplu Kesim</a>
             <a class="topnav__page" href="manual.html">Manuel Fatura</a>
-            <a class="topnav__page" href="archive.html">Faturalar</a>
+            <a class="topnav__page topnav__page--shortcut" href="archive.html">Faturalar</a>
             <a class="topnav__page" href="firms.html">Firmalar</a>
             <a class="topnav__page" href="statistics.html">İstatistikler</a>
           </nav>
@@ -57,12 +58,11 @@
           <button class="topnav__logout" type="button" data-logout>Çıkış</button>
         </div>
       </header>
-<main class="app__main">
+<main class="app__main" id="appMain" tabindex="-1">
 
         <div class="app__content">
           <div class="home__lead">
             <div>
-              <span class="home__eyebrow">ÇALIŞMA ALANINIZ</span>
               <h1>Merhaba, <span id="dashboardUserName">…</span></h1>
               <p id="dashboardDateLabel"></p>
             </div>
@@ -73,39 +73,12 @@
           </a>
           </div>
 
-          <div class="home__company">
-            <div>
-              <span class="home__company-icon"><i data-lucide="building-2"></i></span>
-              <div>
-                <span>Aktif çalışma alanı</span>
-                <strong id="dashboardFirmName">…</strong>
-              </div>
-            </div>
-            <div class="home__company-status"><i></i>GİB TEST ortamı</div>
-          </div>
-
-          <div class="home__metrics">
-            <article class="home__metric">
-              <span>Bugünkü Kayıt</span>
-              <strong id="homeTodayCount">0</strong>
-              <i data-lucide="calendar-days"></i>
-            </article>
-            <article class="home__metric home__metric--ready">
-              <span>Hazır</span>
-              <strong id="homeReadyCount">0</strong>
-              <i data-lucide="circle-check-big"></i>
-            </article>
-            <article class="home__metric home__metric--review">
-              <span>Kontrol Bekleyen</span>
-              <strong id="homeWarningCount">0</strong>
-              <i data-lucide="circle-alert"></i>
-            </article>
-            <article class="home__metric home__metric--portal">
-              <span>GİB Taslağı</span>
-              <strong id="homeGibCount">0</strong>
-              <i data-lucide="send"></i>
-            </article>
-          </div>
+          <a class="home__ready" href="archive.html?durum=hazir">
+            <span class="home__ready-icon"><i data-lucide="circle-check-big" aria-hidden="true"></i></span>
+            <span>Gönderime Hazır</span>
+            <strong id="homeReadyCount" aria-live="polite">…</strong>
+            <i data-lucide="chevron-right" aria-hidden="true"></i>
+          </a>
 
           <div class="home__layout">
             <section class="panel home__recent">
@@ -133,40 +106,25 @@
               </div>
             </section>
 
-            <aside class="home__side">
-              <section class="panel home__quick">
-                <div class="panel__header">
-                  <h2>Çalışmaya devam edin</h2>
-                </div>
-                <a class="home__action" href="bulk.html">
-                  <span class="home__action-icon"><i data-lucide="scan-text"></i></span>
-                  <span><strong>Toplu fatura</strong><small>Kayıtları yapıştırın ve kontrol edin</small></span>
-                  <i data-lucide="chevron-right"></i>
-                </a>
-                <a class="home__action" href="manual.html">
-                  <span class="home__action-icon"><i data-lucide="file-plus-2"></i></span>
-                  <span><strong>Manuel fatura</strong><small>Tek bir fatura hazırlayın</small></span>
-                  <i data-lucide="chevron-right"></i>
-                </a>
-                <a class="home__action" href="firms.html">
-                  <span class="home__action-icon"><i data-lucide="building-2"></i></span>
-                  <span><strong>Firmaları yönet</strong><small>Kesici firma bilgilerini düzenle</small></span>
-                  <i data-lucide="chevron-right"></i>
-                </a>
-              </section>
-
-              <section class="panel home__system">
-                <div class="panel__header">
-                  <h2>Sistem Durumu</h2>
-                </div>
-                <div class="home__row"><span>Yerel sunucu</span><strong class="status--ok">Çalışıyor</strong></div>
-                <div class="home__row"><span>GİB bağlantısı</span><strong class="status--test">Test</strong></div>
-                <div class="home__row"><span>Son yedek</span><strong id="dashboardBackupState">Henüz yedek alınmadı</strong></div>
-                <div class="home__backup" id="backupActions" hidden>
-                  <button class="btn" type="button" id="backupButton">Yedek al</button>
-                  <p class="home__backup-error" id="backupError" hidden></p>
-                </div>
-              </section>
+            <aside class="panel home__quick">
+              <div class="panel__header">
+                <h2>Çalışmaya devam edin</h2>
+              </div>
+              <a class="home__action" href="bulk.html">
+                <span class="home__action-icon"><i data-lucide="scan-text"></i></span>
+                <span><strong>Toplu fatura</strong><small>Kayıtları yapıştırın ve kontrol edin</small></span>
+                <i data-lucide="chevron-right"></i>
+              </a>
+              <a class="home__action" href="manual.html">
+                <span class="home__action-icon"><i data-lucide="file-plus-2"></i></span>
+                <span><strong>Manuel fatura</strong><small>Tek bir fatura hazırlayın</small></span>
+                <i data-lucide="chevron-right"></i>
+              </a>
+              <a class="home__action" href="firms.html">
+                <span class="home__action-icon"><i data-lucide="building-2"></i></span>
+                <span><strong>Firmaları yönet</strong><small>Kesici firma bilgilerini düzenle</small></span>
+                <i data-lucide="chevron-right"></i>
+              </a>
             </aside>
           </div>
         </div>

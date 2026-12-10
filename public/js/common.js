@@ -85,6 +85,13 @@ export async function requireSession() {
     void refreshNotifications().catch(() => {
       // The page remains usable when notifications cannot be loaded.
     });
+    const page = location.pathname.split('/').at(-1);
+    const requestedStep = new URLSearchParams(location.search).get('rehber');
+    if (requestedStep || (payload.user.onboardingPending && page === 'home.html')) {
+      void import('./onboarding.js')
+        .then(({ startOnboarding }) => startOnboarding({ user: payload.user, page, requestedStep, api, toast }))
+        .catch(() => toast('Başlangıç turu açılmadı. Yardım ekranından yeniden deneyebilirsiniz.'));
+    }
     return payload.user;
   } catch {
     location.replace("login.html");
@@ -683,7 +690,10 @@ function initTopnav() {
     if (!event.target.closest(".topnav__search")) closeSearchResults();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeTopnavPanels();
+    if (event.key !== "Escape") return;
+    const focusInMenu = topnav.classList.contains("is-menu-open") && document.activeElement?.closest("#topnavPages");
+    closeTopnavPanels();
+    if (focusInMenu) menuButton?.focus();
   });
 }
 

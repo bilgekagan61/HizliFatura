@@ -54,7 +54,7 @@ form?.addEventListener("submit", async (event) => {
   status.textContent = "";
   status.classList.remove("is-ok");
   try {
-    await api("/api/oturum", {
+    const { user } = await api("/api/oturum", {
       method: "POST",
       body: JSON.stringify({
         email,
@@ -62,7 +62,7 @@ form?.addEventListener("submit", async (event) => {
         remember: document.querySelector("#rememberLogin").checked,
       }),
     });
-    location.replace(inviteAccepted ? "firms.html" : "home.html");
+    location.replace(inviteAccepted && !user.onboardingPending ? "firms.html" : "home.html");
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : "Giriş tamamlanamadı.";
   }

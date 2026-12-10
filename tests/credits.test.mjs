@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pool } from '../server/db.mjs';
-import { decideCreditPackage, recordOfficialInvoice, requestCreditPackage } from '../server/credits.mjs';
+import { decideCreditPackage, requestCreditPackage, reserveGibCredit } from '../server/credits.mjs';
+import { markInvoiceGib, recordOfficialInvoice } from '../server/records.mjs';
 
 const result = (...rows) => ({ rows, rowCount: rows.length });
 const invoice = { id: '40', issuerKey: '2', gibUuid: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' };
 const documentNumber = 'ABC2026000000001';
+const sender = { id: '5' };
+const verifiedDraft = { code: 'gib_taslagi', environment: 'PROD', portalId: invoice.gibUuid, message: 'Test Portal taslağı oluşturuldu',
+  ok: true, creditReservation: 'aaaaaaaa-bbbb-4ccc-8ddd-000000000000' };
 const liveDraft = {
   durum_kod: 'gib_taslagi', gib_ortam: 'canli', portal_fatura_id: invoice.gibUuid,
   kesen_firma_id: '2', gib_gonderen_kullanici_id: '5',
@@ -26,44 +30,79 @@ function mockTransaction(t, runQuery) {
   return operations;
 }
 
-test('An approved live invoice costs its original sender one credit even after retry', async (t) => {
-  let row = { ...liveDraft };
+test('A verified live draft costs the submitting account one credit even after retry', async (t) => {
+  let ready = true;
+  let reserved = true;
   const debits = [];
   const operations = mockTransaction(t, (sql, params) => {
-    if (sql.includes('FOR UPDATE')) return result(row);
+    if (sql.includes('FOR NO KEY UPDATE')) return result({});
+    if (sql.includes('DELETE FROM kontor_rezervasyon')) {
+      assert.deepEqual(params, [sender.id, invoice.id, verifiedDraft.creditReservation]);
+      if (!reserved) return result();
+      reserved = false;
+      return result({});
+    }
+    if (sql.includes('UPDATE fatura')) {
+      assert.match(sql, /durum_kod = 'hazir'/);
+      assert.deepEqual(params, [invoice.id, 'gib_taslagi', 'canli', invoice.gibUuid, verifiedDraft.message, sender.id, invoice.issuerKey]);
+      if (!ready) return result();
+      ready = false;
+      return result({});
+    }
     if (sql.includes('INSERT INTO kontor_hareket')) {
       debits.push(params);
       return result({ id: '9' });
     }
+    assert.match(sql, /INSERT INTO islem_kaydi/);
+    return result();
+  });
+  assert.deepEqual(await markInvoiceGib(sender, invoice.id, invoice.issuerKey, verifiedDraft), { charged: true });
+  await assert.rejects(markInvoiceGib(sender, invoice.id, invoice.issuerKey, verifiedDraft), { statusCode: 409 });
+  assert.deepEqual(debits, [[sender.id, invoice.id, invoice.gibUuid]]);
+  assert.deepEqual(operations, ['BEGIN', 'COMMIT', 'release', 'BEGIN', 'ROLLBACK', 'release']);
+});
+
+test('Official confirmation only records issuance, including for existing live drafts', async (t) => {
+  let row = { ...liveDraft };
+  const operations = mockTransaction(t, (sql, params) => {
+    if (sql.includes('FOR UPDATE')) return result(row);
     assert.match(sql, /UPDATE fatura/);
     assert.deepEqual(params, [invoice.id, documentNumber]);
     row = { ...row, durum_kod: 'resmi_kesildi', resmi_belge_no: documentNumber };
     return result();
   });
 
-  assert.deepEqual(await recordOfficialInvoice(invoice, documentNumber), { charged: true, documentNumber });
   assert.deepEqual(await recordOfficialInvoice(invoice, documentNumber), { charged: false, documentNumber });
-  assert.deepEqual(debits, [['5', invoice.id, invoice.gibUuid]]);
+  assert.deepEqual(await recordOfficialInvoice(invoice, documentNumber), { charged: false, documentNumber });
   assert.deepEqual(operations, ['BEGIN', 'COMMIT', 'release', 'BEGIN', 'COMMIT', 'release']);
 });
 
-test('Test drafts, changed ETTNs and duplicate portal associations cannot debit credits', async (t) => {
-  let row = { ...liveDraft, gib_ortam: 'test' };
-  let debitAttempts = 0;
+test('Test and unverified drafts are free, and duplicate Portal associations roll back', async (t) => {
+  const debits = [];
   const operations = mockTransaction(t, (sql) => {
-    if (sql.includes('FOR UPDATE')) return result(row);
-    assert.match(sql, /INSERT INTO kontor_hareket.*|ON CONFLICT/);
-    debitAttempts += 1;
+    if (/UPDATE fatura|FOR NO KEY UPDATE|DELETE FROM kontor_rezervasyon/.test(sql)) return result({});
+    if (sql.includes('INSERT INTO kontor_hareket')) debits.push(sql);
+    else assert.match(sql, /INSERT INTO islem_kaydi/);
     return result();
   });
-  await assert.rejects(recordOfficialInvoice(invoice, documentNumber), { statusCode: 409 });
-  row = { ...liveDraft, portal_fatura_id: 'different' };
-  await assert.rejects(recordOfficialInvoice(invoice, documentNumber), { statusCode: 409 });
-  assert.equal(debitAttempts, 0);
-  row = liveDraft;
-  await assert.rejects(recordOfficialInvoice(invoice, documentNumber), { statusCode: 409 });
-  assert.equal(debitAttempts, 1);
-  assert.equal(operations.filter((item) => item === 'ROLLBACK').length, 3);
+  const mark = (changes) => markInvoiceGib(sender, invoice.id, invoice.issuerKey, { ...verifiedDraft, ...changes });
+  assert.deepEqual(await mark({ code: 'gib_test_taslagi', environment: 'TEST' }), { charged: false });
+  assert.deepEqual(await mark({ code: 'gib_kontrol', portalId: null, ok: false }), { charged: false });
+  await assert.rejects(mark({ portalId: null }), { statusCode: 400 });
+  assert.equal(debits.length, 0);
+  await assert.rejects(mark({}), { statusCode: 409 });
+  assert.equal(debits.length, 1);
+  assert.deepEqual(operations.slice(-3), ['BEGIN', 'ROLLBACK', 'release']);
+});
+
+test('An empty or fully reserved balance stops a live draft before reserving it', async (t) => {
+  const operations = mockTransaction(t, (sql) => {
+    if (sql.includes('FOR NO KEY UPDATE')) return result({});
+    assert.match(sql, /AS available/);
+    return result({ available: '0' });
+  });
+  await assert.rejects(reserveGibCredit(sender.id, invoice.id, invoice.issuerKey), { statusCode: 402 });
+  assert.deepEqual(operations, ['BEGIN', 'ROLLBACK', 'release']);
 });
 
 test('Only configured packages can be requested and only admins can add their credits once', async (t) => {

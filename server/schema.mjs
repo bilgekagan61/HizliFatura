@@ -14,6 +14,7 @@ export async function ensureAppSchema() {
   await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS resmi_belge_no text");
   await query("ALTER TABLE kullanici ADD COLUMN IF NOT EXISTS sifre_sifirlama_jetonu text");
   await query("ALTER TABLE kullanici ADD COLUMN IF NOT EXISTS sifre_sifirlama_bitis timestamptz");
+  await query("ALTER TABLE kullanici ADD COLUMN IF NOT EXISTS baslangic_turu_bekliyor boolean NOT NULL DEFAULT false");
   await query(`
     DO $$
     BEGIN
@@ -106,6 +107,15 @@ export async function ensureAppSchema() {
     )
   `);
   await query(`CREATE INDEX IF NOT EXISTS kontor_hareket_kullanici_idx ON kontor_hareket (kullanici_id, id DESC)`);
+  await query(`
+    CREATE TABLE IF NOT EXISTS kontor_rezervasyon (
+      fatura_id bigint PRIMARY KEY REFERENCES fatura(id) ON DELETE CASCADE,
+      kullanici_id bigint NOT NULL REFERENCES kullanici(id),
+      anahtar uuid NOT NULL,
+      bitis timestamptz NOT NULL
+    )
+  `);
+  await query(`CREATE INDEX IF NOT EXISTS kontor_rezervasyon_kullanici_idx ON kontor_rezervasyon (kullanici_id, bitis)`);
   await query(`
     CREATE TABLE IF NOT EXISTS pilot_basvuru (
       id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

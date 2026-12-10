@@ -4,7 +4,7 @@ const endpoint = '/api/yonetim/basvurular';
 const labels = { new: 'Yeni', invited: 'Davet oluşturuldu', expired: 'Süresi doldu', activated: 'Hesap açıldı' };
 const dateTime = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 
-export function bindPilotAdmin() {
+export function bindPilotAdmin(openAccountForm) {
   const list = document.querySelector('#pilotApplications');
   const status = document.querySelector('#pilotAdminStatus');
   const panel = document.querySelector('#pilotInvitePanel');
@@ -54,6 +54,7 @@ export function bindPilotAdmin() {
           <span class="account-pilot__state" data-state="${escapeHtml(state)}">${escapeHtml(labels[state])}</span>
           ${state === 'invited' ? `<small>Son kullanım ${dateTime.format(new Date(expiresAt))}</small>` : ''}
           ${state === 'activated' ? '' : `<div class="account-pilot__actions">
+            <button type="button" class="btn btn--ghost" data-pilot-action="create" data-id="${escapeHtml(id)}">Hesap Aç</button>
             <button type="button" class="btn btn--ghost" data-pilot-action="issue" data-id="${escapeHtml(id)}">${state === 'invited' ? 'Yeni Bağlantı' : 'Davet Oluştur'}</button>
             ${state === 'invited' ? `<button type="button" class="btn btn--ghost" data-pilot-action="revoke" data-id="${escapeHtml(id)}">İptal Et</button>` : ''}
           </div>`}
@@ -87,6 +88,10 @@ export function bindPilotAdmin() {
     if (!button || busy) return;
     const application = applications.find(({ id }) => id === button.dataset.id);
     if (!application) return;
+    if (button.dataset.pilotAction === 'create') {
+      openAccountForm(application);
+      return;
+    }
     const revoking = button.dataset.pilotAction === 'revoke';
     if (application.status === 'invited' && !window.confirm(revoking
       ? 'Mevcut davet bağlantısı geçersiz olacak. İptal edilsin mi?'

@@ -2,6 +2,7 @@ const BASE_URLS = {
   PROD: "https://earsivportal.efatura.gov.tr",
   TEST: "https://earsivportaltest.efatura.gov.tr",
 };
+const DRAFT_SNAPSHOT_MAX_AGE_MS = 5_000;
 
 function fixed(value) {
   return (Number(value) || 0).toFixed(2);
@@ -104,9 +105,10 @@ export function toGibDraftPayload(details) {
   };
 }
 
-async function runCommand(environment, token, command, pageName, data, fetchImpl) {
+async function runCommand(environment, token, command, pageName, data, fetchImpl, signal) {
   const response = await fetchImpl(`${BASE_URLS[environment]}/earsiv-services/dispatch`, {
     method: "POST",
+    signal,
     headers: {
       Accept: "application/json",
       "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
@@ -119,19 +121,35 @@ async function runCommand(environment, token, command, pageName, data, fetchImpl
   return payload;
 }
 
-function findCreatedDraft(records, previousIds, details) {
+function draftId(record) {
+  return String(record.ettn || "").trim().toLowerCase();
+}
+
+function findCreatedDraft(records, previousIds, details, reusedSnapshot) {
   const recipientId = String(details.taxIDOrTRID || "");
   const expectedName = normalized(details.title || [details.name, details.surname].filter(Boolean).join(" "));
-  const candidates = records.filter((record) => !previousIds.has(record.ettn) && String(record.aliciVknTckn || "") === recipientId);
-  return candidates.find((record) => normalized(record.aliciUnvanAdSoyad).includes(expectedName)) || (candidates.length === 1 ? candidates[0] : null);
+  const candidates = records.filter((record) => draftId(record) && !previousIds.has(draftId(record))
+    && String(record.aliciVknTckn || "") === recipientId);
+  const exact = candidates.filter((record) => expectedName && normalized(record.aliciUnvanAdSoyad) === expectedName);
+  if (exact.length) return exact.length === 1 ? exact[0] : null;
+  if (reusedSnapshot) return null;
+  const partial = candidates.filter((record) => expectedName && normalized(record.aliciUnvanAdSoyad).includes(expectedName));
+  if (partial.length) return partial.length === 1 ? partial[0] : null;
+  return candidates.length === 1 ? candidates[0] : null;
 }
 
 export async function createVerifiedGibDraft(client, environment, token, details, options = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const waitImpl = options.waitImpl || ((milliseconds) => new Promise((resolveWait) => setTimeout(resolveWait, milliseconds)));
-  const before = await client.getAllInvoicesByDateRange(token, { startDate: details.date, endDate: details.date });
-  const previousIds = new Set(before.map((record) => record.ettn));
-  const response = await runCommand(environment, token, "EARSIV_PORTAL_FATURA_OLUSTUR", "RG_BASITFATURA", toGibDraftPayload(details), fetchImpl);
+  const { previousSnapshot, signal } = options;
+  const dateRange = { startDate: details.date, endDate: details.date };
+  const reusedSnapshot = previousSnapshot?.date === details.date
+    && performance.now() - previousSnapshot.readStartedAt <= DRAFT_SNAPSHOT_MAX_AGE_MS;
+  const previousIds = reusedSnapshot
+    ? previousSnapshot.ids
+    : new Set((await client.getAllInvoicesByDateRange(token, dateRange)).map(draftId));
+  signal?.throwIfAborted();
+  const response = await runCommand(environment, token, "EARSIV_PORTAL_FATURA_OLUSTUR", "RG_BASITFATURA", toGibDraftPayload(details), fetchImpl, signal);
   const message = String(response.data || "");
   if (!normalized(message).includes("BAŞARIYLA OLUŞTURULMUŞTUR")) {
     throw new Error(message || "GİB Portal taslağı oluşturmadı.");
@@ -139,9 +157,17 @@ export async function createVerifiedGibDraft(client, environment, token, details
 
   for (let attempt = 0; attempt < 8; attempt += 1) {
     if (attempt) await waitImpl(750);
-    const records = await client.getAllInvoicesByDateRange(token, { startDate: details.date, endDate: details.date });
-    const created = findCreatedDraft(records, previousIds, details);
-    if (created) return { accepted: true, draft: { date: details.date, uuid: created.ettn, portalRecord: created } };
+    signal?.throwIfAborted();
+    const readStartedAt = performance.now();
+    const records = await client.getAllInvoicesByDateRange(token, dateRange);
+    const created = findCreatedDraft(records, previousIds, details, reusedSnapshot);
+    if (created) {
+      return {
+        accepted: true,
+        draft: { date: details.date, uuid: created.ettn, portalRecord: created },
+        snapshot: { date: details.date, readStartedAt, ids: new Set(records.map(draftId)) },
+      };
+    }
   }
   return { accepted: true, draft: null };
 }

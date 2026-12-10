@@ -7,9 +7,10 @@
     <title>HızlıFatura | Toplu Kesim</title>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/bulk.css" />
-    <link rel="icon" href="/brand-mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="/images/brand-mark.svg" type="image/svg+xml" />
   </head>
   <body>
+    <a class="skip-link" href="#appMain">??eri?e ge?</a>
     <div class="app">
       <header class="topnav">
         <div class="topnav__start">
@@ -17,14 +18,14 @@
             <i data-lucide="menu"></i>
           </button>
           <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
-            <img class="topnav__mark" src="/brand-mark.svg" width="48" height="36" alt="" />
+            <img class="topnav__mark" src="/images/brand-mark.svg" width="48" height="36" alt="" />
             <span>HızlıFatura</span>
           </a>
           <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
             <a class="topnav__page" href="home.html">Ana Sayfa</a>
-            <a class="topnav__page is-active" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page is-active topnav__page--shortcut" href="bulk.html" aria-current="page">Toplu Kesim</a>
             <a class="topnav__page" href="manual.html">Manuel Fatura</a>
-            <a class="topnav__page" href="archive.html">Faturalar</a>
+            <a class="topnav__page topnav__page--shortcut" href="archive.html">Faturalar</a>
             <a class="topnav__page" href="firms.html">Firmalar</a>
             <a class="topnav__page" href="statistics.html">İstatistikler</a>
           </nav>
@@ -57,7 +58,7 @@
           <button class="topnav__logout" type="button" data-logout>Çıkış</button>
         </div>
       </header>
-<main class="app__main">
+<main class="app__main" id="appMain" tabindex="-1">
         <header class="topbar">
           <div>
             <h1>Toplu Kesim</h1>
@@ -87,16 +88,12 @@
               <i data-lucide="file-spreadsheet"></i>
               <span>Tablo Yapıştır</span>
             </button>
-            <button id="saveParsedBtn" disabled>
-              <i data-lucide="save"></i>
-              <span>Taslaklara Aktar</span>
-            </button>
           </div>
 
           <div class="layout-split">
             <section class="panel">
               <div class="panel__header">
-                <h2>Ham Kayıtlar</h2>
+                <h2 id="bulkInputLabel">Ham Kayıtlar</h2>
                 <button class="btn btn--ghost" id="loadSampleBtn">
                   <i data-lucide="clipboard"></i>
                   <span>Örnek</span>
@@ -110,12 +107,12 @@
               <div class="bulk-service">
                 <label class="bulk-service__field"><span>Hizmet adı</span><input id="bulkServiceName" type="text" maxlength="250" placeholder="Açıklama" /></label>
               </div>
-              <textarea id="bulkInput" spellcheck="false"></textarea>
+              <textarea id="bulkInput" aria-labelledby="bulkInputLabel" spellcheck="false"></textarea>
             </section>
 
             <section class="panel">
               <div class="panel__header">
-                <h2>Taslaklar</h2>
+                <h2 id="draftPreviewTitle" tabindex="-1">Taslak Önizlemesi</h2>
                 <div class="actions">
                   <button class="btn btn--ghost" id="selectAllParsedBtn">
                     <i data-lucide="check-square"></i>
@@ -135,8 +132,14 @@
                   <button type="button" data-draft-filter="review" aria-pressed="false">Kontrol <span id="draftReviewCount">0</span></button>
                   <button type="button" data-draft-filter="duplicate" aria-pressed="false">Mükerrer <span id="draftDuplicateCount">0</span></button>
                 </div>
-                <p id="draftSelectionStatus" class="u-muted" role="status" aria-live="polite">0 kayıt seçili</p>
-                <p class="bulk-review__hint">Uyarıları satırda inceleyin. Ayrıntılı düzenleme için Düzelt'i açın. Tek seferde en fazla 100 kayıt aktarılır; kontrol bekleyen kayıtlar kontrol durumunda saklanır.</p>
+                <div class="bulk-review__selection">
+                  <p id="draftSelectionStatus" class="u-muted" role="status" aria-live="polite">0 kayıt seçili</p>
+                  <button class="btn btn--primary" id="saveParsedBtn" type="button" aria-describedby="draftSelectionStatus" disabled>
+                    <i data-lucide="save"></i>
+                    <span>Taslaklara Aktar</span>
+                  </button>
+                </div>
+                <p class="bulk-review__hint">Kontrol filtresi uyarılı satırları gösterir. Uyarının nedenini satırda okuyup Düzelt ile bilgileri güncelleyin. Tek seferde en fazla 100 kayıt aktarılır.</p>
               </div>
               <div class="table__wrap">
                 <table>

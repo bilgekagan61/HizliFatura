@@ -4,12 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script src="js/appearance.js"></script>
-    <title>HızlıFatura | Firmalar</title>
+    <title>HızlıFatura | Yardım</title>
     <link rel="stylesheet" href="css/base.css" />
-    <link rel="stylesheet" href="css/firms.css" />
-    <link rel="icon" href="/brand-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/help.css" />
+    <link rel="icon" href="/images/brand-mark.svg" type="image/svg+xml" />
   </head>
   <body>
+    <a class="skip-link" href="#appMain">??eri?e ge?</a>
     <div class="app">
       <header class="topnav">
         <div class="topnav__start">
@@ -17,16 +18,15 @@
             <i data-lucide="menu"></i>
           </button>
           <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
-            <img class="topnav__mark" src="/brand-mark.svg" width="48" height="36" alt="" />
+            <img class="topnav__mark" src="/images/brand-mark.svg" width="48" height="36" alt="" />
             <span>HızlıFatura</span>
           </a>
           <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
             <a class="topnav__page" href="home.html">Ana Sayfa</a>
-            <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page topnav__page--shortcut" href="bulk.html">Toplu Kesim</a>
             <a class="topnav__page" href="manual.html">Manuel Fatura</a>
-            <a class="topnav__page" href="archive.html">Faturalar</a>
-            <a class="topnav__page is-active" href="firms.html">Firmalar</a>
-            <a class="topnav__page" href="statistics.html">İstatistikler</a>
+            <a class="topnav__page topnav__page--shortcut" href="archive.html">Faturalar</a>
+            <a class="topnav__page" href="firms.html">Firmalar</a>
           </nav>
         </div>
         <form class="topnav__search" role="search">
@@ -44,7 +44,7 @@
               <ul id="bellList"></ul>
             </div>
           </div>
-          <a class="topnav__icon" href="help.html" aria-label="Yardım" title="Yardım">
+          <a class="topnav__icon is-active" href="help.html" aria-current="page" aria-label="Yardım" title="Yardım">
             <i data-lucide="circle-help"></i>
           </a>
           <a class="topnav__account" href="account.html">
@@ -57,11 +57,11 @@
           <button class="topnav__logout" type="button" data-logout>Çıkış</button>
         </div>
       </header>
-<main class="app__main">
+<main class="app__main" id="appMain" tabindex="-1">
         <header class="topbar">
           <div>
-            <h1>Firmalar</h1>
-            <p>Fatura kesen kendi firmalarınız yönetilir.</p>
+            <h1>Yardım</h1>
+            <p>Ekranların kısa anlatımı.</p>
           </div>
           <div class="topbar__stats" id="statusStrip">
             <div class="topbar__metric"><span>Bugün</span><strong id="todayCount">0</strong></div>
@@ -70,15 +70,17 @@
           </div>
         </header>
         <div class="app__content">
-          <section class="panel">
-            <div class="panel__header firms__bar">
-              <input class="firms__search" id="firmSearch" type="search" placeholder="Kısa ad, ünvan veya VKN" aria-label="Kısa ad, ünvan veya VKN" autocomplete="off" spellcheck="false" />
-              <button class="btn btn--primary" id="addFirmBtn" type="button">
-                <i data-lucide="plus"></i>
-                <span>Firma Ekle</span>
-              </button>
+          <section class="panel help">
+            <div class="panel__header"><h2>Ekranlar</h2><a class="btn btn--primary" href="home.html?rehber=hosgeldiniz">Başlangıç Turunu Aç</a></div>
+            <div class="help__body">
+              <article><h3>Giriş</h3><p>E-posta ve parola ile oturum açılır. Oturum sunucuda çerez olarak tutulur. Parola en az 8 karakterdir.</p></article>
+              <article><h3>Ana Sayfa</h3><p>Günün kayıt sayısı, hazır ve kontrol bekleyen faturalar ile son kayıtlar burada görünür. Diğer ekranlara buradan geçilir.</p></article>
+              <article><h3>Toplu Kesim</h3><p>Ham metni ya da Sheets veya Excel’den kopyaladığınız tablo hücrelerini yapıştırın. Verileri çözümledikten sonra seçili taslakları fatura kayıtlarına aktarabilirsiniz.</p></article>
+              <article><h3>Manuel Fatura</h3><p>Tarih, kesen firma, alıcı ve tutar alanları tek tek doldurulur. Kayıt fatura listesine yazılır.</p></article>
+              <article><h3>Faturalar</h3><p>Kayıtlar tarih, firma ve arama ile süzülür. Görüntüleme, düzenleme, PDF, silme ve GİB taslağı bu ekrandadır.</p></article>
+              <article><h3>Firmalar</h3><p>Kesici firma için kısa ad, resmî ünvan, 10 haneli VKN ve vergi dairesi zorunludur. Adres isteğe bağlıdır. Bu alanlar dolunca kayıt sunucuya yazılır.</p></article>
+              <article><h3>Hesabım</h3><p>Ad soyad düzenlenir. E-posta ve rol salt okunur. Parola değişikliğinde mevcut parola doğrulanır. Yeni parola en az 8 karakter olmalıdır.</p></article>
             </div>
-            <div id="firmList" class="firms"></div>
           </section>
         </div>
         
@@ -96,6 +98,6 @@
     <div id="toast" role="status" aria-live="polite"></div>
     
     <script src="/vendor/lucide.js"></script>
-    <script type="module" src="js/firms.js"></script>
+    <script type="module" src="js/help.js"></script>
   </body>
 </html>

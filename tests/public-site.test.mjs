@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { pilotApplicationsOpen, servePublicSite, validatePublicSiteConfig } from '../server/public-site.mjs';
 
-const publicRoot = fileURLToPath(new URL('../public/', import.meta.url));
+const pagesRoot = fileURLToPath(new URL('../pages/', import.meta.url));
 const config = {
   NODE_ENV: 'production',
   APP_ORIGIN: '',
@@ -31,7 +31,7 @@ test('the public site keeps a preview local and publishes canonical pages with c
 
   const server = createServer(async (request, response) => {
     try {
-      if (await servePublicSite(request, response, new URL(request.url, 'http://localhost'), publicRoot)) return;
+      if (await servePublicSite(request, response, new URL(request.url, 'http://localhost'), pagesRoot)) return;
       response.writeHead(404).end();
     } catch (error) {
       response.destroy(error);
@@ -45,7 +45,15 @@ test('the public site keeps a preview local and publishes canonical pages with c
   process.env.NODE_ENV = 'development';
   const preview = await fetch(root);
   assert.equal(preview.headers.get('x-robots-tag'), 'noindex');
-  assert.match(await preview.text(), /id="pilotForm"/);
+  const previewHtml = await preview.text();
+  assert.match(previewHtml, /id="pilotForm"/);
+  assert.match(previewHtml, /mailto:bilgekaankm6169@gmail\.com/);
+  const previewHeader = previewHtml.match(/<header class="site-header">[\s\S]*?<\/header>/)[0];
+  assert.match(previewHeader, /href="#nasil-calisir"/);
+  assert.match(previewHeader, /href="\/" aria-current="page"/);
+  for (const path of ['kvkk', 'gizlilik', 'cerezler', 'iletisim']) {
+    assert.ok(previewHeader.includes(`href="/${path}"`));
+  }
   const alias = await fetch(`${root}/index.html?gclid=test`, { redirect: 'manual' });
   assert.equal(alias.status, 308);
   assert.equal(alias.headers.get('location'), '/?gclid=test');
@@ -74,13 +82,20 @@ test('the public site keeps a preview local and publishes canonical pages with c
   assert.match(html, /rel="canonical" href="https:\/\/pilot\.example\.test\/"/);
   assert.match(html, /google-site-verification/);
   assert.match(html, /id="pilotForm"/);
+  assert.match(html, /mailto:iletisim@example\.test/);
   assert.match(html, /Pilot &amp; &lt;Örnek&gt;/);
   assert.doesNotMatch(html, /Pilot & <Örnek>/);
 
   for (const path of ['kvkk', 'gizlilik', 'cerezler', 'iletisim']) {
     const page = await fetch(`${root}/${path}`);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), new RegExp(`https://pilot\\.example\\.test/${path}`));
+    const body = await page.text();
+    assert.match(body, new RegExp(`https://pilot\\.example\\.test/${path}`));
+    const header = body.match(/<header class="site-header">[\s\S]*?<\/header>/)[0];
+    assert.equal(header, previewHeader.replace('href="/" aria-current="page"', 'href="/"')
+      .replaceAll('href="#', 'href="/#')
+      .replace(`href="/${path}"`, `href="/${path}" aria-current="page"`));
+    assert.match(body, /<script type="module" src="\/js\/landing\.js"><\/script>/);
   }
   const notice = await (await fetch(`${root}/kvkk`)).text();
   assert.match(notice, /mailto:iletisim@example\.test/);

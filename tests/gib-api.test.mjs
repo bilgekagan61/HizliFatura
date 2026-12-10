@@ -18,6 +18,7 @@ test('GİB drafts require a company account and report login failures', async (t
   const invoice = { id: '10', kesen_firma_id: firm.id, durum_kod: 'hazir', alici_ad_soyad: 'Örnek Alıcı',
     tc_vkn: '11111111111', fatura_tarihi: '2026-11-26', odenecek_toplam: '120', matrah: '100', sehir: 'Ankara', ilce: 'Çankaya',
     hizmet: 'Örnek danışmanlık hizmeti' };
+  let available = 1;
   t.mock.method(pool, 'query', async (sql, params) => {
     if (sql.includes('WHERE kullanici.id = $1')) return { rows: [actor] };
     if (sql.includes('FROM firma WHERE id')) {
@@ -32,6 +33,7 @@ test('GİB drafts require a company account and report login failures', async (t
       return { rows: params[0].includes(invoice.id) ? [invoice] : [] };
     }
     if (sql.includes('INSERT INTO bildirim')) return { rows: [{}] };
+    if (sql.includes('AS available')) return { rows: [{ available }] };
     assert.fail('Unexpected database query');
   });
 
@@ -75,6 +77,13 @@ test('GİB drafts require a company account and report login failures', async (t
     assert.equal(wrongInvoice.status, 404);
   }
   assert.equal(login.mock.callCount(), 0);
+
+  available = 0;
+  const noCredits = await post('/api/gib/drafts', { ...selected, ...credentials });
+  assert.equal(noCredits.status, 402);
+  assert.match((await noCredits.json()).error, /kullanılabilir kontör/);
+  assert.equal(login.mock.callCount(), 0);
+  available = 1;
 
   const failedLogin = await post('/api/gib/drafts', { ...selected, userCode: 'bad-login', password: 'test-only' });
   assert.equal(failedLogin.status, 422);

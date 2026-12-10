@@ -1,12 +1,15 @@
 @import url("./brand.css");
+@import url("./onboarding.css");
 /* Blok, eleman (__), durum (--). Açılıp kapanan sınıflar is- ile başlar. */
 /* 1. Değişkenler */
 :root {
   color-scheme: light;
-  --bg: var(--brand-bg);
-  --surface: #ffffff;
-  --surface-2: #edf4f9;
-  --surface-hover: #f5faf7;
+  --bg: var(--brand-canvas);
+  --surface: var(--brand-panel);
+  --surface-2: var(--brand-line);
+  --surface-hover: var(--brand-soft);
+  --control-surface: white;
+  --table-stripe: var(--brand-canvas);
   --line: var(--brand-line);
   --line-strong: #a8bac6;
   --ink: var(--brand-navy);
@@ -14,8 +17,8 @@
   --accent: var(--brand-green);
   --accent-strong: var(--brand-green-strong);
   --accent-soft: var(--brand-soft);
-  --accent-fill: var(--brand-navy);
-  --accent-fill-hover: var(--brand-navy-hover);
+  --accent-fill: var(--brand-green);
+  --accent-fill-hover: var(--brand-green-hover);
   --focus: var(--brand-green);
   --link: var(--brand-navy);
   --link-strong: var(--brand-navy);
@@ -46,6 +49,8 @@
   --surface: #162334;
   --surface-2: #1e3044;
   --surface-hover: #203247;
+  --control-surface: var(--surface);
+  --table-stripe: var(--surface-2);
   --line: #35495e;
   --line-strong: #5b738d;
   --ink: #e9f1fa;
@@ -53,8 +58,6 @@
   --accent: #9bdcb9;
   --accent-strong: #bcf0b1;
   --accent-soft: #203e34;
-  --accent-fill: #116c65;
-  --accent-fill-hover: #157a71;
   --focus: #7ee6d7;
   --link: #9bdcb9;
   --link-strong: #dcf5e6;
@@ -63,7 +66,7 @@
   --link-ring: #9bdcb9;
   --link-fill: #244260;
   --link-fill-hover: #2d5378;
-  --table-head: #193d47;
+  --table-head: var(--navy-2);
   --toast-surface: #184048;
   --navy: #0c1b2e;
   --navy-2: #244260;
@@ -142,6 +145,7 @@ button svg, .btn svg {
   border-color: var(--accent-fill);
   background: var(--accent-fill);
   color: white;
+  font-weight: 700;
 }
 
 .btn--primary:hover {
@@ -207,6 +211,14 @@ button svg, .btn svg {
   gap: 18px;
 }
 
+.topbar,
+.home__lead {
+  padding: clamp(14px, 2vw, 22px);
+  border-radius: var(--radius);
+  background: var(--brand-hero);
+  color: var(--brand-on-navy);
+}
+
 .topbar {
   display: flex;
   justify-content: space-between;
@@ -229,9 +241,14 @@ h2 {
   font-size: 16px;
 }
 
-.topbar p,
 .u-muted {
   color: var(--muted);
+  font-size: 13px;
+}
+
+.topbar p {
+  margin-top: 4px;
+  color: var(--brand-on-navy-muted);
   font-size: 13px;
 }
 
@@ -245,7 +262,8 @@ h2 {
   padding: 9px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--surface-2);
+  color: var(--ink);
 }
 
 .topbar__metric span,
@@ -260,6 +278,8 @@ label > span {
   font-size: 22px;
 }
 
+.topbar__metric #readyCount { color: var(--accent-strong); }
+.topbar__metric #warningCount { color: var(--warn); }
 
 .toolbar--band,
 .panel {
@@ -282,6 +302,9 @@ label > span {
   min-width: 170px;
 }
 
+.toolbar--band {
+  background: var(--surface-2);
+}
 
 
 input,
@@ -292,7 +315,7 @@ textarea {
   border: 1px solid var(--line-strong);
   border-radius: var(--brand-control-radius);
   padding: 7px 9px;
-  background: var(--surface);
+  background: var(--control-surface);
   color: var(--ink);
   outline: none;
 }
@@ -322,6 +345,23 @@ textarea::placeholder {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+.skip-link {
+  position: fixed;
+  z-index: 40;
+  top: 10px;
+  left: 10px;
+  padding: 10px 14px;
+  transform: translateY(calc(-100% - 14px));
+  border-radius: var(--brand-control-radius);
+  background: var(--control-surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.skip-link:focus { transform: none; }
+
+#appMain { scroll-margin-top: 8rem; }
 
 textarea {
   min-height: 540px;
@@ -377,7 +417,7 @@ th {
   top: 0;
   z-index: 1;
   background: var(--table-head);
-  color: white;
+  color: var(--brand-on-navy);
   text-align: left;
   font-size: 12px;
   letter-spacing: 0;
@@ -389,6 +429,10 @@ td {
   padding: 9px 10px;
   vertical-align: middle;
   font-size: 13px;
+}
+
+:where(.table__wrap tbody tr:nth-child(even)) td {
+  background: var(--table-stripe);
 }
 
 tr:hover td {
@@ -572,20 +616,26 @@ dialog::backdrop {
   }
 
   .topbar,
-  .topbar__stats,
   .toolbar {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .topbar__metric,
+  .topbar { gap: 12px; }
+
+  .topbar__stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .topbar__metric { min-width: 0; padding: 8px; }
+
   .toolbar label,
   .field--search {
     width: 100%;
   }
 
-  .home__lead,
-  .home__company {
+  .home__lead {
     align-items: stretch;
     flex-direction: column;
   }
@@ -597,10 +647,6 @@ dialog::backdrop {
 
   .home__actions button {
     flex: 1;
-  }
-
-  .home__metrics {
-    grid-template-columns: 1fr 1fr;
   }
 
   .home__side {
@@ -632,10 +678,6 @@ dialog::backdrop {
 @media (max-width: 480px) {
   .home__actions {
     flex-direction: column;
-  }
-
-  .home__metrics {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -748,12 +790,12 @@ a.topnav__icon,
   z-index: 20;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  min-height: 64px;
-  padding: 8px 16px;
+  min-height: 76px;
+  padding: 10px clamp(14px, 1.5vw, 26px);
   box-sizing: border-box;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
@@ -771,6 +813,10 @@ a.topnav__icon,
   flex: none;
 }
 
+.topnav__start {
+  gap: 14px;
+}
+
 .topnav__menu {
   display: none;
 }
@@ -782,28 +828,32 @@ a.topnav__icon,
   flex: none;
   color: var(--ink);
   font-weight: 800;
-  font-size: 18px;
+  font-size: 1.25rem;
   letter-spacing: -0.02em;
 }
 
 .topnav__mark {
-  width: 34px;
-  height: 26px;
+  width: 38px;
+  height: 29px;
   display: block;
 }
 
 .topnav__pages {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
 .topnav__page {
+  display: flex;
+  align-items: center;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 1.0625rem;
   font-weight: 600;
-  padding: 8px 10px 6px;
+  line-height: 1.25;
+  min-height: 44px;
+  padding: 10px 13px 8px;
   border-bottom: 2px solid transparent;
   white-space: nowrap;
 }
@@ -1241,7 +1291,7 @@ a.topnav__icon svg {
   max-width: 100%;
 }
 
-@media (max-width: 1360px) {
+@media (max-width: 88rem) {
   .topnav__menu {
     display: inline-flex;
   }
@@ -1254,8 +1304,11 @@ a.topnav__icon svg {
     right: 0;
     flex-direction: column;
     align-items: stretch;
-    gap: 2px;
-    padding: 8px;
+    gap: 4px;
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px;
     background: var(--surface);
     border-bottom: 1px solid var(--line);
     box-shadow: var(--shadow);
@@ -1268,7 +1321,7 @@ a.topnav__icon svg {
   .topnav__page {
     border-bottom: 0;
     border-radius: 8px;
-    padding: 10px 12px;
+    padding: 11px 14px;
   }
 
   .topnav__page.is-active {
@@ -1276,11 +1329,51 @@ a.topnav__icon svg {
   }
 }
 
+@media (min-width: 60rem) and (max-width: 88rem) {
+  .topnav:not(.is-menu-open) .topnav__pages {
+    display: flex;
+    position: static;
+    flex-direction: row;
+    align-items: center;
+    padding: 0;
+    max-height: none;
+    overflow: visible;
+    background: transparent;
+    border-bottom: 0;
+    box-shadow: none;
+  }
+
+  .topnav:not(.is-menu-open) .topnav__page:not(.topnav__page--shortcut) {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) {
   .topnav {
     flex-wrap: wrap;
-    row-gap: 8px;
+    gap: 8px 10px;
     padding: 8px 10px;
+  }
+
+  .topnav__start {
+    gap: 8px;
+  }
+
+  .topnav__tools {
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .topnav__menu,
+  .topnav__icon,
+  .topnav__account,
+  .topnav__logout {
+    min-height: 44px;
+  }
+
+  .topnav__menu,
+  .topnav__icon {
+    min-width: 44px;
   }
 
   .topnav__search {
@@ -1299,9 +1392,19 @@ a.topnav__icon svg {
   .topnav__account-copy span {
     display: none;
   }
+
+  .topnav__account {
+    max-width: min(22vw, 140px);
+  }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 32rem) {
+  .topnav__account-copy {
+    display: none;
+  }
+}
+
+@media (max-width: 440px) {
   .topnav__brand span {
     display: none;
   }
@@ -1311,8 +1414,7 @@ a.topnav__icon svg {
   }
 
   .topnav__account {
-    max-width: 96px;
-    padding-right: 0;
+    padding: 4px 6px;
   }
 
   .topnav__logout {

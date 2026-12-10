@@ -27,7 +27,7 @@ function publicOrigin() {
 }
 
 function legalDetails() {
-  const email = clean(process.env.SITE_CONTACT_EMAIL);
+  const email = clean(process.env.SITE_CONTACT_EMAIL) || 'bilgekaankm6169@gmail.com';
   return {
     operator: clean(process.env.SITE_OPERATOR_NAME),
     email: /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email) ? email : '',
@@ -65,7 +65,7 @@ function contactEmail(email) {
   return `<a href="mailto:${encodeURIComponent(name)}@${encodeURIComponent(domain)}">${escapeMarkup(email)}</a>`;
 }
 
-export async function servePublicSite(request, response, url, publicRoot) {
+export async function servePublicSite(request, response, url, pagesRoot) {
   const { pathname } = url;
   if (!['GET', 'HEAD'].includes(request.method)) return false;
   const origin = publicOrigin();
@@ -95,19 +95,23 @@ export async function servePublicSite(request, response, url, publicRoot) {
   if (!page) return false;
   const details = legalDetails();
   const contact = contactEmail(details.email);
+  const isHome = pathname === '/';
+  const [template, header, content] = await Promise.all([
+    readFile(resolve(pagesRoot, isHome ? 'index.html' : 'layout.html'), 'utf8'),
+    readFile(resolve(pagesRoot, 'site-header.html'), 'utf8'),
+    isHome ? null : readFile(resolve(pagesRoot, `${pathname.slice(1)}.html`), 'utf8'),
+  ]);
+  let navigation = header.replace(`href="${pathname}"`, `href="${pathname}" aria-current="page"`);
+  if (isHome) navigation = navigation.replaceAll('href="/#', 'href="#');
   let body;
-  if (pathname === '/') {
-    body = await readFile(resolve(publicRoot, 'index.html'), 'utf8');
+  if (isHome) {
+    body = template;
     if (!pilotOpen) {
       body = body.replace(/<!-- pilot-form -->[\s\S]*?<!-- \/pilot-form -->/, '<p class="pilot__closed">Pilot başvuruları şu anda kapalı.</p>');
     }
     body = body.replace('<!-- site-operator -->', () => details.operator ? `<span>${escapeMarkup(details.operator)}</span>` : '');
+    body = body.replace('<!-- site-contact -->', () => contact ? `<p>Başvuruyla ilgili sorularınız için ${contact} adresinden bize ulaşabilirsiniz.</p>` : '');
   } else {
-    const pages = resolve(publicRoot, '../server/site-pages');
-    const [template, content] = await Promise.all([
-      readFile(resolve(pages, 'layout.html'), 'utf8'),
-      readFile(resolve(pages, `${pathname.slice(1)}.html`), 'utf8'),
-    ]);
     body = template.replace('<!-- title -->', () => escapeMarkup(page.title))
       .replace('<!-- description -->', () => escapeMarkup(page.description))
       .replace('<!-- content -->', () => content)
@@ -117,7 +121,8 @@ export async function servePublicSite(request, response, url, publicRoot) {
       .replaceAll('<!-- legal-basis -->', () => escapeMarkup(details.legalBasis || 'Uygulanacak hukuki sebep üretimden önce veri sorumlusu tarafından belirlenir.'))
       .replaceAll('<!-- recipients -->', () => escapeMarkup(details.recipients || 'Alıcı grupları, aktarım amaçları ve varsa yurt dışı aktarımı üretimden önce belirtilir.'));
   }
-  body = body.replace('<!-- site-head -->', () => documentHead(pathname, origin));
+  body = body.replace('<!-- site-head -->', () => documentHead(pathname, origin))
+    .replace('<!-- site-header -->', () => navigation);
   response.writeHead(200, {
     ...securityHeaders('text/html; charset=utf-8'),
     ...(!indexable ? { 'X-Robots-Tag': 'noindex' } : {}),

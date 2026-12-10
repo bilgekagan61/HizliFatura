@@ -8,9 +8,10 @@
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/archive.css" />
     <link rel="stylesheet" href="css/invoice.css" />
-    <link rel="icon" href="/brand-mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="/images/brand-mark.svg" type="image/svg+xml" />
   </head>
   <body>
+    <a class="skip-link" href="#appMain">??eri?e ge?</a>
     <div class="app">
       <header class="topnav">
         <div class="topnav__start">
@@ -18,14 +19,14 @@
             <i data-lucide="menu"></i>
           </button>
           <a class="topnav__brand" href="home.html" aria-label="HızlıFatura">
-            <img class="topnav__mark" src="/brand-mark.svg" width="48" height="36" alt="" />
+            <img class="topnav__mark" src="/images/brand-mark.svg" width="48" height="36" alt="" />
             <span>HızlıFatura</span>
           </a>
           <nav class="topnav__pages" id="topnavPages" aria-label="Ana menü">
             <a class="topnav__page" href="home.html">Ana Sayfa</a>
-            <a class="topnav__page" href="bulk.html">Toplu Kesim</a>
+            <a class="topnav__page topnav__page--shortcut" href="bulk.html">Toplu Kesim</a>
             <a class="topnav__page" href="manual.html">Manuel Fatura</a>
-            <a class="topnav__page is-active" href="archive.html">Faturalar</a>
+            <a class="topnav__page is-active topnav__page--shortcut" href="archive.html" aria-current="page">Faturalar</a>
             <a class="topnav__page" href="firms.html">Firmalar</a>
             <a class="topnav__page" href="statistics.html">İstatistikler</a>
           </nav>
@@ -58,7 +59,7 @@
           <button class="topnav__logout" type="button" data-logout>Çıkış</button>
         </div>
       </header>
-<main class="app__main">
+<main class="app__main" id="appMain" tabindex="-1">
         <header class="topbar">
           <div>
             <h1>Faturalar</h1>
@@ -85,6 +86,18 @@
               <span>Firma</span>
               <select id="archiveFirmFilter"></select>
             </label>
+            <label>
+              <span>Durum</span>
+              <select id="archiveStatusFilter">
+                <option value="">Tüm durumlar</option>
+                <option value="hazir">Gönderime Hazır</option>
+                <option value="kontrol">Kontrol</option>
+                <option value="gib_kontrol">GİB Kontrol</option>
+                <option value="gib_taslagi">GİB Taslağı</option>
+                <option value="gib_test_taslagi">GİB Test Taslağı</option>
+                <option value="resmi_kesildi">Resmi Kesildi</option>
+              </select>
+            </label>
             <label class="field--search">
               <span>Arama</span>
               <input id="archiveSearch" type="search" placeholder="Alıcı, fatura no veya TC/VKN" />
@@ -108,10 +121,14 @@
           </div>
           <section class="panel">
             <div class="panel__header">
-              <h2>Fatura Kayıtları</h2>
+              <h2 id="archiveListTitle" tabindex="-1">Fatura Kayıtları</h2>
               <span id="archiveSummary" class="u-muted"></span>
             </div>
-            <div class="table__wrap archive__table-wrap">
+            <div class="archive__empty" id="archiveEmpty" hidden>
+              <p id="archiveEmptyMessage" role="status"></p>
+              <button id="clearArchiveDates" type="button" hidden>Tarih filtresini temizle</button>
+            </div>
+            <div class="table__wrap archive__table-wrap" id="archiveTable" hidden>
               <table class="archive__table">
                 <thead>
                   <tr>
@@ -147,7 +164,7 @@
       <div id="invoicePreview"></div>
     </dialog>
         <dialog id="gibDialog" class="gib" aria-labelledby="gibDialogTitle">
-      <form id="gibForm">
+      <form id="gibForm" autocomplete="off">
         <div class="dialog__head">
           <h2 id="gibDialogTitle">GİB Portal Bağlantısı</h2>
           <button type="button" class="btn btn--ghost" id="gibCancelBtn" title="Kapat">
