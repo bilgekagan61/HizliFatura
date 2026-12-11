@@ -42,8 +42,20 @@ function asDate(value) {
     const day = String(value.getDate()).padStart(2, "0");
     return `${value.getFullYear()}-${month}-${day}`;
   }
-  const text = String(value ?? "").slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+  const text = String(value ?? "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const parsed = new Date(`${text}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) return null;
+  return text;
+}
+
+function invoiceIssueDate(value) {
+  const supplied = value instanceof Date || String(value ?? "").trim() !== "";
+  const issueDate = supplied ? asDate(value) : null;
+  if (supplied && !issueDate) {
+    throw Object.assign(new Error("Fatura tarihi geçersiz."), { statusCode: 400 });
+  }
+  return issueDate || asDate(new Date());
 }
 
 export function localInvoiceNumber(id, date) {
@@ -133,7 +145,7 @@ export function toDatabaseInvoice(invoice, firmId) {
     && (customerType === "kisi" ? Boolean(personName) : Boolean(title));
   const clientWarnings = Array.isArray(invoice?.warnings) ? invoice.warnings : [];
   const durum = complete && clientWarnings.length === 0 ? "hazir" : "kontrol";
-  const issueDate = asDate(invoice?.issueDate) || asDate(new Date());
+  const issueDate = invoiceIssueDate(invoice?.issueDate);
   const requestKey = trimmed(invoice?.uuid) || trimmed(invoice?.id) || randomUUID();
   const note = invoiceNote(invoice || {});
   const references = readInvoiceNote(note);

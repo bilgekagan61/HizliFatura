@@ -22,6 +22,18 @@ test('discount and different VAT rates are totaled line by line', () => {
   assert.deepEqual(quick.details.totals, { lineAmount: 1320.83, discountAmount: 0, net: 1320.83, vat: 264.17, gross: 1585 });
 });
 
+test('impossible and malformed invoice dates are rejected', () => {
+  const invoice = { customerType: 'person', firstName: 'Örnek', lastName: 'Alıcı', taxId: '11111111111', total: 10 };
+  for (const issueDate of ['2026-02-31', '2026-02-29', 'invalid']) {
+    assert.throws(() => toDatabaseInvoice({ ...invoice, issueDate }, '1'), { statusCode: 400, message: 'Fatura tarihi geçersiz.' });
+  }
+  const leapDay = toDatabaseInvoice({ ...invoice, issueDate: '2024-02-29' }, '1');
+  assert.equal(leapDay.fields.fatura_tarihi, '2024-02-29');
+  assert.equal(leapDay.durum, 'hazir');
+  const omitted = toDatabaseInvoice(invoice, '1');
+  assert.match(omitted.fields.fatura_tarihi, /^\d{4}-\d{2}-\d{2}$/);
+});
+
 test('invalid exchange rate, dispatch pair and item entries are rejected', () => {
   const broken = validatePortalDetails({ ...document, currencyRate: '', dispatchDate: '2026-02-31',
     items: [{ ...item, unit: 'XX', discountRate: 105 }] });
