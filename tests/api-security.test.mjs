@@ -128,6 +128,8 @@ test('HTTP API security flow', async (t) => {
     const logout = await fetch(base + '/api/oturum', { method: 'DELETE', headers: { ...headers, Cookie: cookie } });
     assert.equal(logout.status, 200);
     assert.equal((await getSessions()).status, 401);
+    const repeated = await fetch(base + '/api/oturum', { method: 'DELETE', headers: { ...headers, Cookie: cookie } });
+    assert.deepEqual(await repeated.json(), { ok: true });
   });
 
   const sessionList = async (session) => {

@@ -63,10 +63,10 @@ function bindLogout() {
 }
 
 export async function logout() {
-  try {
-    await api("/api/oturum", { method: "DELETE" });
-  } catch {
-    // The cookie is cleared by the server when the request succeeds; a failed call still leaves the login page.
+  const result = await api("/api/oturum", { method: "DELETE" }).catch(() => null);
+  if (result?.ok !== true) {
+    toast("Çıkış doğrulanamadı. Oturumunuz hâlâ açık olabilir. Lütfen tekrar deneyin.");
+    return;
   }
   location.replace("login.html");
 }
