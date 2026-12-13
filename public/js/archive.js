@@ -1,4 +1,5 @@
 import { blankClosedFields, fieldRulesOf } from "./fields.js";
+import { archiveSelection } from "./archive-selection.js";
 import { CURRENCIES, invoiceLines, invoiceNote, UNITS } from './invoice-details.js';
 import {
   DEFAULT_TAX_ID,
@@ -124,7 +125,7 @@ async function refreshArchiveFromServer() {
   try {
     const loaded = await loadArchiveInvoices(params);
     if (requestId !== archiveRequestId) return;
-    if (appliedArchiveFilters.get("durum") !== params.get("durum")) selectedInvoiceIds.clear();
+    if (appliedArchiveFilters.toString() !== params.toString()) selectedInvoiceIds.clear();
     appliedArchiveFilters = params;
     invoices = loaded;
     renderArchive();
@@ -169,13 +170,24 @@ function renderArchiveEmptyState() {
   if (clearHadFocus && nodes.clearArchiveDates.hidden) nodes.archiveListTitle.focus({ preventScroll: true });
 }
 
-function renderArchive() {
-  const visibleIds = new Set(invoices.map((invoice) => invoice.id));
-  const selectedVisibleCount = [...selectedInvoiceIds].filter((id) => visibleIds.has(id)).length;
+function currentSelection() {
+  return archiveSelection(invoices, selectedInvoiceIds, appliedArchiveFilters, archiveFilters());
+}
+
+function syncSelection() {
+  const { pending, selected } = currentSelection();
+  selectedInvoiceIds = new Set(selected.map(({ id }) => id));
+  const selectedVisibleCount = selected.length;
+  nodes.selectAllInvoices.disabled = pending || !invoices.length;
   nodes.archiveSummary.textContent = `${invoices.length} kayıt${selectedVisibleCount ? ` · ${selectedVisibleCount} seçili` : ""}`;
   nodes.selectAllInvoices.checked = invoices.length > 0 && selectedVisibleCount === invoices.length;
   nodes.selectAllInvoices.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < invoices.length;
-  updateSubmissionButton();
+  updateSubmissionButton(selected);
+  return pending;
+}
+
+function renderArchive() {
+  const pending = syncSelection();
   renderArchiveEmptyState();
   if (!invoices.length) {
     nodes.invoiceTableBody.innerHTML = "";
@@ -192,7 +204,7 @@ function renderArchive() {
         <td class="archive__selection" data-label="Seçim">
           <span class="archive__field-label">Seçim</span>
           <label class="archive__check-label">
-            <input class="archive__check" type="checkbox" aria-label="Faturayı seç" ${selectedInvoiceIds.has(invoice.id) ? "checked" : ""} />
+            <input class="archive__check" type="checkbox" aria-label="Faturayı seç" ${pending ? "disabled" : ""} ${selectedInvoiceIds.has(invoice.id) ? "checked" : ""} />
           </label>
         </td>
         <td class="archive__date" data-label="Tarih"><span class="archive__field-label">Tarih</span><span class="archive__field-value">${formatDate(invoice.issueDate)}</span></td>
@@ -219,12 +231,12 @@ function renderArchive() {
   if (window.lucide) lucide.createIcons();
 }
 
-function updateSubmissionButton() {
-  const count = selectedInvoiceIds.size;
+function updateSubmissionButton(selected) {
+  const count = selected.length;
   nodes.queueSelectedBtn.disabled = count === 0;
   nodes.deleteSelectedBtn.disabled = count === 0;
   nodes.verifyIssuedBtn.disabled = !gibProductionEnabled
-    || ![...selectedInvoiceIds].some((id) => isLivePortalDraft(findInvoice(id)));
+    || !selected.some(isLivePortalDraft);
   nodes.verifyIssuedBtn.title = gibProductionEnabled ? "Seçili canlı GİB taslaklarının resmi onayını kontrol eder."
     : "Canlı Portal doğrulaması kapalı.";
   nodes.queueSelectedLabel.textContent = count ? `${count} GİB Taslağı Oluştur` : "GİB Taslağı Oluştur";
@@ -490,7 +502,7 @@ async function deleteInvoice(id) {
 }
 
 async function deleteSelectedInvoices() {
-  const selected = [...selectedInvoiceIds].map((id) => findInvoice(id)).filter(Boolean);
+  const { selected } = currentSelection();
   if (!selected.length) {
     toast("Silinecek fatura kaydı seçin.");
     return;
@@ -700,9 +712,17 @@ function exportArchiveCsv() {
 function bindArchive() {
   let archiveTimer = 0;
   const reload = () => refreshArchiveFromServer().catch((error) => toast(error instanceof Error ? error.message : "Arşiv yüklenemedi."));
+  const syncFilterChange = () => {
+    const pending = syncSelection();
+    for (const checkbox of nodes.invoiceTableBody.querySelectorAll(".archive__check")) {
+      checkbox.disabled = pending;
+      if (pending) checkbox.checked = false;
+    }
+  };
   const queue = () => {
     clearTimeout(archiveTimer);
     archiveRequestId += 1;
+    syncFilterChange();
     archiveTimer = setTimeout(reload, 250);
   };
   [nodes.archiveStartDate, nodes.archiveEndDate, nodes.archiveFirmFilter, nodes.archiveStatusFilter, nodes.archiveSearch].forEach((node) => {
@@ -713,12 +733,14 @@ function bindArchive() {
     clearTimeout(archiveTimer);
     nodes.archiveStartDate.value = "";
     nodes.archiveEndDate.value = "";
+    syncFilterChange();
     void reload();
   });
   nodes.exportCsvBtn.addEventListener("click", exportArchiveCsv);
   nodes.deleteSelectedBtn.addEventListener("click", () => { void deleteSelectedInvoices(); });
-  nodes.queueSelectedBtn.addEventListener("click", () => openGibDialog([...selectedInvoiceIds]));
-  nodes.verifyIssuedBtn.addEventListener("click", () => openGibDialog([...selectedInvoiceIds], "verify"));
+  const selectedIds = () => currentSelection().selected.map(({ id }) => id);
+  nodes.queueSelectedBtn.addEventListener("click", () => openGibDialog(selectedIds()));
+  nodes.verifyIssuedBtn.addEventListener("click", () => openGibDialog(selectedIds(), "verify"));
   nodes.selectAllInvoices.addEventListener("change", handleSelectAllInvoices);
   nodes.invoiceTableBody.addEventListener("click", handleInvoiceAction);
   nodes.invoiceTableBody.addEventListener("change", handleInvoiceSelection);
