@@ -308,11 +308,6 @@ function openGibDialog(ids, operation = "draft") {
 
   const environment = verifying ? "PROD" : gibPortalEnvironment;
   const isTest = environment === "TEST";
-  const missingVkn = groups.find(({ vkn }) => !vkn);
-  if (!isTest && missingVkn) {
-    toast(`${missingVkn.firm.name} için geçerli bir VKN girin. VKN’yi Firmalar sayfasından güncelleyebilirsiniz.`);
-    return;
-  }
 
   gibOperation = operation;
   pendingGibInvoiceIds = invoices.map((invoice) => invoice.id);
@@ -321,7 +316,7 @@ function openGibDialog(ids, operation = "draft") {
   nodes.gibFirmName.textContent = groups.length === 1 ? groups[0].firm.name : `${groups.length} firma`;
   nodes.gibInvoiceCount.textContent = String(invoices.length);
   nodes.gibEnvironment.textContent = environment;
-  nodes.gibCredentialGroups.innerHTML = groups.map(({ firm, invoices: firmInvoices, vkn }) => `
+  nodes.gibCredentialGroups.innerHTML = groups.map(({ firm, invoices: firmInvoices }) => `
     <section class="gib__group" data-firm-key="${escapeHtml(firm.key)}">
       <div class="gib__group-head">
         <strong>${escapeHtml(firm.name)}</strong>
@@ -329,8 +324,8 @@ function openGibDialog(ids, operation = "draft") {
       </div>
       <div class="gib__fields">
         <label>
-          <span>${isTest ? "GİB Test Kullanıcı Kodu" : "Firma VKN’si"}</span>
-          <input class="gib__user" value="${vkn}" ${isTest ? 'maxlength="100" required' : "readonly"} />
+          <span>${isTest ? "GİB Test Kullanıcı Kodu" : "GİB Kullanıcı Kodu"}</span>
+          <input class="gib__user" maxlength="100" required />
         </label>
         <label>
           <span>GİB Parolası</span>
@@ -341,10 +336,10 @@ function openGibDialog(ids, operation = "draft") {
   nodes.gibFormStatus.textContent = verifying
     ? "Onay kontrolü, faturanın resmi durumunu ve belge numarasını günceller."
     : isTest
-      ? "Test hesabınız farklıysa kullanıcı kodunu değiştirebilirsiniz. Test taslakları ücretsizdir."
-      : "Her firmanın GİB parolasını girin. Canlı Portal’da doğrulanan her taslak 1 kontör kullanır.";
+      ? "GİB test hesabınızın kullanıcı kodunu ve parolasını girin. Test taslakları ücretsizdir."
+      : "Her firmanın GİB kullanıcı kodunu ve parolasını girin. Canlı Portal’da doğrulanan her taslak 1 kontör kullanır.";
   nodes.gibDialog.showModal();
-  $(isTest && missingVkn ? ".gib__user:invalid" : ".gib__password", nodes.gibCredentialGroups)?.focus();
+  $(".gib__user", nodes.gibCredentialGroups)?.focus();
 }
 
 function closeGibDialog() {
@@ -358,11 +353,10 @@ function groupGibInvoices(invoices) {
     if (!grouped.has(invoice.issuerKey)) grouped.set(invoice.issuerKey, []);
     grouped.get(invoice.issuerKey).push(invoice);
   });
-  return [...grouped.entries()].map(([firmKey, firmInvoices]) => {
-    const firm = firms.find((entry) => entry.key === firmKey);
-    const vkn = String(firm?.vkn ?? "").replace(/\D/g, "");
-    return { firm, invoices: firmInvoices, vkn: /^\d{10}$/.test(vkn) ? vkn : "" };
-  });
+  return [...grouped.entries()].map(([firmKey, firmInvoices]) => ({
+    firm: firms.find((firm) => firm.key === firmKey),
+    invoices: firmInvoices,
+  }));
 }
 
 function pendingGibGroups() {
