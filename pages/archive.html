@@ -73,14 +73,15 @@
         </header>
         <div class="app__content">
           <div id="archiveNotice" class="notice" role="status" aria-live="polite" hidden></div>
+          <div id="archiveDateError" class="notice notice--error" role="alert" hidden></div>
           <div class="toolbar toolbar--band">
             <label>
               <span>Başlangıç</span>
-              <input id="archiveStartDate" type="date" />
+              <input id="archiveStartDate" type="date" aria-describedby="archiveDateError" />
             </label>
             <label>
               <span>Bitiş</span>
-              <input id="archiveEndDate" type="date" />
+              <input id="archiveEndDate" type="date" aria-describedby="archiveDateError" />
             </label>
             <label>
               <span>Firma</span>

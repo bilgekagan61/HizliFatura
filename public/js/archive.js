@@ -39,6 +39,7 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const nodes = {
   archiveStartDate: document.querySelector("#archiveStartDate"),
   archiveEndDate: document.querySelector("#archiveEndDate"),
+  archiveDateError: document.querySelector("#archiveDateError"),
   archiveFirmFilter: document.querySelector("#archiveFirmFilter"),
   archiveStatusFilter: document.querySelector("#archiveStatusFilter"),
   archiveSearch: document.querySelector("#archiveSearch"),
@@ -114,6 +115,20 @@ function archiveFilters() {
   return params;
 }
 
+function validateArchiveDates() {
+  const { archiveStartDate: start, archiveEndDate: end, archiveDateError: error } = nodes;
+  const invalid = Boolean(start.value && end.value && start.value > end.value);
+  for (const field of [start, end]) field.setAttribute("aria-invalid", String(invalid));
+  if (invalid && error.hidden) {
+    error.hidden = false;
+    error.textContent = "Başlangıç tarihi bitiş tarihinden sonra olamaz.";
+  } else if (!invalid) {
+    error.hidden = true;
+    error.textContent = "";
+  }
+  return !invalid;
+}
+
 async function loadArchiveInvoices(params) {
   const payload = await api(`/api/faturalar?${params.toString()}`);
   return payload.invoices || [];
@@ -121,6 +136,7 @@ async function loadArchiveInvoices(params) {
 
 async function refreshArchiveFromServer() {
   const requestId = ++archiveRequestId;
+  if (!validateArchiveDates()) return;
   const params = archiveFilters();
   try {
     const loaded = await loadArchiveInvoices(params);
@@ -179,6 +195,7 @@ function syncSelection() {
   selectedInvoiceIds = new Set(selected.map(({ id }) => id));
   const selectedVisibleCount = selected.length;
   nodes.selectAllInvoices.disabled = pending || !invoices.length;
+  nodes.exportCsvBtn.disabled = pending;
   nodes.archiveSummary.textContent = `${invoices.length} kayıt${selectedVisibleCount ? ` · ${selectedVisibleCount} seçili` : ""}`;
   nodes.selectAllInvoices.checked = invoices.length > 0 && selectedVisibleCount === invoices.length;
   nodes.selectAllInvoices.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < invoices.length;
@@ -723,7 +740,7 @@ function bindArchive() {
     clearTimeout(archiveTimer);
     archiveRequestId += 1;
     syncFilterChange();
-    archiveTimer = setTimeout(reload, 250);
+    if (validateArchiveDates()) archiveTimer = setTimeout(reload, 250);
   };
   [nodes.archiveStartDate, nodes.archiveEndDate, nodes.archiveFirmFilter, nodes.archiveStatusFilter, nodes.archiveSearch].forEach((node) => {
     node.addEventListener("input", queue);
