@@ -14,7 +14,7 @@ import {
 } from "./common.js";
 import { createInvoiceSubmission } from './invoice-submission.js';
 import { fieldsForInvoiceWarning } from './invoice-validation.js';
-import { CURRENCIES, invoiceLines, invoiceNote, MAX_INVOICE_LINES, readInvoiceNote, UNITS, validatePortalDetails } from './invoice-details.js';
+import { CURRENCIES, invoiceEditRestriction, invoiceLines, invoiceNote, MAX_INVOICE_LINES, readInvoiceNote, UNITS, validatePortalDetails } from './invoice-details.js';
 import { fieldRulesOf } from "./fields.js";
 import { setParserFirms, validateDraft } from "./parse.js";
 
@@ -363,9 +363,9 @@ if (user) {
     if (editId) {
       editingInvoice = edit?.invoice || null;
       if (!editingInvoice) throw new Error('Düzenlenecek fatura bulunamadı. Faturalar ekranına dönüp kaydı yeniden açın.');
-      else if (!["Hazır", "Kontrol"].includes(editingInvoice.status)) {
-        throw new Error('Gönderim kuyruğundaki veya resmi kesilmiş faturalar düzenlenemez.');
-      } else fillInvoice(editingInvoice);
+      const restriction = invoiceEditRestriction(editingInvoice.status);
+      if (restriction) throw new Error(restriction);
+      fillInvoice(editingInvoice);
     }
     loaded = true;
   } catch (error) {

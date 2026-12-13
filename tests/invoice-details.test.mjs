@@ -2,9 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fromDatabaseInvoice, toDatabaseInvoice } from '../server/record-map.mjs';
 import { blankClosedFields, fieldRulesOf } from '../public/js/fields.js';
-import { invoiceLines, validatePortalDetails } from '../public/js/invoice-details.js';
+import { invoiceEditRestriction, invoiceLines, validatePortalDetails } from '../public/js/invoice-details.js';
 import { toGibPortalInvoice, validateGibDraft } from '../server/gib-adapter.mjs';
 import { toGibDraftPayload } from '../server/gib-portal.mjs';
+
+test('yalnızca Hazır ve Kontrol durumundaki faturalar düzenlenebilir', () => {
+  for (const status of ['Hazır', 'Kontrol']) assert.equal(invoiceEditRestriction(status), '');
+  for (const status of ['GİB Kontrol', 'GİB Test Taslağı', 'GİB Taslağı', 'Resmi Kesildi', undefined]) {
+    assert.match(invoiceEditRestriction(status), /Hazır.*Kontrol/);
+  }
+});
 
 const item = { name: 'Danışmanlık', quantity: 2, unit: 'HUR', unitPrice: 100, discountRate: 10, vatRate: 20 };
 const document = {

@@ -1,3 +1,12 @@
+.archive__edit-reason {
+  display: block;
+  margin-top: 6px;
+  max-width: 34ch;
+  white-space: normal;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
 .field--search {
   flex: 1;
 }

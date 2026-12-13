@@ -1,3 +1,9 @@
+export function invoiceEditRestriction(status) {
+  return status === 'Hazır' || status === 'Kontrol'
+    ? ''
+    : 'Yalnızca “Hazır” veya “Kontrol” durumundaki faturalar düzenlenebilir.';
+}
+
 export const CURRENCIES = {
   TRY: 'Türk Lirası', USD: 'ABD Doları', EUR: 'Euro', GBP: 'İngiliz Sterlini',
   CHF: 'İsviçre Frangı', JPY: 'Japon Yeni', CAD: 'Kanada Doları', AUD: 'Avustralya Doları',

@@ -1,6 +1,6 @@
 import { blankClosedFields, fieldRulesOf } from "./fields.js";
 import { archiveSelection } from "./archive-selection.js";
-import { CURRENCIES, invoiceLines, invoiceNote, UNITS } from './invoice-details.js';
+import { CURRENCIES, invoiceEditRestriction, invoiceLines, invoiceNote, UNITS } from './invoice-details.js';
 import {
   DEFAULT_TAX_ID,
   api,
@@ -89,8 +89,9 @@ function findInvoice(id) {
 }
 
 function editInvoice(invoice) {
-  if (!["Hazır", "Kontrol"].includes(invoice.status)) {
-    toast("Gönderim kuyruğundaki veya resmi kesilmiş faturalar düzenlenemez.");
+  const restriction = invoiceEditRestriction(invoice.status);
+  if (restriction) {
+    toast(restriction);
     return;
   }
   location.href = `manual.html?id=${encodeURIComponent(invoice.id)}`;
@@ -215,6 +216,7 @@ function renderArchive() {
     .map((invoice) => {
       const chipClass = invoice.status === "Hazır" || invoice.status === "Resmi Kesildi" ? "chip--ok" : invoice.status === "GİB Taslağı" || invoice.status === "GİB Test Taslağı" ? "chip--info" : invoice.status === "Kontrol" || invoice.status === "GİB Kontrol" ? "chip--warn" : "chip--danger";
       const canCreateGibDraft = invoice.status === "Hazır";
+      const editReason = invoiceEditRestriction(invoice.status);
       const locked = protectedPortalInvoice(invoice) ? 'disabled title="Canlı Portal kaydı"' : '';
       const marked = requestedInvoiceId && invoice.id === requestedInvoiceId ? ` class="is-target"` : "";
       return `<tr data-id="${invoice.id}"${marked}>
@@ -235,11 +237,12 @@ function renderArchive() {
           <span class="archive__field-label">İşlemler</span>
           <div class="table__actions">
             <button type="button" data-action="view" title="Görüntüle" aria-label="Faturayı görüntüle"><i data-lucide="eye"></i><span class="archive__action-label">Görüntüle</span></button>
-            <button type="button" data-action="edit" aria-label="Faturayı düzenle" ${locked || 'title="Düzenle"'}><i data-lucide="pencil"></i><span class="archive__action-label">Düzenle</span></button>
+            <button type="button" data-action="edit" aria-label="Faturayı düzenle" title="${editReason || 'Düzenle'}" ${editReason ? `disabled aria-describedby="edit-reason-${invoice.id}"` : ""}><i data-lucide="pencil"></i><span class="archive__action-label">Düzenle</span></button>
             <button type="button" data-action="pdf" title="PDF indir" aria-label="Faturayı PDF olarak indir"><i data-lucide="file-down"></i><span class="archive__action-label">PDF indir</span></button>
             <button type="button" data-action="send" title="GİB Portalında taslak oluştur" aria-label="GİB Portalında taslak oluştur" ${canCreateGibDraft ? "" : "disabled"}><i data-lucide="send"></i><span class="archive__action-label">GİB taslağı</span></button>
             <button type="button" data-action="delete" aria-label="Faturayı sil" ${locked || 'title="Sil"'}><i data-lucide="trash-2"></i><span class="archive__action-label">Sil</span></button>
           </div>
+          ${editReason ? `<small class="archive__edit-reason" id="edit-reason-${invoice.id}">${editReason}</small>` : ""}
         </td>
       </tr>`;
     })
