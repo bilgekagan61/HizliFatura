@@ -50,4 +50,44 @@
   .page-home .app__main { padding: 18px 16px; }
   .home__lead { flex-wrap: wrap; gap: 12px; }
   .home__lead h1 { font-size: 23px; }
+
+  .home__table-wrap { max-height: none; overflow: visible; }
+  .home__table { display: block; min-width: 0; }
+  .home__table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .home__table tbody { display: grid; gap: 10px; padding: 10px; background: var(--table-stripe); }
+  .home__table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(45%);
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .home__table td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .home__table td:first-child { max-width: none; }
+  .home__table td:nth-child(3) { grid-area: 1 / 2; text-align: right; }
+  .home__table .chip { max-width: 100%; text-align: center; }
+  .home__table .u-num { white-space: normal; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .home__customer { font-size: 14px; }
+  .home__table .home__empty td { grid-column: 1 / -1; height: auto; padding: 16px 0; }
+}
+@media (max-width: 360px) {
+  .home__table tr { padding: 10px; column-gap: 6px; }
+  .home__table td:first-child { font-size: 12px; }
+  .home__table .u-num { font-size: 13px; }
 }
