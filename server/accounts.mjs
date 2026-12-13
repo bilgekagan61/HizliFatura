@@ -43,8 +43,12 @@ export async function verifyPassword(password, stored) {
   return actual.length === candidate.length && timingSafeEqual(actual, candidate);
 }
 
+function isSupportedRole(code) {
+  return code === 'sistem_yoneticisi' || code === 'firma_yoneticisi';
+}
+
 export function canWrite(user) {
-  return Boolean(user?.id && user?.roleCode && user.roleCode !== 'goruntuleme');
+  return Boolean(user?.id && isSupportedRole(user.roleCode));
 }
 
 function pruneSessions() {
@@ -150,7 +154,7 @@ export async function userFromToken(token) {
     JOIN rol ON rol.kod = kullanici.rol_id
     WHERE kullanici.id = $1
   `, [session.userId]);
-  if (!result.rows[0] || !sessions.has(token)) return null;
+  if (!isSupportedRole(result.rows[0]?.rol_id) || !sessions.has(token)) return null;
   session.lastSeenAt = Date.now();
   return publicUser(result.rows[0]);
 }
@@ -253,7 +257,7 @@ export async function authenticate(email, password) {
   // Unknown accounts still perform a password derivation rather than revealing
   // their absence through a much faster response.
   const verified = await verifyPassword(password, row?.parola_ozeti || `scrypt$${'A'.repeat(22)}$${'A'.repeat(86)}`);
-  if (!row || !verified) return null;
+  if (!verified || !isSupportedRole(row?.rol_id)) return null;
   return publicUser(row);
 }
 

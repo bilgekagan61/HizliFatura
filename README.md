@@ -47,7 +47,7 @@ Aynı Neon bulut veritabanına iki bilgisayardan bağlanmak için [Neon kurulum 
 
 Çift tık: `HizliFatura.bat` veya masaüstü kısayolu.
 
-`kullanici` tablosu boşsa ilk açılışta iki sistem yöneticisi oluşturulur: `bilge@hizlifatura.local` (Bilge Kağan) ve `elif@hizlifatura.local` (Elif Kara). İkisinin parolası `APP_BOOTSTRAP_PASSWORD` değeridir. Giriş httpOnly çerezle sunucuda doğrulanır. `goruntuleme` rolü kayıt yazamaz.
+`kullanici` tablosu boşsa ilk açılışta iki sistem yöneticisi oluşturulur: `bilge@hizlifatura.local` (Bilge Kağan) ve `elif@hizlifatura.local` (Elif Kara). İkisinin parolası `APP_BOOTSTRAP_PASSWORD` değeridir. Giriş httpOnly çerezle sunucuda doğrulanır. Sistem yöneticisi kullanıcı hesaplarını ve kontör taleplerini yönetebilir. Yeni hesaplar firma yöneticisi olarak açılır. Her iki rol de erişim yetkisi olan firmalarda fatura işlemleri yapabilir.
 
 ## API
 

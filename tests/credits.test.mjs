@@ -107,7 +107,7 @@ test('An empty or fully reserved balance stops a live draft before reserving it'
 
 test('Only configured packages can be requested and only admins can add their credits once', async (t) => {
   const admin = { id: '1', roleCode: 'sistem_yoneticisi' };
-  const member = { id: '5', roleCode: 'operator' };
+  const member = { id: '5', roleCode: 'firma_yoneticisi' };
   let row = { id: '17', kullanici_id: member.id, paket: 'standart', adet: 500, durum: 'bekliyor' };
   let requestExists = false;
   t.mock.method(pool, 'query', async (sql, params) => {

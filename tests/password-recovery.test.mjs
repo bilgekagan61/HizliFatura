@@ -35,7 +35,7 @@ test('public recovery response reveals neither account existence nor reset token
 
 test('only an administrator with a verified password can issue recovery', async () => {
   const f = fixture();
-  await assert.rejects(f.issuePasswordReset({ id: '2', roleCode: 'goruntuleme' }, 'user@example.test', 'admin-secret'), { statusCode: 403 });
+  await assert.rejects(f.issuePasswordReset({ id: '2', roleCode: 'firma_yoneticisi' }, 'user@example.test', 'admin-secret'), { statusCode: 403 });
   assert.equal(f.state.calls.length, 0);
   await assert.rejects(f.issuePasswordReset(admin, 'user@example.test', 'wrong'), { statusCode: 403 });
   assert.equal(f.state.token, null);

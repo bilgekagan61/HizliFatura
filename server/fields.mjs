@@ -1,4 +1,5 @@
 import { query } from "./db.mjs";
+import { canWrite } from "./accounts.mjs";
 import { firmAccess } from "./firm-access.mjs";
 import { fieldRulesOf, fieldsFromRows, normalizeFieldInput } from "../public/js/fields.js";
 import { seedDefaultFields } from "./schema.mjs";
@@ -20,7 +21,7 @@ export async function fieldRulesForFirm(firmId, runner = query) {
 }
 
 export async function saveFirmFields(user, firmId, input) {
-  if (user?.roleCode === "goruntuleme") throw httpError(403, "Bu rol alan ayarını değiştiremez.");
+  if (!canWrite(user)) throw httpError(403, "Bu rol alan ayarını değiştiremez.");
   if (!/^\d+$/.test(String(firmId || ""))) throw httpError(404, "Firma bulunamadı.");
   const rules = normalizeFieldInput(input);
   const existing = await query(`

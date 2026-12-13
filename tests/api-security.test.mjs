@@ -62,10 +62,23 @@ test('HTTP API security flow', async (t) => {
     assert.deepEqual(Object.keys(await response.json()), ['message']);
     assert.equal(resetDigest, undefined);
   });
-  await t.test('anonymous and view-only accounts cannot issue links', async () => {
+  await t.test('unsupported roles cannot sign in or use an existing session', async () => {
+    const previous = actor;
+    const session = createSession({ id: 'unsupported' }, false);
+    actor = { ...actor, rol_id: 'unknown' };
+    try {
+      const login = await post('/api/oturum', { email: 'admin@example.test', password: 'admin-password' });
+      assert.equal(login.status, 401);
+      const response = await fetch(base + '/api/hesap/oturumlar', { headers: { Cookie: `hf_session=${session.token}` } });
+      assert.equal(response.status, 401);
+    } finally {
+      actor = previous;
+    }
+  });
+  await t.test('anonymous and firm administrators cannot issue links', async () => {
     assert.equal((await post('/api/kullanicilar/sifre-sifirlama', {})).status, 401);
     const session = createSession({ id: '1' }, false);
-    actor = { ...actor, rol_id: 'goruntuleme' };
+    actor = { ...actor, rol_id: 'firma_yoneticisi' };
     assert.equal((await post('/api/kullanicilar/sifre-sifirlama', {}, { Cookie: `hf_session=${session.token}` })).status, 403);
     actor = { ...actor, rol_id: 'sistem_yoneticisi' };
   });
@@ -166,7 +179,7 @@ test('HTTP API security flow', async (t) => {
     const target = createSession({ id: 'bulk-api-owner' }, true);
     createSession({ id: 'bulk-api-owner' }, false);
     const foreign = createSession({ id: 'bulk-api-foreign' }, false);
-    actor = { ...actor, rol_id: 'goruntuleme' };
+    actor = { ...actor, rol_id: 'firma_yoneticisi' };
     const response = await removeSession(current, '/api/hesap/oturumlar');
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('set-cookie'), null);

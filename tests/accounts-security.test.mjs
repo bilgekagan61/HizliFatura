@@ -15,7 +15,9 @@ test('password verifier rejects malformed and oversized input', async () => {
 
 test('missing users cannot write; malformed cookies do not throw', () => {
   assert.equal(canWrite(null), false);
-  assert.equal(canWrite({ id: '1', roleCode: 'goruntuleme' }), false);
+  assert.equal(canWrite({ id: '1' }), false);
+  assert.equal(canWrite({ id: '1', roleCode: 'unknown' }), false);
+  assert.equal(canWrite({ id: '1', roleCode: 'firma_yoneticisi' }), true);
   assert.equal(canWrite({ id: '1', roleCode: 'sistem_yoneticisi' }), true);
   assert.equal(readCookie({ headers: { cookie: 'hf_session=%ZZ' } }, 'hf_session'), '');
   assert.match(sessionCookie('token', 100), /HttpOnly; SameSite=Lax/);

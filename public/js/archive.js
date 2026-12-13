@@ -223,7 +223,7 @@ function updateSubmissionButton() {
   const count = selectedInvoiceIds.size;
   nodes.queueSelectedBtn.disabled = count === 0;
   nodes.deleteSelectedBtn.disabled = count === 0;
-  nodes.verifyIssuedBtn.disabled = !gibProductionEnabled || sessionUser.roleCode === "goruntuleme"
+  nodes.verifyIssuedBtn.disabled = !gibProductionEnabled
     || ![...selectedInvoiceIds].some((id) => isLivePortalDraft(findInvoice(id)));
   nodes.verifyIssuedBtn.title = gibProductionEnabled ? "Seçili canlı GİB taslaklarının resmi onayını kontrol eder."
     : "Canlı Portal doğrulaması kapalı.";

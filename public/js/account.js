@@ -329,7 +329,7 @@ if (user) {
   document.querySelector("#accountEmail").value = user.email || "";
   document.querySelector("#accountRole").value = user.role || "";
 
-  loadCreditSection = bindCreditSection(user);
+  loadCreditSection = bindCreditSection();
   const isAdmin = user.roleCode === "sistem_yoneticisi";
   const sectionHashes = { credits: "#kontorlerim", system: "#sistem-ayarlari", pilot: "#basvurular", users: "#kullanicilar" };
   if (isAdmin) {

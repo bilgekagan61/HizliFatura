@@ -5,27 +5,27 @@ const steps = [
     description: 'Bu kısa turda işlemleri yapacağınız düğmeleri göstereceğiz. Ana Sayfa’da günlük kayıtları, hazır taslakları ve kontör bakiyenizi görebilirsiniz.',
   },
   {
-    id: 'firma', page: 'firms.html', target: '#addFirmBtn', writerOnly: true,
+    id: 'firma', page: 'firms.html', target: '#addFirmBtn',
     title: 'İlk firmanızı ekleyin',
     description: 'Firma Ekle’ye tıklayıp firmanın kısa adını, resmî unvanını, 10 haneli VKN’sini ve vergi dairesini girin. Fatura hazırlarken kesen firmayı bu kayıtlardan seçersiniz.',
   },
   {
-    id: 'tablo', page: 'bulk.html', target: '#openSheetsBtn', writerOnly: true,
+    id: 'tablo', page: 'bulk.html', target: '#openSheetsBtn',
     title: 'Tablo verilerini içe alın',
     description: 'Sheets veya Excel’den kopyaladığınız hücreleri Tablo Yapıştır ekranına bırakın. Hizmet adını girip sütunların doğru fatura alanlarına eşlendiğini kontrol edin.',
   },
   {
-    id: 'ham-kayit', page: 'bulk.html', target: '#parseBulkBtn', writerOnly: true,
+    id: 'ham-kayit', page: 'bulk.html', target: '#parseBulkBtn',
     title: 'Ham kayıtları çözümleyin',
     description: 'Mesajları Ham Kayıtlar alanına yapıştırın. Tarihi, varsayılan firmayı ve hizmet adını girin. Çözümle düğmesi kayıtları incelenebilir taslaklara dönüştürür.',
   },
   {
-    id: 'taslaklar', page: 'bulk.html', target: '#saveParsedBtn', writerOnly: true,
+    id: 'taslaklar', page: 'bulk.html', target: '#saveParsedBtn',
     title: 'Taslakları inceleyin ve aktarın',
     description: 'Kontrol uyarılarını inceleyin ve gerekirse satırdaki Düzelt seçeneğini kullanın. Seçtiğiniz kayıtlar Taslaklara Aktar ile Faturalar ekranına kaydedilir.',
   },
   {
-    id: 'manuel', page: 'manual.html', target: '#manualFirmSelect', writerOnly: true,
+    id: 'manuel', page: 'manual.html', target: '#manualFirmSelect',
     title: 'Tek bir fatura hazırlayın',
     description: 'Manuel Fatura ekranında kesen firmayı seçin, alıcıyı ve mal veya hizmet satırlarını doldurun. Kaydettiğiniz taslağı Faturalar ekranından açabilirsiniz.',
   },
@@ -35,7 +35,7 @@ const steps = [
     description: 'Faturalar ekranında tarih ve firmaya göre filtreleyebilir, alıcı adı veya fatura numarasıyla arama yapabilirsiniz. Bir kaydı açarak ayrıntılarını görüntüleyin.',
   },
   {
-    id: 'portal', page: 'archive.html', target: '#queueSelectedBtn', writerOnly: true,
+    id: 'portal', page: 'archive.html', target: '#queueSelectedBtn',
     title: 'Hazır taslakları Portal’a aktarın',
     description: 'Hazır kayıtları seçip GİB Taslağı Oluştur’a tıklayın. Firma hesabıyla oluşturulan belge taslağını e-Arşiv Portal’da inceleyip onaylayabilirsiniz. Her başarılı canlı taslak 1 kontör kullanır.',
   },
@@ -47,9 +47,8 @@ const steps = [
 ];
 
 export function startOnboarding({ user, page, requestedStep, api, toast }) {
-  const available = steps.filter((step) => !step.writerOnly || user.roleCode !== 'goruntuleme');
-  let index = requestedStep ? available.findIndex((step) => step.id === requestedStep) : 0;
-  if (available[index]?.page !== page) return;
+  let index = requestedStep ? steps.findIndex((step) => step.id === requestedStep) : 0;
+  if (steps[index]?.page !== page) return;
 
   const dialog = document.createElement('dialog');
   dialog.className = 'onboarding';
@@ -118,7 +117,7 @@ export function startOnboarding({ user, page, requestedStep, api, toast }) {
 
   const layout = new ResizeObserver(positionCard);
   function showStep() {
-    const step = available[index];
+    const step = steps[index];
     const url = new URL(location.href);
     url.searchParams.set('rehber', step.id);
     history.replaceState(history.state, '', url);
@@ -126,9 +125,9 @@ export function startOnboarding({ user, page, requestedStep, api, toast }) {
     target = document.querySelector(step.target);
     title.textContent = step.title;
     description.textContent = step.description;
-    progress.textContent = `${index + 1} / ${available.length}`;
+    progress.textContent = `${index + 1} / ${steps.length}`;
     previous.hidden = index === 0;
-    next.textContent = index === available.length - 1 ? 'Turu Bitir' : index === 0 ? 'Başla' : 'İleri';
+    next.textContent = index === steps.length - 1 ? 'Turu Bitir' : index === 0 ? 'Başla' : 'İleri';
     target?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     layout.observe(card);
     if (target) layout.observe(target);
@@ -151,7 +150,7 @@ export function startOnboarding({ user, page, requestedStep, api, toast }) {
   }
 
   function move(offset) {
-    const nextStep = available[index + offset];
+    const nextStep = steps[index + offset];
     if (!nextStep) return closeTour();
     if (nextStep.page !== page) {
       location.replace(`${nextStep.page}?rehber=${nextStep.id}`);

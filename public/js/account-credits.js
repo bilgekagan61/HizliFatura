@@ -5,7 +5,7 @@ const statusLabel = { bekliyor: 'Onay bekliyor', onaylandi: 'Onaylandı', redded
 const dateFormat = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 const empty = (message) => `<li class="u-muted">${message}</li>`;
 
-export function bindCreditSection(user) {
+export function bindCreditSection() {
   const section = document.querySelector('#kontorlerim');
   const balance = section.querySelector('#creditBalance');
   const status = section.querySelector('#creditStatus');
@@ -20,13 +20,12 @@ export function bindCreditSection(user) {
   function render() {
     const packageNames = new Map(account.packages.map((pack) => [pack.code, pack.name]));
     const awaiting = account.requests.some((request) => request.status === 'bekliyor');
-    const mayRequest = user.roleCode !== 'goruntuleme' && !awaiting;
     balance.textContent = quantity.format(account.balance);
     balance.classList.toggle('account-credits__negative', account.balance < 0);
     packages.innerHTML = account.packages.map((pack) => `<div class="account-credits__package">
       <h4>${escapeHtml(pack.name)}</h4><p><strong>${quantity.format(pack.quantity)}</strong> kontör</p>
       <button class="btn btn--primary" type="button" data-credit-package="${escapeHtml(pack.code)}"
-        aria-label="${escapeHtml(pack.name)} paketini talep et" ${mayRequest ? '' : 'disabled'}>${awaiting ? 'Onay bekleniyor' : 'Paket talep et'}</button>
+        aria-label="${escapeHtml(pack.name)} paketini talep et" ${awaiting ? 'disabled' : ''}>${awaiting ? 'Onay bekleniyor' : 'Paket talep et'}</button>
     </div>`).join('');
     requests.innerHTML = account.requests.map((request) => `<li class="account-credits__row">
       <div><strong>${escapeHtml(packageNames.get(request.code) || request.code)}</strong><small>${dateFormat.format(new Date(request.createdAt))}</small></div>

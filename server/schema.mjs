@@ -8,7 +8,17 @@ const DEFAULT_ROWS = [
   ["satis_kanali", false, false],
 ];
 
+export async function removeUnusedRoles() {
+  return query(`
+    DELETE FROM rol
+    WHERE kod IN ('muhasebe_operasyon', 'personel', 'goruntuleme')
+      AND NOT EXISTS (SELECT 1 FROM kullanici WHERE rol_id = rol.kod)
+    RETURNING kod
+  `);
+}
+
 export async function ensureAppSchema() {
+  await removeUnusedRoles();
   await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS portal_detay jsonb");
   await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS fatura_notu text");
   await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS resmi_belge_no text");
