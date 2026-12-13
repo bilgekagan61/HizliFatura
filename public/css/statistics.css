@@ -158,7 +158,12 @@
 }
 
 @media (max-width: 520px) {
-  .stats__filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats__filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  }
+  .stats__filters label { grid-template-columns: minmax(0, 1fr); }
+  .stats__filters input, .stats__filters select { min-width: 0; }
   .stats__filter--firm { grid-column: 1 / -1; }
   .stats__totals article { padding: 12px; }
 }
