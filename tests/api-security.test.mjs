@@ -62,6 +62,8 @@ test('HTTP API security flow', async (t) => {
       ['/api/faturalar/ozet', 'GET'],
       ['/api/faturalar/toplu-kontrol', 'GET'],
       ['/api/faturalar/17', 'GET, PUT, DELETE'],
+      ['/api/faturalar/9223372036854775807', 'GET, PUT, DELETE'],
+      ['/api/bildirimler/3/okundu', 'PATCH'],
       ['/api/gib/drafts', 'POST'],
     ]) {
       const response = await fetch(base + path, { method: 'OPTIONS', headers: { Cookie: `hf_session=${session.token}` } });
@@ -73,6 +75,17 @@ test('HTTP API security flow', async (t) => {
     const missing = await fetch(base + '/api/faturalar/17/olmayan', { headers: { Cookie: `hf_session=${session.token}` } });
     assert.equal(missing.status, 404);
     assert.equal(missing.headers.get('allow'), null);
+    for (const path of [
+      '/api/faturalar/9223372036854775808',
+      '/api/firmalar/10000000000000000000',
+      '/api/firmalar/9223372036854775808/alanlar',
+      '/api/bildirimler/9223372036854775808/okundu',
+    ]) {
+      const response = await fetch(base + path, { headers: { Cookie: `hf_session=${session.token}` } });
+      assert.equal(response.status, 404, path);
+      assert.equal(response.headers.get('allow'), null);
+      assert.ok((await response.json()).error);
+    }
   });
   await t.test('forged origins, missing headers and wrong body types are rejected', async () => {
     assert.equal((await post('/api/oturum', {}, { Origin: 'https://attacker.example' })).status, 403);

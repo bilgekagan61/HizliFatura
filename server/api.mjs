@@ -50,10 +50,11 @@ import { createRateLimiter, validateApiRequest } from './security.mjs';
 const allowLoginFromAddress = createRateLimiter({ limit: 40 });
 const allowPilotRequest = createRateLimiter({ limit: 30 });
 
-function routeId(pathname, prefix) {
-  if (!pathname.startsWith(`${prefix}/`)) return "";
-  const id = pathname.slice(prefix.length + 1);
-  return /^\d+$/.test(id) ? id : "";
+function routeId(pathname, prefix, suffix = "") {
+  if (!pathname.startsWith(prefix + "/") || !pathname.endsWith(suffix)) return "";
+  const id = pathname.slice(prefix.length + 1, pathname.length - suffix.length);
+  // PostgreSQL bigint sınırını aşan yollar bir kayda karşılık gelemez.
+  return /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n ? id : "";
 }
 
 async function currentUser(request) {
@@ -319,10 +320,10 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
-  const notificationReadRoute = url.pathname.match(/^\/api\/bildirimler\/(\d+)\/okundu$/);
-  if (matches(notificationReadRoute, "PATCH")) {
+  const notificationId = routeId(url.pathname, "/api/bildirimler", "/okundu");
+  if (matches(notificationId, "PATCH")) {
     try {
-      sendJson(response, 200, { notification: await markNotificationRead(user.id, notificationReadRoute[1]) });
+      sendJson(response, 200, { notification: await markNotificationRead(user.id, notificationId) });
     } catch (error) {
       sendJson(response, error.statusCode || 500, { error: error.message });
     }
@@ -443,12 +444,12 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
-  const fieldRoute = url.pathname.match(/^\/api\/firmalar\/(\d+)\/alanlar$/);
-  if (matches(fieldRoute, "PUT")) {
+  const fieldFirmId = routeId(url.pathname, "/api/firmalar", "/alanlar");
+  if (matches(fieldFirmId, "PUT")) {
     if (!requireWriter(user, response)) return true;
     try {
       const body = await readJson(request);
-      const fields = await saveFirmFields(user, fieldRoute[1], body.fields || body);
+      const fields = await saveFirmFields(user, fieldFirmId, body.fields || body);
       sendJson(response, 200, { fields });
     } catch (error) {
       sendJson(response, error.statusCode || 500, { error: error.message });

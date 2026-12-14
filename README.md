@@ -68,14 +68,88 @@ Aynı Neon bulut veritabanına iki bilgisayardan bağlanmak için [Neon kurulum 
 
 ## API
 
-- `GET`, `POST` ve `DELETE /api/oturum` — oturum
-- `GET` ve `POST /api/firmalar`, `PUT` ve `DELETE /api/firmalar/:id`
-- `GET` ve `POST /api/faturalar`, `PUT` ve `DELETE /api/faturalar/:id` — liste sorgusu: `q`, `firmaId`, `baslangic`, `bitis`
-- `PUT /api/hesap` — mevcut parolayı doğrular ve yeni parolayı kaydeder
-- `GET /api/kullanicilar` — kullanıcılar
-- `GET /api/hesap/oturumlar` - yalnızca giriş yapan kullanıcının aktif oturumları; tarayıcı/sistem, bağlantı adresi, giriş ve son etkinlik zamanı, mevcut oturum işareti
-- `DELETE /api/hesap/oturumlar/:id` - kullanıcıya ait tek oturumu kapatır; mevcut oturum kapatılırsa çerezi de temizler
-- `DELETE /api/hesap/oturumlar` - mevcut oturumu koruyarak aynı kullanıcının diğer tüm oturumlarını kapatır
+Yerel adres `http://127.0.0.1:8787`. Yanıtlar JSON biçimindedir. Yazma isteklerinde `X-HF-Request: 1`, JSON gövdesi gönderirken ayrıca `Content-Type: application/json` kullanın. Girişte sunucu `hf_session` çerezini ayarlar. Aynı kaynaktan yapılan sonraki isteklerde tarayıcı çerezi otomatik gönderir.
+
+Tablolarda `:id` ilgili kaydın numarasını gösterir. Oturum kapatırken oturum listesindeki kimliği kullanın. Aksi belirtilmedikçe başarılı yanıt kodu `200` olur.
+
+### Giriş ve başvuru
+
+| Yöntem | Adres | İşlem |
+|---|---|---|
+| GET | `/api/health` | Veritabanı bağlantısını kontrol eder. Bağlantı yoksa 503 döner. |
+| GET | `/api/oturum` | Kullanıcıyı döndürür. Oturum yoksa `{"user":null}` döner. |
+| POST | `/api/oturum` | `email`, `password` ve isteğe bağlı `remember` ile giriş yapar. |
+| DELETE | `/api/oturum` | Geçerli oturumu kapatır. |
+| POST | `/api/oturum/sifre-unuttum` | `email` ile parola sıfırlama isteği alır. |
+| POST | `/api/oturum/sifre-sifirla` | `token` ve `newPassword` ile parolayı yeniler. |
+| POST | `/api/pilot-basvurular` | `name`, `firm` ve `email` ile başvuru alır (202). |
+| POST | `/api/davetler/kontrol` | Davet bağlantısındaki `token` değerini kontrol eder. |
+| POST | `/api/davetler/kabul` | `token` ve `password` ile hesabı açar (201). |
+
+### Firma, fatura ve istatistik
+
+Bu bölüm ve sonraki bölümler için giriş gerekir. Kullanıcı yalnızca erişebildiği firmalarla işlem yapabilir.
+
+| Yöntem | Adres | İşlem |
+|---|---|---|
+| GET, POST | `/api/firmalar` | Firmaları listeler veya firma oluşturur (201). |
+| PUT, DELETE | `/api/firmalar/:id` | Firmayı günceller veya siler. Bağlı fatura varsa silme 409 döner. |
+| PUT | `/api/firmalar/:id/alanlar` | Firmanın fatura alanlarını `fields` ile günceller. |
+| GET | `/api/faturalar` | `q`, `firmaId`, `baslangic`, `bitis` ve `durum` filtreleriyle listeler. |
+| POST | `/api/faturalar` | `invoices` dizisiyle 1–100 taslak kaydeder (201). |
+| GET, PUT, DELETE | `/api/faturalar/:id` | Tek faturayı getirir, günceller veya siler. |
+| GET | `/api/faturalar/ozet` | `tarih` günündeki kayıt sayısını ve genel hazır, uyarılı kayıt sayılarını döndürür. |
+| GET | `/api/faturalar/toplu-kontrol` | Toplu girişte tekrar kontrolü için kayıt bilgilerini getirir. |
+| GET | `/api/istatistik` | Tarih aralığı, `firmaId` ve `durum` ile raporlar. `gorunum=firma` firma bazında özet verir. |
+| GET | `/api/gib/status` | GİB ortamını ve bağlantı durumunu gösterir. |
+| POST | `/api/gib/drafts` | Seçilen faturalar için Portal taslağı oluşturmayı dener. |
+| POST | `/api/gib/issuance-check` | Canlı Portal üzerinde belge onayını kontrol eder. |
+
+Her iki GİB işleminde de `firmKey`, `userCode`, `password` ve `invoiceIds` gönderilir. HTTP 200 alınsa bile her faturanın sonucunu `results` dizisindeki `ok` alanından kontrol edin.
+
+### Hesap ve yönetim
+
+| Yöntem | Adres | İşlem |
+|---|---|---|
+| PATCH | `/api/hesap` | `adSoyad` ile görünen adı değiştirir. |
+| PUT | `/api/hesap` | `currentPassword` ve `newPassword` ile parolayı değiştirir ve oturumları kapatır. |
+| POST | `/api/hesap/baslangic-turu` | Tanıtım turunu tamamlandı olarak işaretler. |
+| GET, DELETE | `/api/hesap/oturumlar` | Aktif oturumları listeler veya mevcut oturum dışındakileri kapatır. |
+| DELETE | `/api/hesap/oturumlar/:id` | Seçilen oturumu kapatır. |
+| GET | `/api/islem-kayitlari` | Kullanıcının son 20 işlemini getirir. |
+| GET | `/api/bildirimler` | Bildirimleri listeler. |
+| PATCH | `/api/bildirimler/:id/okundu` | Tek bildirimi okundu olarak işaretler. |
+| POST | `/api/bildirimler/okundu` | Tüm bildirimleri okundu olarak işaretler. |
+| GET | `/api/kontor` | Bakiyeyi gösterir. Ayrıntılar için `detay=1` kullanılır. |
+| POST | `/api/kontor/talepler` | `packageCode` ile paket talebi açar (201). |
+| POST | `/api/kontor/talepler/:id/karar` | Sistem yöneticisi `decision` alanında `onay` veya `red` gönderir. |
+| GET, POST | `/api/yedek` | Son yedek bilgisini getirir. Sistem yöneticisi POST ile yedek alır. |
+| GET, POST | `/api/kullanicilar` | Sistem yöneticisi kullanıcıları listeler veya `name` ve `email` ile hesap açar (201). |
+| POST | `/api/kullanicilar/sifre-sifirlama` | Sistem yöneticisi `email` ve kendi `currentPassword` değeriyle bağlantı oluşturur (201). |
+| GET | `/api/yonetim/basvurular` | Sistem yöneticisi başvuruları listeler. Önceki kayıtlar için `onceki` kullanılır. |
+| POST, DELETE | `/api/yonetim/basvurular/:id/davet` | Sistem yöneticisi davet oluşturur (201) veya iptal eder. |
+
+### Örnek istek ve yanıtlar
+
+Giriş yaptıktan sonra uygulama sayfasında tarayıcı konsolundan tarih aralığına göre faturaları sorgulayabilirsiniz.
+
+```js
+const yanit = await fetch("/api/faturalar?baslangic=2026-03-01&bitis=2026-03-31");
+console.log(yanit.status, await yanit.json());
+```
+
+Eşleşme yoksa `200` ile `{"invoices":[]}` döner. Başlangıç bitişten sonraysa `400` ile `{"error":"Başlangıç tarihi bitiş tarihinden sonra olamaz."}` döner.
+
+| Kod | Anlamı |
+|---|---|
+| 200, 201, 202 | İşlem tamamlandı, kayıt oluşturuldu veya başvuru alındı. |
+| 400, 413, 415 | Geçersiz veri, fazla büyük gövde veya desteklenmeyen içerik türü. |
+| 401 | Giriş gerekli veya giriş bilgileri geçersiz. |
+| 402 | Canlı GİB gönderimi için yeterli kontör yok. |
+| 403 | Kullanıcının yetkisi yok veya istek kaynağı reddedildi. |
+| 404, 405 | Adres veya kayıt bulunamadı. Yöntem desteklenmiyorsa 405 ve izin verilen yöntemleri içeren `Allow` başlığı döner. |
+| 409, 422, 429 | Kayıtla çakışma, işlenemeyen veri veya çok fazla istek. |
+| 500, 502, 503, 504 | Uygulama hatası, dış hizmet bağlantı sorunu, hizmetin kapalı olması veya zaman aşımı. |
 
 ## Güvenlik
 
