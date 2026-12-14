@@ -7,7 +7,24 @@ export const DEFAULT_VAT_RATE = 20;
 
 const firmAutosave = createAutosave(persistFirm);
 
+function validResponse(route, method, payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) || !Object.keys(payload).length) return false;
+  if (route === "/api/oturum" && (method === "GET" || method === "POST")) {
+    if (method === "GET" && payload.user === null) return true;
+    return Boolean(payload.user?.id);
+  }
+  if (method === "GET") {
+    if (route === "/api/firmalar") return Array.isArray(payload.firms);
+    if (route === "/api/faturalar" || route === "/api/faturalar/toplu-kontrol") return Array.isArray(payload.invoices);
+  }
+  return true;
+}
+
 export async function api(path, options = {}) {
+  const method = String(options.method || "GET").toUpperCase();
+  const route = path.split("?")[0];
+  const invoiceWrite = method !== "GET" && /^\/api\/faturalar(?:\/\d+)?$/.test(route);
+  const unconfirmed = "İşlem doğrulanamadı. Tekrar denemeden önce Faturalar ekranını kontrol edin.";
   const response = await fetch(path, {
     ...options,
     headers: {
@@ -16,10 +33,18 @@ export async function api(path, options = {}) {
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
     },
+  }).catch(error => {
+    if (error.name === "AbortError") throw error;
+    throw new Error(invoiceWrite ? unconfirmed : "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.");
   });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || "İstek tamamlanamadı.");
-  const method = String(options.method || "GET").toUpperCase();
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || payload?.ok === false) {
+    const message = typeof payload?.error === "string" && payload.error.trim();
+    throw Object.assign(new Error(message || "İstek tamamlanamadı."), { status: response.status });
+  }
+  if (!validResponse(route, method, payload)) {
+    throw new Error(invoiceWrite ? unconfirmed : "Sunucu yanıtı doğrulanamadı. Lütfen tekrar deneyin.");
+  }
   if (method === "POST" && ["/api/faturalar", "/api/yedek"].includes(path)) {
     void refreshNotifications().catch(() => {
       // The completed action stays successful when the badge refresh cannot be read.
@@ -71,32 +96,49 @@ export async function logout() {
   location.replace("login.html");
 }
 
+function showSessionError() {
+  const main = document.querySelector("#appMain");
+  const notice = document.createElement("div");
+  notice.className = "notice notice--error";
+  notice.setAttribute("role", "alert");
+  notice.textContent = "Oturum kontrol edilemedi. Bağlantınızı kontrol edip tekrar deneyin.";
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.textContent = "Tekrar dene";
+  retry.addEventListener("click", () => location.reload());
+  notice.append(retry);
+  main.replaceChildren(notice);
+  retry.focus();
+}
+
 export async function requireSession() {
+  let payload;
   try {
-    const payload = await api("/api/oturum");
-    if (!payload.user) {
-      location.replace("login.html");
-      return null;
-    }
-    paintUser(payload.user);
-    bindLogout();
-    paintIcons();
-    void fillStatusStrip();
-    void refreshNotifications().catch(() => {
-      // The page remains usable when notifications cannot be loaded.
-    });
-    const page = location.pathname.split('/').at(-1);
-    const requestedStep = new URLSearchParams(location.search).get('rehber');
-    if (requestedStep || (payload.user.onboardingPending && page === 'home.html')) {
-      void import('./onboarding.js')
-        .then(({ startOnboarding }) => startOnboarding({ user: payload.user, page, requestedStep, api, toast }))
-        .catch(() => toast('Başlangıç turu açılmadı. Yardım ekranından yeniden deneyebilirsiniz.'));
-    }
-    return payload.user;
-  } catch {
+    payload = await api("/api/oturum");
+  } catch (error) {
+    if (error.status === 401) location.replace("login.html");
+    else showSessionError();
+    return null;
+  }
+  if (payload.user === null) {
     location.replace("login.html");
     return null;
   }
+  paintUser(payload.user);
+  bindLogout();
+  paintIcons();
+  void fillStatusStrip();
+  void refreshNotifications().catch(() => {
+    // The page remains usable when notifications cannot be loaded.
+  });
+  const page = location.pathname.split('/').at(-1);
+  const requestedStep = new URLSearchParams(location.search).get('rehber');
+  if (requestedStep || (payload.user.onboardingPending && page === 'home.html')) {
+    void import('./onboarding.js')
+      .then(({ startOnboarding }) => startOnboarding({ user: payload.user, page, requestedStep, api, toast }))
+      .catch(() => toast('Başlangıç turu açılmadı. Yardım ekranından yeniden deneyebilirsiniz.'));
+  }
+  return payload.user;
 }
 
 export async function redirectIfSignedIn() {

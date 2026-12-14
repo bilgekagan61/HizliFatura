@@ -1,3 +1,4 @@
+import { confirmedInvoices } from './invoice-submission.js';
 import {
   mapEditedSheetRows,
   mapSheetGridColumn,
@@ -572,7 +573,7 @@ async function saveSelectedDrafts() {
   nodes.parsedTableBody.inert = true;
   try {
     const payload = await api("/api/faturalar", { method: "POST", body: JSON.stringify({ invoices: records }) });
-    const saved = payload.invoices.map((invoice, index) => withLocalDetails(invoice, records[index]));
+    const saved = confirmedInvoices(payload, records).map((invoice, index) => withLocalDetails(invoice, records[index]));
     invoices = [...saved, ...invoices];
     duplicateIndex = buildInvoiceDuplicateIndex(invoices);
     const savedIds = new Set(candidates.map((candidate) => candidate.id));

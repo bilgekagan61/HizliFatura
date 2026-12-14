@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInvoiceSubmission } from '../public/js/invoice-submission.js';
+import { confirmedInvoices, createInvoiceSubmission } from '../public/js/invoice-submission.js';
 import { fieldsForInvoiceWarning } from '../public/js/invoice-validation.js';
 
 test('manual save ignores a second submission while the first is pending', async () => {
@@ -12,7 +12,7 @@ test('manual save ignores a second submission while the first is pending', async
     request: async (path, options) => {
       calls.push(options?.method || 'GET');
       if (!options) { await pending; return { invoices: [] }; }
-      return { invoices: [{ id: '1' }] };
+      return { invoices: [{ id: '1', uuid: 'one-request' }] };
     },
   });
   const first = save({ total: 100 });
@@ -32,7 +32,7 @@ test('failed manual save unlocks and retries with the same request key', async (
       if (!options) return { invoices: [] };
       keys.push(JSON.parse(options.body).invoices[0].uuid);
       if (fail) { fail = false; throw new Error('offline'); }
-      return { invoices: [{ id: '1' }] };
+      return { invoices: [{ id: '1', uuid: keys.at(-1) }] };
     },
   });
   await assert.rejects(save({ total: 100 }), /offline/);
@@ -69,6 +69,38 @@ test('editing an invoice only updates that invoice, without writing a firm', asy
   assert.equal(calls[0].path, '/api/faturalar/3');
   assert.equal(calls[0].options.method, 'PUT');
   assert.equal(JSON.parse(calls[0].options.body).total, 200);
+});
+
+test('doğrulanamayan kayıt başarı sayılmaz, yeniden denemede aynı anahtar kullanılır', async () => {
+  const keys = [];
+  const save = createInvoiceSubmission({
+    makeRecord: () => ({ uuid: 'key-' + keys.length }),
+    request: async (path, options) => {
+      if (!options) return { invoices: [] };
+      const [record] = JSON.parse(options.body).invoices;
+      keys.push(record.uuid);
+      return keys.length === 1 ? { invoices: [] } : { invoices: [{ id: '2', uuid: record.uuid }] };
+    },
+  });
+  await assert.rejects(save({ total: 40 }), /doğrulanamadı/);
+  assert.equal((await save({ total: 40 })).invoice.id, '2');
+  assert.deepEqual(keys, ['key-0', 'key-0']);
+});
+
+test('eksik veya başka faturaya ait yanıtla güncelleme tamamlanmaz', async () => {
+  for (const result of [{}, { invoice: null }, { invoice: { id: '4' } }]) {
+    const save = createInvoiceSubmission({ request: async () => result });
+    await assert.rejects(save({}, { id: '3' }), /doğrulanamadı/);
+  }
+});
+
+test('toplu kayıt yanıtında sayı, sıra ve kayıt kimliği doğrulanır', () => {
+  const records = [{ uuid: 'a' }, { uuid: 'b' }];
+  const a = { id: '1', uuid: 'a' }, b = { id: '2', uuid: 'b' };
+  for (const invoices of [undefined, [a], [b, a], [a, null], [a, { uuid: 'b' }]]) {
+    assert.throws(() => confirmedInvoices({ invoices }, records), /doğrulanamadı/);
+  }
+  assert.deepEqual(confirmedInvoices({ invoices: [a, b] }, records), [a, b]);
 });
 
 test('invoice warnings point to the correct inputs', () => {
