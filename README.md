@@ -92,6 +92,8 @@ npm run check
 npm test
 ```
 
+Firma ve fatura işlemlerini sınamak için `npm run test:crud` komutunu çalıştırın. Test, `DATABASE_URL` ile bağlandığı PostgreSQL veritabanında mevcut şemadan geçici tablolar oluşturur. Kayıtlar yalnızca bu tablolara yazılır ve bağlantı kapandığında silinir. GİB Portalına istek gönderilmez. Geçici tablolar yabancı anahtar ilişkilerini kopyalamadığı için bu test bağlı kayıtların otomatik silinmesini doğrulamaz.
+
 ## Dosya yapısı
 
 | Klasör | İçerik |
