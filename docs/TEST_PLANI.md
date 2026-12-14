@@ -1,15 +1,27 @@
-# HızlıFatura — Ertelenen testler ve kontroller
+# HızlıFatura — Test sonuçları ve bekleyen kontroller
 
-Kayıt tarihi: 26 Kasım 2026
+İlk kayıt 26 Kasım 2026 · Son güncelleme 14 Aralık 2026
 
-Bu kontroller geliştirmeye devam etmek için ertelendi. Tamamlandıklarında sonuç, tarih ve varsa düzeltme notuyla işaretlenecek.
+Otomatik testlerin sonuçları aşağıda yer alıyor. Açık kutular henüz tamamlanmamış kontrolleri gösteriyor.
 
 ## Mevcut durum
 
-- 14 Aralık 2026 tarihinde `node --test` ile 134 test geçti. `npm run check` hata vermedi.
-- Otomatik API testlerinde veritabanı yanıtları taklit ediliyor. Ayrıca `npm run test:crud` ile PostgreSQL üzerinde 19 senaryo geçti. Geçici tablolar kullanıldı ve kalıcı test verisi bırakılmadı. Bu çalışma yabancı anahtarları ve tarayıcı ekranlarını kapsamıyor.
+- 14 Aralık 2026 tarihinde Windows ve Node.js 24.18.0 ortamında `node --test` ile 136 test geçti. `npm run check` hata vermedi.
+- Otomatik API testlerinde veritabanı yanıtları taklit ediliyor. 14 Aralık'ta yapılandırılmış PostgreSQL bağlantısı basit sorguya yanıt verdi ancak CRUD testi 120 saniyede tamamlanamadı. Süre aşımının nedeni belirlenmedi.
+- `schema.sql` ile hazırlanan geçici yerel PostgreSQL 18 ortamında `node scripts/crud-smoke.mjs` ile 19 senaryo geçti. Kalıcı test verisi bırakılmadı. Geçici tablolar yabancı anahtarları kapsamıyor.
+- Aynı yerel ortamda `node scripts/database-smoke.mjs` uygulama açılışını, sayfa yanıtlarını, oturumlu okumaları, yazma izinlerini, firma ayrımını, kontör ve pilot davet akışlarını doğruladı. Sürücü aynı bağlantıda eşzamanlı sorgular için pg 9 uyumluluk uyarısı verdi. Sayfa yanıtları tarayıcıdaki görsel davranışı doğrulamıyor.
 - `npm audit --omit=dev` paket sunucusuna erişemedi; bağımlılık taraması sonuçlanmadı.
 - E-posta entegrasyonu sonraya bırakıldı.
+
+### 51–55. ölçütler için test sonuçları
+
+| Ölçüt | Beklenen davranış ve sonuç | İlgili dosyalar |
+|---|---|---|
+| 51. Temel işlemler | Manuel formda çift tıklama tek istek oluşturdu. Toplu kayıtta sıra değişse de aynı taslağın istek anahtarı korundu. | [Manuel kayıt](../tests/invoice-submission.test.mjs), [tablo aktarımı](../tests/sheet-mapper.test.mjs) |
+| 52. Form hataları | Geçersiz e-posta, VKN ve takvim tarihleri reddedildi. Hatalı tutar pozitif bir tutara dönüştürülmedi. | [Hesap](../tests/account-validation.test.mjs), [fatura](../tests/invoice-backend.test.mjs), [toplu giriş](../tests/bulk-review.test.mjs) |
+| 53. API | Desteklenmeyen yöntemler 405 ve izin verilen yöntemlerle yanıtlandı. Yanlış türdeki giriş bilgileri 400 döndürdü ve oturum açılmadı. | [HTTP istekleri](../tests/api-security.test.mjs) |
+| 54. Hata yönetimi | Firma veya fatura isteği kesildiğinde veri yükleme başarısız oldu. Eksik geçmiş reddedildi. Yeniden denemede geçerli kayıtlar ve gerçek boş liste kabul edildi. | [Toplu giriş](../tests/bulk-review.test.mjs), [sunucu yanıtları](../tests/client-response.test.mjs) |
+| 55. Sonuç kaydı | Çalıştırma ortamı, komutlar, sonuçlar ve bekleyen canlı kontroller bu belgede toplandı. | [Test komutları](../README.md#testler) |
 
 ### 42–45. ölçütler için güvenlik kontrolleri
 
@@ -24,7 +36,7 @@ Bu kontroller belirli uygulama davranışlarını kapsıyor. Tüm sorguların, e
 
 ## 1. PostgreSQL bağlantısı ve uygulamanın açılması
 
-- [ ] PostgreSQL hizmeti ve uygulamanın bağlantısı doğrulansın; gizli bağlantı bilgileri sonuç notlarına yazılmasın.
+- [x] 14 Aralık 2026 tarihinde geçici yerel PostgreSQL 18 ile uygulama bağlantısı ve sağlık kontrolü doğrulandı.
 - [ ] Uygulama mevcut veritabanıyla başlatılsın; gerekli şema güncellemeleri hata vermeden tamamlansın.
 - [ ] Mevcut kullanıcıyla giriş yapılıp firma ve fatura listelerinin yüklendiği doğrulansın.
 
@@ -53,8 +65,8 @@ Bu kontroller belirli uygulama davranışlarını kapsıyor. Tüm sorguların, e
 
 - [x] İki ayrı hesapla firma ve fatura listeleri, arama, özet ve istatistik kapsamı doğrulandı. `node scripts/database-smoke.mjs` PostgreSQL geçici tablolarıyla çalışır.
 - [x] Başka hesaba ait firma ve fatura kimlikleriyle görüntüleme, düzenleme, silme ve toplu kayıt talepleri engellendi. GİB aktarımı ve onay sorgusunun yabancı kayıtlarda Portal bağlantısı açmadığı `tests/gib-api.test.mjs` ile doğrulandı.
-- [ ] Görüntüleme rolü fatura/firma verilerini değiştiremesin; kendi oturumlarını yönetebilsin.
-- [ ] Yöneticiye özel işlemler diğer rollerden gelen doğrudan API istekleriyle denenerek doğrulansın.
+- [x] 14 Aralık 2026 tarihinde desteklenmeyen rollerin giriş yapamadığı ve eski oturumlarının kabul edilmediği otomatik testlerle doğrulandı. Uygulamada sistem yöneticisi ve firma yöneticisi rolleri kullanılıyor.
+- [x] 14 Aralık 2026 tarihinde firma yöneticisinin kullanıcı listesini ve pilot başvurularını okuma istekleri yerel API testlerinde 403 ile reddedildi.
 
 ## 4. Bağımlılık taraması
 
@@ -62,9 +74,11 @@ Bu kontroller belirli uygulama davranışlarını kapsıyor. Tüm sorguların, e
 - [ ] Bulgular varsa uygulamaya etkileri değerlendirilip uygun sürüm/düzeltme seçilsin.
 - [ ] Bağımlılık değişikliği yapılırsa `npm run check` ve `npm test` yeniden çalıştırılsın.
 
-## Sonuç kaydı
+## 5. Bekleyen ekran kontrolleri
 
 Toplu fatura geliştirmesi için ek canlı kontroller:
+
+- [ ] Firma veya fatura listesi yüklenemediğinde ham metin ve tablo ekranlarında çözümleme kapalı kalmalı. Bağlantı geri geldiğinde “Tekrar dene” ile listeler yüklenmeli ve girilen veriler korunmalı.
 
 - [ ] Ham metin ve tablodan kopyala-yapıştır akışlarında satır numarası, tarih, firma seçimi ve görünür uyarılar kontrol edilsin.
 - [ ] Hazır / Kontrol / Mükerrer filtreleri ve seçim sayaçları denensin.

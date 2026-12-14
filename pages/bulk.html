@@ -90,6 +90,10 @@
             </button>
           </div>
 
+          <div data-bulk-load-error hidden role="alert">
+            Firma veya fatura listesi alınamadı. Tekrar kontrolü için listeler gerekli.
+            <button type="button" class="btn btn--ghost">Tekrar dene</button>
+          </div>
           <div class="layout-split">
             <section class="panel">
               <div class="panel__header">
@@ -226,6 +230,10 @@
               <span id="sheetsPageLabel" class="u-muted"></span>
               <button type="button" class="btn btn--ghost" id="sheetsNextPage">Sonraki</button>
             </div>
+          </div>
+          <div data-bulk-load-error hidden role="alert">
+            Firma veya fatura listesi alınamadı. Yapıştırdığınız veriler korunuyor.
+            <button type="button" class="btn btn--ghost">Tekrar dene</button>
           </div>
           <div id="sheetsFormStatus" class="form__status" role="status" aria-live="polite"></div>
         </div>

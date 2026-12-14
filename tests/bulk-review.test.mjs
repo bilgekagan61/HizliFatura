@@ -1,12 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyDraftEdits, draftSummary, filterDrafts, reviewAmount } from '../public/js/bulk-review.js';
+import { applyDraftEdits, draftSummary, filterDrafts, reviewAmount, loadBulkData } from '../public/js/bulk-review.js';
 import { parseBulkText, setParserFirms, revalidateDrafts, sheetRowToDraft, validateDraft } from '../public/js/parse.js';
 import { DEFAULT_TAX_ID, customerDisplayName } from '../public/js/common.js';
 import { invoiceNote } from '../public/js/invoice-details.js';
 
 const firm = { id: '1', key: '1', name: 'Örnek Firma', title: 'Örnek Firma AŞ', vkn: '1234567890', taxOffice: 'Örnek' };
 setParserFirms([firm]);
+
+test('toplu girişte eksik geçmiş boş liste sayılmaz ve yeniden denemede kayıtlar yüklenir', async t => {
+  let history = {};
+  t.mock.method(globalThis, 'fetch', async path => {
+    if (path === '/api/firmalar') return Response.json({ firms: [firm] });
+    assert.equal(path, '/api/faturalar/toplu-kontrol');
+    return Response.json(history);
+  });
+  await assert.rejects(loadBulkData(), /doğrulanamadı/);
+  history = { invoices: [{ id: '7' }] };
+  assert.deepEqual(await loadBulkData(), { firms: [firm], invoices: history.invoices });
+  history = { invoices: [] };
+  assert.deepEqual(await loadBulkData(), { firms: [firm], invoices: [] });
+});
+
+test('firma veya fatura isteği kesilirse toplu giriş kısmi verilerle devam etmez', async t => {
+  for (const failed of ['/api/firmalar', '/api/faturalar/toplu-kontrol']) {
+    const mock = t.mock.method(globalThis, 'fetch', async path => {
+      if (path === failed) throw new TypeError('offline');
+      return Response.json(path === '/api/firmalar' ? { firms: [firm] } : { invoices: [] });
+    });
+    await assert.rejects(loadBulkData(), /Sunucuya ulaşılamadı/);
+    mock.mock.restore();
+  }
+});
 const draft = (overrides = {}) => ({
   id: 'row-1', rowNo: 1, selected: true, issuerKey: '1', issueDate: '2026-11-26', customerType: 'person',
   firstName: 'ELİF', lastName: 'ÖRNEK', taxId: DEFAULT_TAX_ID, taxIdConfirmed: true, taxIdProvided: false,

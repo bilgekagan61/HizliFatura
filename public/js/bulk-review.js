@@ -1,6 +1,11 @@
-import { DEFAULT_TAX_ID, calculateTotals, customerDisplayName, displayUpper } from './common.js';
+import { DEFAULT_TAX_ID, api, calculateTotals, customerDisplayName, displayUpper, loadFirms } from './common.js';
 import { detectPlate, normalizePhone, parseTurkishNumber, splitName } from './parse.js';
 import { readInvoiceNote } from './invoice-details.js';
+
+export async function loadBulkData() {
+  const [firms, { invoices }] = await Promise.all([loadFirms(), api('/api/faturalar/toplu-kontrol')]);
+  return { firms, invoices };
+}
 
 export function filterDrafts(drafts, filter) {
   if (filter === 'ready') return drafts.filter((draft) => !draft.warnings.length);

@@ -18,7 +18,6 @@ import {
   formatDate,
   formatMoney,
   issuerDetailsFromDraft,
-  loadFirms,
   localDateValue,
   paintIcons,
   requireSession,
@@ -27,7 +26,7 @@ import {
 } from "./common.js";
 import { FIELD_LABELS, fieldRulesOf, isSheetDraft } from "./fields.js";
 import { invoiceNote } from './invoice-details.js';
-import { applyDraftEdits, draftSummary, filterDrafts } from './bulk-review.js';
+import { applyDraftEdits, draftSummary, filterDrafts, loadBulkData } from './bulk-review.js';
 import { bindSheetColumnDrag } from './sheet-column-drag.js';
 import {
   buildInvoiceDuplicateIndex,
@@ -55,7 +54,7 @@ let duplicateIndex = buildInvoiceDuplicateIndex(invoices);
 let parsedDrafts = [];
 let draftFilter = 'all';
 let draftPage = 0;
-let loadingBulkData = true;
+let bulkDataState = 'loading';
 let editingDraftId = '';
 let savingDrafts = false;
 let sheetsPage = 0;
@@ -111,7 +110,7 @@ const nodes = {
 
 function openSheetsDialog() {
   sheetsPage = 0;
-  nodes.sheetsFormStatus.textContent = loadingBulkData ? BULK_LOADING_MESSAGE : "";
+  nodes.sheetsFormStatus.textContent = bulkDataState === 'loading' ? BULK_LOADING_MESSAGE : "";
   nodes.sheetsServiceName.value = nodes.bulkServiceName.value;
   renderSheetsGrid();
   nodes.sheetsDialog.showModal();
@@ -129,7 +128,7 @@ function updateServiceName(value) {
 
 function importEditedSheetData(event) {
   event.preventDefault();
-  if (loadingBulkData) return;
+  if (bulkDataState !== 'ready' || savingDrafts) return;
   nodes.sheetsFormStatus.textContent = "";
   try {
     const rows = mapEditedSheetRows(sheetsGrid, { defaultTaxId: DEFAULT_TAX_ID });
@@ -477,11 +476,11 @@ function updateDraftSummary() {
     document.getElementById(id).textContent = counts[key];
   }
   document.querySelector('#draftSelectionStatus').textContent = `${counts.selected} aktarılabilir kayıt seçili${counts.selected > 100 ? ' — en fazla 100 kayıt seçin' : ''}`;
-  nodes.saveParsedBtn.disabled = savingDrafts || !counts.selected || counts.selected > 100;
+  nodes.saveParsedBtn.disabled = bulkDataState !== 'ready' || savingDrafts || !counts.selected || counts.selected > 100;
   document.querySelector('#selectReadyParsedBtn').disabled = savingDrafts || !counts.ready;
   for (const button of [nodes.parseBulkBtn, nodes.openSheetsBtn, nodes.clearParsedBtn, nodes.selectAllParsedBtn]) button.disabled = savingDrafts;
-  nodes.parseBulkBtn.disabled ||= loadingBulkData;
-  nodes.sheetsImportBtn.disabled = loadingBulkData || savingDrafts;
+  nodes.parseBulkBtn.disabled ||= bulkDataState !== 'ready';
+  nodes.sheetsImportBtn.disabled = bulkDataState !== 'ready' || savingDrafts;
   const visible = filterDrafts(parsedDrafts, draftFilter).filter((draft) => !draft.duplicate);
   nodes.selectAllParsedBtn.disabled = savingDrafts || !visible.length;
   nodes.selectAllParsedBtn.querySelector('span').textContent = visible.length && visible.every((draft) => draft.selected)
@@ -537,7 +536,7 @@ function renderFirmOptions() {
 }
 
 async function saveSelectedDrafts() {
-  if (savingDrafts) return;
+  if (bulkDataState !== 'ready' || savingDrafts) return;
   setParserFirms(firms);
   revalidateIndexedDrafts(parsedDrafts, duplicateIndex);
   const selected = parsedDrafts.filter((draft) => draft.selected);
@@ -602,9 +601,14 @@ function setDraftFilter(filter) {
 }
 
 function bindBulk() {
+  for (const button of $$('[data-bulk-load-error] button')) {
+    button.addEventListener('click', () => {
+      if (bulkDataState === 'failed') void prepareBulkData();
+    });
+  }
   nodes.bulkServiceName.addEventListener("change", () => updateServiceName(nodes.bulkServiceName.value));
   nodes.parseBulkBtn.addEventListener("click", () => {
-    if (loadingBulkData) return;
+    if (bulkDataState !== 'ready' || savingDrafts) return;
     setParserFirms(firms);
     setDraftFilter("all");
     parsedDrafts = parseBulkText(nodes.bulkInput.value, nodes.bulkDate.value, nodes.bulkDefaultFirm.value, invoices, nodes.bulkSeparator.value);
@@ -674,6 +678,30 @@ function bindBulk() {
   nodes.parsedTableBody.addEventListener("change", handleParsedCheck);
 }
 
+async function prepareBulkData() {
+  bulkDataState = 'loading';
+  const notices = $$('[data-bulk-load-error]');
+  for (const notice of notices) notice.hidden = true;
+  nodes.sheetsFormStatus.textContent = BULK_LOADING_MESSAGE;
+  updateDraftSummary();
+  try {
+    const data = await loadBulkData();
+    firms = data.firms;
+    invoices = data.invoices;
+    duplicateIndex = buildInvoiceDuplicateIndex(invoices);
+    setParserFirms(firms);
+    renderFirmOptions();
+    bulkDataState = 'ready';
+  } catch (error) {
+    bulkDataState = 'failed';
+    for (const notice of notices) notice.hidden = false;
+    toast(error instanceof Error ? error.message : "Toplu kesim verileri yüklenemedi.");
+  }
+  if (nodes.sheetsFormStatus.textContent === BULK_LOADING_MESSAGE) nodes.sheetsFormStatus.textContent = "";
+  renderParsedTable();
+  paintIcons();
+}
+
 const sessionUser = await requireSession();
 if (sessionUser) {
   nodes.bulkDate.value = localDateValue();
@@ -683,20 +711,5 @@ if (sessionUser) {
     history.replaceState({}, "", "bulk.html");
     openSheetsDialog();
   }
-  try {
-    const [firmResult, invoiceResult] = await Promise.allSettled([loadFirms(), api("/api/faturalar/toplu-kontrol")]);
-    if (firmResult.status === "fulfilled") firms = firmResult.value;
-    if (invoiceResult.status === "fulfilled") invoices = invoiceResult.value.invoices || [];
-    duplicateIndex = buildInvoiceDuplicateIndex(invoices);
-    setParserFirms(firms);
-    if (firmResult.status === "rejected") throw firmResult.reason;
-    if (invoiceResult.status === "rejected") throw invoiceResult.reason;
-  } catch (error) {
-    toast(error instanceof Error ? error.message : "Toplu kesim verileri yüklenemedi.");
-  }
-  loadingBulkData = false;
-  if (nodes.sheetsFormStatus.textContent === BULK_LOADING_MESSAGE) nodes.sheetsFormStatus.textContent = "";
-  renderFirmOptions();
-  renderParsedTable();
-  paintIcons();
+  await prepareBulkData();
 }
