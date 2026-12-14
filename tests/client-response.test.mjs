@@ -2,6 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { api, requireSession } from '../public/js/common.js';
 
+test('firma ve fatura silme işlemleri açık başarı onayı gerektirir', async t => {
+  const request = t.mock.method(globalThis, 'fetch');
+  for (const path of ['/api/firmalar/12', '/api/faturalar/12']) {
+    for (const value of [{ error: 'Silinemedi' }, { ok: 'false' }]) {
+      request.mock.mockImplementation(async () => Response.json(value));
+      await assert.rejects(api(path, { method: 'DELETE' }), /doğrulanamadı/);
+    }
+    request.mock.mockImplementation(async () => Response.json({ ok: true }));
+    assert.deepEqual(await api(path, { method: 'DELETE' }), { ok: true });
+  }
+});
+
+test('düzenleme için yalnız istenen fatura kabul edilir', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ invoice: { id: 15 } }));
+  await assert.rejects(api('/api/faturalar/12'), /doğrulanamadı/);
+  request.mock.mockImplementation(async () => Response.json({ invoice: { id: '12' } }));
+  assert.equal((await api('/api/faturalar/12')).invoice.id, '12');
+});
+
 test('okunamayan yanıt ve eksik liste reddedilir, gerçek boş liste kabul edilir', async t => {
   const request = t.mock.method(globalThis, 'fetch', async () => new Response('<html>'));
   const path = '/api/faturalar?durum=hazir';

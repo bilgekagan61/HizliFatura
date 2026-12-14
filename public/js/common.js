@@ -16,6 +16,11 @@ function validResponse(route, method, payload) {
   if (method === "GET") {
     if (route === "/api/firmalar") return Array.isArray(payload.firms);
     if (route === "/api/faturalar" || route === "/api/faturalar/toplu-kontrol") return Array.isArray(payload.invoices);
+    const invoice = route.match(/^\/api\/faturalar\/(\d+)$/);
+    if (invoice) return String(payload.invoice?.id) === invoice[1];
+  }
+  if (method === "DELETE" && /^\/api\/(firmalar|faturalar)\/\d+$/.test(route)) {
+    return payload.ok === true;
   }
   return true;
 }

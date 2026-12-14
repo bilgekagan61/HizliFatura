@@ -42,7 +42,8 @@ test('JSON reader enforces content type, byte limit and object shape', async () 
   assert.deepEqual(await readJson(jsonRequest(['{"name":"Çağrı"}'])), { name: 'Çağrı' });
   await assert.rejects(readJson(jsonRequest(['{}'], 'text/plain')), { statusCode: 415 });
   await assert.rejects(readJson(jsonRequest(['{"name":"şşş"}']), { maxBytes: 15 }), { statusCode: 413 });
-  for (const body of ['null', '[]', '5', '{']) {
+  assert.deepEqual(await readJson(jsonRequest(['{}'])), {});
+  for (const body of ['', '   ', 'null', '[]', '5', '{']) {
     await assert.rejects(readJson(jsonRequest([body])), { statusCode: 400 });
   }
 });

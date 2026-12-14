@@ -48,7 +48,7 @@ export function readJson(request, { maxBytes = 5_000_000 } = {}) {
     request.on("end", () => {
       if (failed) return;
       try {
-        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
         resolveBody(body);
       } catch {

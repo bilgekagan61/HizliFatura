@@ -55,6 +55,9 @@ test('HTTP API security flow', async (t) => {
     for (const [path, allowed] of [
       ['/api/oturum', 'GET, POST, DELETE'],
       ['/api/firmalar', 'GET, POST'],
+      ['/api/firmalar/2', 'PUT, DELETE'],
+      ['/api/hesap', 'PUT, PATCH'],
+      ['/api/faturalar', 'GET, POST'],
       ['/api/firmalar/2/alanlar', 'PUT'],
       ['/api/faturalar/ozet', 'GET'],
       ['/api/faturalar/toplu-kontrol', 'GET'],
@@ -64,6 +67,8 @@ test('HTTP API security flow', async (t) => {
       const response = await fetch(base + path, { method: 'OPTIONS', headers: { Cookie: `hf_session=${session.token}` } });
       assert.equal(response.status, 405, path);
       assert.equal(response.headers.get('allow'), allowed, path);
+      assert.match(response.headers.get('content-type'), /^application\/json\b/i);
+      assert.ok((await response.json()).error);
     }
     const missing = await fetch(base + '/api/faturalar/17/olmayan', { headers: { Cookie: `hf_session=${session.token}` } });
     assert.equal(missing.status, 404);
