@@ -23,20 +23,37 @@ HızlıFatura, yoğun fatura operasyonlarında manuel ve toplu kayıt oluşturma
 - HTML ve CSS
 - PostgreSQL
 
-Uygulama, önceden hazırlanmış PostgreSQL şemasını kullanır. Başlangıçta uygulamanın ihtiyaç duyduğu ek alanları ve bildirim, firma alanı, kontör tablolarını oluşturur.
+PostgreSQL 18 için [schema.sql](schema.sql) dosyası 18 tabloyu, anahtarları, kısıtlamaları, indeksleri ve tetikleyicileri oluşturur. Başlangıç verileri iki kullanıcı rolü ve altı fatura durumuyla sınırlıdır. Kullanıcılar, parolalar, firmalar ve faturalar dosyada yer almaz.
+
+## Boş veritabanını hazırlama
+
+**Mevcut Neon veritabanını kullananlar bu adımı atlamalıdır.** Aşağıdaki komutlar yeni bir yerel kurulum içindir. Proje klasöründe çalıştırın. PostgreSQL araçları PATH'te olmalı ve yerel PostgreSQL servisi çalışmalıdır. Yönetici hesabınız farklıysa `postgres` yerine kendi PostgreSQL kullanıcı adınızı yazın.
+
+```bash
+createdb -h 127.0.0.1 -p 5432 -U postgres -E UTF8 hizlifatura
+psql -X -h 127.0.0.1 -p 5432 -U postgres -d hizlifatura -v ON_ERROR_STOP=1 -f schema.sql
+```
+
+Boş veritabanı zaten varsa yalnızca ikinci komutu çalıştırın. Kurulum tek işlemde tamamlanır. `public` şemasında tablo varsa durur. Başarılı kurulumun sonunda `COMMIT` görünür. Uygulamayı ilk kez başlatmadan önce aşağıdaki sorgu sırasıyla 2 rol, 6 durum ve 0 kullanıcı göstermelidir.
+
+```sql
+SELECT (SELECT count(*) FROM rol) AS roller,
+       (SELECT count(*) FROM fatura_durumu) AS durumlar,
+       (SELECT count(*) FROM kullanici) AS kullanicilar;
+```
 
 ## Yerelde çalıştırma
 
 Aynı Neon bulut veritabanına iki bilgisayardan bağlanmak için [Neon kurulum ve taşıma adımlarını](docs/NEON_KURULUM.md) izleyin. Bulut bağlantısında yerel PostgreSQL sunucusu gerekmez.
 
-1. Node.js kurulu olmalıdır. PostgreSQL'de `hizlifatura` veritabanı ve mevcut tablolar hazır olmalıdır.
+1. Node.js 24 kurun ve yukarıdaki adımlarla hazırlanan veritabanını veya mevcut Neon veritabanını kullanın.
 2. Proje klasöründe bağımlılıkları yükleyin:
 
    ```bash
    npm install
    ```
 
-3. `.env.example` dosyasını `.env` adıyla kopyalayın. `DATABASE_URL` ve en az 8 karakterli `APP_BOOTSTRAP_PASSWORD` değerlerini yerelde doldurun. `.env` depoya eklenmez.
+3. `.env.example` dosyasını `.env` adıyla kopyalayın. `DATABASE_URL` değerini şemayı kurduğunuz veritabanına yönlendirin. Yerel örnekte adres `127.0.0.1:5432`, veritabanı adı `hizlifatura` olur. Boş kurulumda `APP_BOOTSTRAP_PASSWORD` için yalnızca boşluklardan oluşmayan 8–1024 karakterlik bir parola belirleyin. `.env` depoya eklenmez.
 4. Uygulamayı başlatın:
 
    ```bash
