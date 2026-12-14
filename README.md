@@ -20,10 +20,14 @@ HızlıFatura, yoğun fatura operasyonlarında manuel ve toplu kayıt oluşturma
 
 ## Kullanılan teknolojiler
 
-- JavaScript
-- Node.js
-- HTML ve CSS
-- PostgreSQL
+| Teknoloji | Projedeki görevi |
+|---|---|
+| HTML ve CSS | Fatura formlarını, tabloları ve farklı ekran genişliklerine uyum sağlayan sayfa düzenini oluşturur. |
+| JavaScript | Tarayıcıda form alanlarını kontrol eder, toplu kayıtları çözümler ve Fetch API üzerinden sunucuyla JSON alışverişi yapar. |
+| Node.js 24 | HTTP sunucusunu çalıştırır. Oturumları, erişim izinlerini ve fatura işlemlerini yönetir. |
+| PostgreSQL 18 ve `pg` | Firma, kullanıcı ve fatura kayıtlarını saklar. Node.js, `pg` üzerinden parametreli sorgular çalıştırır. |
+| `fatura` | GİB e-Arşiv Portalı ile taslak ve belge durumu işlemlerinde kullanılır. |
+| `html2pdf.js` ve Lucide | Tarayıcıda PDF çıktısı ve arayüz simgeleri sağlar. |
 
 PostgreSQL 18 için [schema.sql](schema.sql) dosyası 18 tabloyu, anahtarları, kısıtlamaları, indeksleri ve tetikleyicileri oluşturur. Başlangıç verileri iki kullanıcı rolü ve altı fatura durumuyla sınırlıdır. Kullanıcılar, parolalar, firmalar ve faturalar dosyada yer almaz.
 
@@ -52,7 +56,7 @@ Aynı Neon bulut veritabanına iki bilgisayardan bağlanmak için [Neon kurulum 
 2. Proje klasöründe bağımlılıkları yükleyin:
 
    ```bash
-   npm install
+   npm ci
    ```
 
 3. `.env.example` dosyasını `.env` adıyla kopyalayın. `DATABASE_URL` değerini şemayı kurduğunuz veritabanına yönlendirin. Yerel örnekte adres `127.0.0.1:5432`, veritabanı adı `hizlifatura` olur. Boş kurulumda `APP_BOOTSTRAP_PASSWORD` için yalnızca boşluklardan oluşmayan 8–1024 karakterlik bir parola belirleyin. `.env` depoya eklenmez.
@@ -65,6 +69,16 @@ Aynı Neon bulut veritabanına iki bilgisayardan bağlanmak için [Neon kurulum 
 5. Tarayıcıdan `http://127.0.0.1:8787` adresini açın.
 
 Windows'ta kurulumdan sonra [HizliFatura.bat](HizliFatura.bat) dosyasına çift tıklayarak da uygulamayı başlatabilirsiniz.
+
+### Windows teslim paketini çalıştırma
+
+1. ZIP dosyasının tamamını yazma izniniz olan bir klasöre çıkarın. Paket uygulama bağımlılıklarını içerir. Node.js 24 ve erişilebilir bir PostgreSQL veritabanı ayrıca gerekir.
+2. Yeni veritabanı kullanıyorsanız [şemayı kurun](#boş-veritabanını-hazırlama). Mevcut proje veritabanında bu adımı atlayın.
+3. Klasördeki `.env.example` dosyasını `.env` adıyla kopyalayın. `DATABASE_URL` ve `APP_BOOTSTRAP_PASSWORD` değerlerini yerel kurulumdaki gibi ayarlayın. Deneme için `GIB_PORTAL_ENV=TEST` ve `GIB_ENABLE_PRODUCTION=false` ayarlarını koruyun.
+4. Varsayılan adres ve port ile `HizliFatura.bat` dosyasını çalıştırın. Farklı port kullanıyorsanız `npm start` komutunu kullanıp terminalde gösterilen adresi açın.
+5. [Bağlantı kontrolünde](http://127.0.0.1:8787/api/health) `{"ok":true,"database":"postgresql"}` yanıtını bekleyin. Başlatıcı hata verirse `data/startup-error.log` dosyasını inceleyin.
+
+### İlk giriş
 
 `kullanici` tablosu boşsa ilk açılışta iki sistem yöneticisi oluşturulur: `bilge@hizlifatura.local` (Bilge Kağan) ve `elif@hizlifatura.local` (Elif Kara). İkisinin parolası `APP_BOOTSTRAP_PASSWORD` değeridir. Giriş httpOnly çerezle sunucuda doğrulanır. Sistem yöneticisi kullanıcı hesaplarını ve kontör taleplerini yönetebilir. Yeni hesaplar firma yöneticisi olarak açılır. Her iki rol de erişim yetkisi olan firmalarda fatura işlemleri yapabilir.
 

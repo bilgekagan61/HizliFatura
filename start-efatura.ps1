@@ -18,6 +18,15 @@ function Test-EfaturaServer {
 
 try {
   if (-not (Test-EfaturaServer)) {
+    if (-not $env:DATABASE_URL -and -not (Test-Path -LiteralPath (Join-Path $projectRoot ".env") -PathType Leaf)) {
+      throw "Veritabani ayarlari eksik. .env.example dosyasini .env olarak kopyalayin ve README.md icindeki yerel kurulum adimlarini izleyin."
+    }
+    if (-not (Get-Command node.exe -ErrorAction SilentlyContinue)) {
+      throw "Node.js bulunamadi. Node.js 24 kurup yeniden deneyin."
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $projectRoot "node_modules\pg\package.json") -PathType Leaf)) {
+      throw "Uygulama paketleri eksik. Proje klasorunde npm ci komutunu calistirin."
+    }
     $node = (Get-Command node.exe -ErrorAction Stop).Source
     $logDirectory = Join-Path $projectRoot "data"
     New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
