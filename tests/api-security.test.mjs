@@ -101,6 +101,14 @@ test('HTTP API security flow', async (t) => {
       assert.match((await response.json()).error, /e-posta/);
     }
   });
+  await t.test('giriş alanlarında yanlış veri türleri oturum oluşturmaz', async () => {
+    const data = { email: 'admin@example.test', password: 'admin-password' };
+    for (const field of [{ email: [data.email] }, { password: [data.password] }, { remember: 'false' }]) {
+      const response = await post('/api/oturum', { ...data, ...field });
+      assert.equal(response.status, 400);
+      assert.equal(response.headers.get('set-cookie'), null);
+    }
+  });
   await t.test('public recovery does not issue a reset token', async () => {
     const response = await post('/api/oturum/sifre-unuttum', { email: 'user@example.test' });
     assert.equal(response.status, 200);

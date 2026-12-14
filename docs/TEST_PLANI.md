@@ -6,11 +6,21 @@ Bu kontroller geliştirmeye devam etmek için ertelendi. Tamamlandıklarında so
 
 ## Mevcut durum
 
-- Son çalıştırmada 62 otomatik test ve `npm run check` geçti. Testler güvenlik, oturum yönetimi, toplu fatura düzeltme, otomatik firma kaydı, manuel fatura gönderimi ve mesaj davranışlarını kapsıyor.
-- Otomatik API testlerinde veritabanı yanıtları taklit ediliyor; bu sonuç gerçek PostgreSQL ve tarayıcı testlerinin yerine geçmez.
-- PostgreSQL bağlantısı önceki denemede yanıt vermedi. Canlı veritabanı ve ekran testleri bekliyor.
+- 14 Aralık 2026 tarihinde `node --test` ile 134 test geçti. `npm run check` hata vermedi.
+- Otomatik API testlerinde veritabanı yanıtları taklit ediliyor. Ayrıca `npm run test:crud` ile PostgreSQL üzerinde 19 senaryo geçti. Geçici tablolar kullanıldı ve kalıcı test verisi bırakılmadı. Bu çalışma yabancı anahtarları ve tarayıcı ekranlarını kapsamıyor.
 - `npm audit --omit=dev` paket sunucusuna erişemedi; bağımlılık taraması sonuçlanmadı.
 - E-posta entegrasyonu sonraya bırakıldı.
+
+### 42–45. ölçütler için güvenlik kontrolleri
+
+| Kontrol | Doğrulanan davranış | Test dosyası |
+|---|---|---|
+| 42. Veri doğrulama | Sunucu yanlış türde giriş bilgilerini ve geçersiz firma alanlarını reddediyor. VKN, baştaki sıfırları koruyan 10 rakamlık metin olarak gönderiliyor. | `api-security.test.mjs`, `invoice-backend.test.mjs` |
+| 43. SQL sorguları | Firma ve fatura aramasında kesme işareti içeren örnek ad ayrı sorgu parametresi olarak iletiliyor. | `invoice-backend.test.mjs` |
+| 44. Kimlik doğrulama | Boşta kalan oturumlar sona eriyor. Parola değişince mevcut oturumlar kapanıyor. Kullanıcı yalnızca kendi oturumlarını yönetebiliyor. | `accounts-security.test.mjs`, `api-security.test.mjs` |
+| 45. Temel web güvenliği | İstek kaynağı, deneme sınırları, tarayıcı güvenlik başlıkları, HTML metin kodlama ve hata ayrıntılarının gizlenmesi denetleniyor. | `security.test.mjs` |
+
+Bu kontroller belirli uygulama davranışlarını kapsıyor. Tüm sorguların, ekranların ve dağıtım ayarlarının bağımsız güvenlik denetimi yapılmadı.
 
 ## 1. PostgreSQL bağlantısı ve uygulamanın açılması
 

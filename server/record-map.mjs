@@ -111,10 +111,16 @@ export function mapWarnings(messages) {
 }
 
 export function validateFirmInput(input) {
+  for (const field of ["name", "title", "taxOffice", "address", "vkn"]) {
+    const value = input?.[field];
+    if (value != null && (typeof value !== "string" || value.includes("\0"))) {
+      return { error: "Firma bilgileri geçerli metin alanlarından oluşmalıdır." };
+    }
+  }
   const name = trimmed(input?.name);
   const title = trimmed(input?.title);
   const taxOffice = trimmed(input?.taxOffice);
-  const vkn = digits(input?.vkn);
+  const vkn = input?.vkn?.trim() || "";
   const address = trimmed(input?.address);
   if (!name) return { error: "Kısa ad zorunlu." };
   if (!title) return { error: "Resmî ünvan zorunlu." };

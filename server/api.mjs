@@ -120,8 +120,13 @@ export async function handleApi(request, response, url) {
     }
     try {
       const body = await readJson(request, { maxBytes: 16_384 });
-      const email = String(body.email || "").trim();
-      const password = String(body.password || "");
+      if (typeof body.email !== "string" || typeof body.password !== "string"
+          || (body.remember !== undefined && typeof body.remember !== "boolean")) {
+        sendJson(response, 400, { error: "Giriş bilgilerinin biçimi geçersiz." });
+        return true;
+      }
+      const email = body.email.trim();
+      const password = body.password;
       if (!allowLoginAttempt(`login:${email.toLowerCase()}`)) {
         sendJson(response, 429, { error: "Çok fazla giriş denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
         return true;

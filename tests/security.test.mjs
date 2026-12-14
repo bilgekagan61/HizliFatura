@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { createRateLimiter, validateApiRequest, allowedOrigins } from '../server/security.mjs';
-import { readJson, sendJson } from '../server/http.mjs';
+import { readJson, securityHeaders, sendJson } from '../server/http.mjs';
+import { escapeAttr, escapeHtml } from '../public/js/common.js';
 import { csvEscape } from '../public/js/csv.js';
 
 test('write requests require an allowed host, origin and custom header', () => {
@@ -57,6 +58,16 @@ test('internal server details are never returned in JSON errors', () => {
   let body;
   sendJson({ writeHead() {}, end(value) { body = value; } }, 500, { error: 'postgresql://secret /private/path' });
   assert.ok(!body.includes('secret'));
+});
+
+test('tarayıcı başlıkları ve metin kodlama kuralları korunur', () => {
+  const headers = securityHeaders('text/html');
+  assert.equal(headers['Cache-Control'], 'no-store');
+  assert.equal(headers['X-Content-Type-Options'], 'nosniff');
+  assert.match(headers['Content-Security-Policy'], /script-src 'self';/);
+  assert.match(headers['Content-Security-Policy'], /frame-ancestors 'none'/);
+  assert.equal(escapeHtml('A & B <Şirket>'), 'A &amp; B &lt;Şirket&gt;');
+  assert.equal(escapeAttr(`"O'Connor"`), '&quot;O&#039;Connor&quot;');
 });
 
 test('CSV export neutralizes spreadsheet formulas', () => {

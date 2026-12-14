@@ -1,11 +1,34 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pool } from '../server/db.mjs';
-import { invoiceStatistics, invoiceStatusCounts, listInvoices, updateInvoice } from '../server/records.mjs';
+import { createFirm, updateFirm, listFirms, invoiceStatistics, invoiceStatusCounts, listInvoices, updateInvoice } from '../server/records.mjs';
 import { toDatabaseInvoice } from '../server/record-map.mjs';
 
 const user = { id: '1' };
 const url = params => new URL('http://localhost/api/faturalar?' + params);
+
+test('firma ekleme ve güncellemede geçersiz alanlar bağlantı açılmadan reddedilir', async t => {
+  const connect = t.mock.method(pool, 'connect', () => assert.fail('Beklenmeyen bağlantı'));
+  const firm = { name: 'Örnek', title: 'Örnek AŞ', taxOffice: 'Merkez', vkn: '0123456789' };
+  for (const invalid of [{ name: {} }, { title: ['Firma'] }, { taxOffice: true }, { address: 'A\0B' },
+    { vkn: '0123456789a' }, { vkn: ['0123456789'] }]) {
+    await assert.rejects(createFirm(user, { ...firm, ...invalid }), { statusCode: 400 });
+    await assert.rejects(updateFirm(user, '2', { ...firm, ...invalid }), { statusCode: 400 });
+  }
+  assert.equal(connect.mock.callCount(), 0);
+});
+
+test('firma ve fatura aramalarında metin ayrı SQL parametresi olarak gönderilir', async t => {
+  const query = t.mock.method(pool, 'query', async () => ({ rows: [] }));
+  const term = "O'Connor & Ortakları";
+  const filters = url(new URLSearchParams({ q: term }));
+  await listFirms(user, filters);
+  await listInvoices(user, filters);
+  const [firm, invoice] = query.mock.calls.map(call => call.arguments);
+  assert.ok(!firm[0].includes(term) && !invoice[0].includes(term));
+  assert.deepEqual(firm[1], ['%' + term + '%', user.id]);
+  assert.deepEqual(invoice[1], [null, null, null, term, user.id, null]);
+});
 
 test('geçersiz tarih, firma ve durum filtreleri sorgudan önce reddedilir', async t => {
   const query = t.mock.method(pool, 'query', async () => ({ rows: [] }));
