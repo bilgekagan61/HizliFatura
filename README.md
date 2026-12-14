@@ -2,6 +2,8 @@
 
 HızlıFatura, yoğun fatura operasyonlarında manuel ve toplu kayıt oluşturmayı hızlandırmak için geliştirilen web tabanlı bir fatura yönetim uygulamasıdır.
 
+[Veritabanı kurulumu](#boş-veritabanını-hazırlama) · [Yerel kurulum](#yerelde-çalıştırma) · [API](#api) · [Güvenlik](#güvenlik) · [Testler](#testler) · [Dosya yapısı](#dosya-yapısı)
+
 ## Özellikler
 
 - Kullanıcı giriş ekranı, operasyon ana sayfası, hesap ve yardım sayfaları
@@ -62,7 +64,7 @@ Aynı Neon bulut veritabanına iki bilgisayardan bağlanmak için [Neon kurulum 
 
 5. Tarayıcıdan `http://127.0.0.1:8787` adresini açın.
 
-Çift tık: `HizliFatura.bat` veya masaüstü kısayolu.
+Windows'ta kurulumdan sonra [HizliFatura.bat](HizliFatura.bat) dosyasına çift tıklayarak da uygulamayı başlatabilirsiniz.
 
 `kullanici` tablosu boşsa ilk açılışta iki sistem yöneticisi oluşturulur: `bilge@hizlifatura.local` (Bilge Kağan) ve `elif@hizlifatura.local` (Elif Kara). İkisinin parolası `APP_BOOTSTRAP_PASSWORD` değeridir. Giriş httpOnly çerezle sunucuda doğrulanır. Sistem yöneticisi kullanıcı hesaplarını ve kontör taleplerini yönetebilir. Yeni hesaplar firma yöneticisi olarak açılır. Her iki rol de erişim yetkisi olan firmalarda fatura işlemleri yapabilir.
 
@@ -170,7 +172,19 @@ Hesabım → Aktif oturumlar bölümünde kendi oturumlarınız listelenir. Her 
 
 Manuel fatura formundaki firma bilgileri salt okunurdur; kalıcı firma değişiklikleri Firmalar ekranında yapılır. Alan uyarıları formda gösterilir; kontrol bekleyen taslakların kaydı açık kullanıcı onayı gerektirir. Kaydetme boyunca form kilitlenir ve sonuç mesajı Faturalar ekranında gösterilir. Firmalar ekranında otomatik kaydetme durumu ve hata sonrası tekrar deneme, istatistiklerde yüklenme/hata durumları bulunur. Genel bildirimler kullanıcı kapatana kadar görünür kalır.
 
-Ertelenen canlı testler ve güvenlik kontrolleri [test planında](docs/TEST_PLANI.md) takip edilir.
+## Testler
+
+Yerel kurulumu tamamladıktan sonra proje klasöründe aşağıdaki komutları çalıştırın.
+
+| Komut | Kapsam |
+|---|---|
+| `npm run check` | [package.json](package.json) içinde listelenen JavaScript dosyalarının sözdizimini denetler. |
+| `npm test` | [Otomatik testleri](tests/) çalıştırır. API testlerinde veritabanı yanıtları taklit edilir. |
+| `npm run test:crud` | [Firma ve fatura senaryolarını](scripts/crud-smoke.mjs) PostgreSQL üzerinde çalıştırır. |
+
+CRUD testi için `DATABASE_URL` ile bağlanılan veritabanında [şema](schema.sql) kurulu olmalıdır. Test, kayıtları bağlantı kapanınca silinen geçici tablolara yazar. GİB Portalına istek göndermez. Geçici tablolar yabancı anahtarları kopyalamadığı için ilişkili kayıtların otomatik silinmesi bu testin kapsamı dışındadır.
+
+Sonuçları ve bekleyen tarayıcı kontrollerini [test planında](docs/TEST_PLANI.md) bulabilirsiniz.
 
 ## Pilot sitesini yayımlama
 
@@ -182,24 +196,17 @@ Ertelenen canlı testler ve güvenlik kontrolleri [test planında](docs/TEST_PLA
 - Pilot başvuruları sistem yöneticisinin paneline kaydedilir. Yönetici davet oluşturabilir veya **Hesabım → Kullanıcı Hesabı Aç** ekranından yeni firma yöneticisi hesabı açabilir. Oluşturulan parola belirleme bağlantısı 48 saat geçerlidir ve kullanıcıyla elle paylaşılır.
 - Pilot başvurusu, kullanıcı hesabı açma, ilk oturum ve firma ayrımını yayın adresinde test hesaplarıyla deneyin. Oturumlar bellekte kaldığı için sunucu yeniden başlatıldığında kullanıcıların tekrar giriş yapması gerekir.
 
-```bash
-npm run check
-npm test
-```
-
-Firma ve fatura işlemlerini sınamak için `npm run test:crud` komutunu çalıştırın. Test, `DATABASE_URL` ile bağlandığı PostgreSQL veritabanında mevcut şemadan geçici tablolar oluşturur. Kayıtlar yalnızca bu tablolara yazılır ve bağlantı kapandığında silinir. GİB Portalına istek gönderilmez. Geçici tablolar yabancı anahtar ilişkilerini kopyalamadığı için bu test bağlı kayıtların otomatik silinmesini doğrulamaz.
-
 ## Dosya yapısı
 
 | Klasör | İçerik |
 | --- | --- |
-| `pages/` | Uygulama ekranları, tanıtım sayfası ve yasal sayfa şablonları |
-| `public/` | `css/`, `js/` ve `images/` içindeki tarayıcı dosyaları |
-| `server/` | API, veritabanı, oturum, fatura ve GİB modülleri |
-| `scripts/` | Veritabanı kontrolü ve taşıma araçları |
-| `tests/` | Otomatik testler |
-| `docs/` | Kurulum rehberi ve test planı |
+| [pages/](pages/) | Uygulama ekranları, tanıtım sayfası ve yasal sayfa şablonları |
+| [public/](public/) | Tarayıcıda çalışan [JavaScript](public/js/), [CSS](public/css/) ve [görseller](public/images/) |
+| [server/](server/) | [API](server/api.mjs), [oturumlar](server/accounts.mjs), [firma ve fatura işlemleri](server/records.mjs) ve [GİB bağlantısı](server/gib-api.mjs) |
+| [scripts/](scripts/) | Veritabanı kontrolü ve taşıma araçları |
+| [tests/](tests/) | Otomatik testler |
+| [docs/](docs/) | [Neon kurulum rehberi](docs/NEON_KURULUM.md) ve [test planı](docs/TEST_PLANI.md) |
 
-Kökteki `server.mjs` uygulamayı başlatır. `pages/home.html` dosyası tarayıcıda `/home.html` adresinden açılır.
+Kökteki [server.mjs](server.mjs) uygulamayı başlatır. Örneğin [pages/home.html](pages/home.html) tarayıcıda `/home.html` adresinden açılır.
 
 Depo özeldir. Ekip arkadaşları **Settings → Collaborators → Add people** bölümünden GitHub kullanıcı adlarıyla eklenebilir.
