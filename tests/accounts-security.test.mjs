@@ -1,16 +1,80 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { scryptSync } from 'node:crypto';
+import { authenticate, seedBootstrapUsers } from '../server/accounts.mjs';
 import { pool } from '../server/db.mjs';
 import { hashPassword, verifyPassword, createSession, changePassword, userFromToken, canWrite, readCookie, sessionCookie, clearSessionCookie, listActiveSessions, destroySession, revokeUserSession, revokeOtherUserSessions } from '../server/accounts.mjs';
 
 test('password verifier rejects malformed and oversized input', async () => {
   const hash = await hashPassword('correct-password');
   assert.equal(await verifyPassword('correct-password', hash), true);
+  assert.equal(await verifyPassword('correct-password', hash + '$extra'), false);
   assert.equal(await verifyPassword('incorrect-password', hash), false);
   assert.equal(await verifyPassword('x'.repeat(1025), hash), false);
   for (const bad of ['scrypt$salt$hash', 'scrypt$a$' + 'x'.repeat(10000), '', null]) {
     assert.equal(await verifyPassword('password', bad), false);
   }
+});
+
+test('yerel kurulumda aynı parolayı kullanan iki yönetici için ayrı özet üretilir', async t => {
+  const hashes = [];
+  const password = 'Test-local-1234';
+  const env = { NODE_ENV: process.env.NODE_ENV, APP_BOOTSTRAP_PASSWORD: process.env.APP_BOOTSTRAP_PASSWORD };
+  t.after(() => {
+    for (const [key, value] of Object.entries(env)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  process.env.NODE_ENV = 'test';
+  process.env.APP_BOOTSTRAP_PASSWORD = password;
+  t.mock.method(pool, 'connect', async () => ({
+    release() {},
+    async query(sql, params) {
+      if (sql.includes('INSERT INTO kullanici')) hashes.push(params[2]);
+      return { rows: [{ count: 0 }] };
+    },
+  }));
+  assert.equal(await seedBootstrapUsers(), true);
+  assert.equal(hashes.length, 2);
+  assert.notEqual(hashes[0].split('$')[1], hashes[1].split('$')[1]);
+  for (const hash of hashes) assert.equal(await verifyPassword(password, hash), true);
+});
+
+test('eski parola özeti yalnız başarılı girişte ve parola hâlâ aynıysa yenilenir', async t => {
+  const password = 'test-password';
+  const salt = 'a'.repeat(22);
+  const old = ['scrypt', salt, scryptSync(password, salt, 64).toString('base64url')].join('$');
+  const row = { id: '4', rol_id: 'firma_yoneticisi', parola_ozeti: old };
+  let updates = 0;
+  t.mock.method(pool, 'query', async (sql, params) => {
+    if (sql.includes('UPDATE kullanici')) {
+      updates++;
+      assert.match(sql, /AND parola_ozeti = \$3/);
+      assert.equal(params[2], old);
+      if (updates === 1) return { rows: [] };
+      row.parola_ozeti = params[1];
+    }
+    return { rows: [row] };
+  });
+  assert.equal(await authenticate('test', 'wrong'), null);
+  assert.equal(updates, 0);
+  assert.equal(await authenticate('test', password), null);
+  const user = await authenticate('test', password);
+  assert.equal(user.id, '4');
+  assert.ok(!('parola_ozeti' in user));
+  assert.ok(row.parola_ozeti.startsWith('scrypt-v2$'));
+  assert.equal((await authenticate('test', password)).id, '4');
+  assert.equal(updates, 2);
+});
+
+test('geçersiz rol nedeniyle kapatılan oturum rol geri geldiğinde açılmaz', async t => {
+  const session = createSession({ id: 'removed-role' }, false);
+  let role = 'unknown';
+  t.mock.method(pool, 'query', async () => ({ rows: [{ id: 'removed-role', rol_id: role }] }));
+  assert.equal(await userFromToken(session.token), null);
+  role = 'firma_yoneticisi';
+  assert.equal(await userFromToken(session.token), null);
 });
 
 test('missing users cannot write; malformed cookies do not throw', () => {

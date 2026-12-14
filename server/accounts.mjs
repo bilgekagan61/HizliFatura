@@ -7,6 +7,8 @@ import { createRateLimiter, httpError } from './security.mjs';
 export { requestPasswordReset } from "./password-recovery.mjs";
 
 const scryptAsync = promisify(scrypt);
+const currentScrypt = { N: 16384, r: 8, p: 5 };
+const currentMethod = "scrypt-v2";
 const sessions = new Map();
 export const allowLoginAttempt = createRateLimiter();
 const DISPLAY_NAMES = {
@@ -31,16 +33,18 @@ function publicUser(row) {
 
 export async function hashPassword(password) {
   const salt = randomBytes(16).toString("base64url");
-  const hash = (await scryptAsync(password, salt, 64)).toString("base64url");
-  return `scrypt$${salt}$${hash}`;
+  const hash = (await scryptAsync(password, salt, 64, currentScrypt)).toString("base64url");
+  return `${currentMethod}$${salt}$${hash}`;
 }
 
 export async function verifyPassword(password, stored) {
   if (typeof password !== 'string' || password.length > 1024) return false;
-  const [method, salt, hash] = String(stored || "").split("$");
-  if (method !== "scrypt" || !/^[A-Za-z0-9_-]{22}$/.test(salt || '') || !/^[A-Za-z0-9_-]{86}$/.test(hash || '')) return false;
+  const parts = String(stored || "").split("$");
+  const [method, salt, hash] = parts;
+  if (parts.length !== 3 || ![currentMethod, "scrypt"].includes(method)
+      || !/^[A-Za-z0-9_-]{22}$/.test(salt) || !/^[A-Za-z0-9_-]{86}$/.test(hash)) return false;
   const actual = Buffer.from(hash, "base64url");
-  const candidate = await scryptAsync(password, salt, actual.length);
+  const candidate = await scryptAsync(password, salt, actual.length, method === currentMethod ? currentScrypt : { ...currentScrypt, p: 1 });
   return actual.length === candidate.length && timingSafeEqual(actual, candidate);
 }
 
@@ -155,7 +159,11 @@ export async function userFromToken(token) {
     JOIN rol ON rol.kod = kullanici.rol_id
     WHERE kullanici.id = $1
   `, [session.userId]);
-  if (!isSupportedRole(result.rows[0]?.rol_id) || !sessions.has(token)) return null;
+  if (!isSupportedRole(result.rows[0]?.rol_id)) {
+    sessions.delete(token);
+    return null;
+  }
+  if (!sessions.has(token)) return null;
   session.lastSeenAt = Date.now();
   return publicUser(result.rows[0]);
 }
@@ -250,8 +258,16 @@ export async function authenticate(email, password) {
   const row = result.rows[0];
   // Unknown accounts still perform a password derivation rather than revealing
   // their absence through a much faster response.
-  const verified = await verifyPassword(password, row?.parola_ozeti || `scrypt$${'A'.repeat(22)}$${'A'.repeat(86)}`);
+  const verified = await verifyPassword(password, row?.parola_ozeti || `${currentMethod}$${'A'.repeat(22)}$${'A'.repeat(86)}`);
   if (!verified || !isSupportedRole(row?.rol_id)) return null;
+  if (row.parola_ozeti.startsWith("scrypt$")) {
+    // Do not overwrite a password changed while the old hash was being verified.
+    const upgraded = await query(`
+      UPDATE kullanici SET parola_ozeti = $2
+      WHERE id = $1 AND parola_ozeti = $3 RETURNING id
+    `, [row.id, await hashPassword(password), row.parola_ozeti]);
+    if (!upgraded.rows.length) return null;
+  }
   return publicUser(row);
 }
 
@@ -267,7 +283,6 @@ export async function seedBootstrapUsers() {
     const password = process.env.APP_BOOTSTRAP_PASSWORD;
     const passwordError = newPasswordError(password);
     if (passwordError) throw new Error("APP_BOOTSTRAP_PASSWORD geçersiz. " + passwordError);
-    const passwordHash = await hashPassword(password);
     let accounts = [
       ["bilge", "bilge@hizlifatura.local"],
       ["elif", "elif@hizlifatura.local"],
@@ -283,7 +298,7 @@ export async function seedBootstrapUsers() {
       await client.query(`
         INSERT INTO kullanici (kullanici_adi, eposta, parola_ozeti, rol_id)
         VALUES ($1, $2, $3, 'sistem_yoneticisi')
-      `, [username, email, passwordHash]);
+      `, [username, email, await hashPassword(password)]);
     }
     await client.query("COMMIT");
     return true;

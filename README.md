@@ -153,6 +153,10 @@ Eşleşme yoksa `200` ile `{"invoices":[]}` döner. Başlangıç bitişten sonra
 
 ## Güvenlik
 
+Uygulama parolalarını düz metin olarak saklamaz. Her parola için 16 baytlık rastgele bir değer (salt) ve scrypt ile 64 baytlık özet üretir. Yeni `scrypt-v2` biçiminde [OWASP'ın scrypt seçeneklerinden](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt) `N=16384, r=8, p=5` kullanılır. Eski `scrypt` kayıtları başarılı girişte otomatik güncellenir. Kullanıcının parolasını değiştirmesi gerekmez.
+
+**Sürüm geçişi** — Aynı veritabanına bağlanan tüm uygulama örneklerini birlikte güncelleyin. Önceki sürüm yeni özetleri doğrulayamaz. Yerel kurulumda iki yönetici aynı başlangıç parolasını kullansa da ayrı özetler alır. Üretimde yalnızca `APP_BOOTSTRAP_ADMIN_EMAIL` ile belirtilen ilk yönetici oluşturulur.
+
 Hesabım → Aktif oturumlar bölümünde kendi oturumlarınız listelenir. Her oturum tek tek veya mevcut oturum korunarak diğerleri topluca kapatılabilir; kapatılan oturum sonraki API isteğinde giriş ister. Liste bölüme girildiğinde veya Yenile ile güncellenir; süresi dolan oturumlar gösterilmez. Oturum yönetimi kimlikleri giriş çerezindeki gizli jetondan bağımsızdır ve giriş yapmak için kullanılamaz. Oturumlar sunucu belleğinde tutulur ve uygulama yeniden başladığında kapanır. Tarayıcı/sistem bilgisi tarayıcının bildirdiği bilgiden türetilir; bağlantı adresi sunucunun doğrudan gördüğü adrestir (ters vekil varsa vekilin adresi olabilir).
 
 - E-posta ile parola sıfırlama henüz bağlı değildir. Giriş ekranı hesap varlığını veya sıfırlama bağlantısını açıklamaz. Yönetici, **Hesabım → Güvenlik → Kullanıcı parolasını sıfırla** bölümünden kendi parolasını doğrulayarak bağlantı oluşturur.
