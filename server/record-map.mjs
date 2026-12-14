@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { invoiceNote, readInvoiceNote, roundAmount, UNITS, validatePortalDetails } from '../public/js/invoice-details.js';
+import { invoiceEditRestriction, invoiceNote, readInvoiceNote, roundAmount, UNITS, validatePortalDetails } from '../public/js/invoice-details.js';
 
 const STATUS_TO_CODE = {
   "Hazır": "hazir",
@@ -14,6 +14,10 @@ const CODE_TO_STATUS = Object.fromEntries(Object.entries(STATUS_TO_CODE).map(([l
 
 export function isInvoiceStatusCode(code) {
   return Object.hasOwn(CODE_TO_STATUS, code);
+}
+
+export function editRestrictionForCode(code) {
+  return invoiceEditRestriction(CODE_TO_STATUS[code]);
 }
 
 function trimmed(value) {
@@ -36,6 +40,12 @@ function positiveMoney(value) {
   return amount && Number(amount) > 0 ? amount : null;
 }
 
+export function isInvoiceDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function asDate(value) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     const month = String(value.getMonth() + 1).padStart(2, "0");
@@ -43,19 +53,16 @@ function asDate(value) {
     return `${value.getFullYear()}-${month}-${day}`;
   }
   const text = String(value ?? "").trim().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
-  const parsed = new Date(`${text}T00:00:00Z`);
-  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) return null;
-  return text;
+  return isInvoiceDate(text) ? text : null;
 }
 
 function invoiceIssueDate(value) {
-  const supplied = value instanceof Date || String(value ?? "").trim() !== "";
-  const issueDate = supplied ? asDate(value) : null;
-  if (supplied && !issueDate) {
+  if (value == null || value === "") return asDate(new Date());
+  const issueDate = value instanceof Date ? asDate(value) : value;
+  if (!isInvoiceDate(issueDate)) {
     throw Object.assign(new Error("Fatura tarihi geçersiz."), { statusCode: 400 });
   }
-  return issueDate || asDate(new Date());
+  return issueDate;
 }
 
 export function localInvoiceNumber(id, date) {

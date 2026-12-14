@@ -7,7 +7,7 @@ import { firmAccess, invoiceAccess } from "./firm-access.mjs";
 import { createNotification } from "./notifications.mjs";
 import { seedDefaultFields } from "./schema.mjs";
 import { applyInvoiceFields, fieldRulesOf, fieldsFromRows } from "../public/js/fields.js";
-import { fromDatabaseFirm, fromDatabaseInvoice, isInvoiceStatusCode, sourceTypeFromCode, toDatabaseInvoice, validateFirmInput } from "./record-map.mjs";
+import { editRestrictionForCode, fromDatabaseFirm, fromDatabaseInvoice, isInvoiceDate, isInvoiceStatusCode, sourceTypeFromCode, toDatabaseInvoice, validateFirmInput } from "./record-map.mjs";
 
 const invoiceSelect = `
   SELECT
@@ -188,16 +188,20 @@ export async function deleteFirm(user, id) {
 }
 
 function invoiceFilters(url) {
-  const start = url.searchParams.get("baslangic");
-  const end = url.searchParams.get("bitis");
-  const firmId = url.searchParams.get("firmaId");
+  const start = url.searchParams.get("baslangic") || null;
+  const end = url.searchParams.get("bitis") || null;
+  const firmId = url.searchParams.get("firmaId") || null;
+  const status = url.searchParams.get("durum") || null;
+  if ((start && !isInvoiceDate(start)) || (end && !isInvoiceDate(end))) {
+    throw httpError(400, "Geçerli bir tarih girin.");
+  }
+  if (start && end && start > end) throw httpError(400, "Başlangıç tarihi bitiş tarihinden sonra olamaz.");
+  if (firmId && (!/^[1-9]\d{0,18}$/.test(firmId) || BigInt(firmId) > 9223372036854775807n)) {
+    throw httpError(400, "Geçerli bir firma seçin.");
+  }
+  if (status && status !== "tumu" && !isInvoiceStatusCode(status)) throw httpError(400, "Durum tanınmıyor.");
   const search = String(url.searchParams.get("q") || "").trim();
-  return {
-    start: /^\d{4}-\d{2}-\d{2}$/.test(start || "") ? start : null,
-    end: /^\d{4}-\d{2}-\d{2}$/.test(end || "") ? end : null,
-    firmId: /^\d+$/.test(firmId || "") ? firmId : null,
-    search: search || null,
-  };
+  return { start, end, firmId, status, search: search || null };
 }
 
 function invoiceSearchKey(column) {
@@ -328,12 +332,10 @@ async function invoiceStatisticsByFirm(user, { start, end }, firmId) {
 
 export async function invoiceStatistics(user, url) {
   const range = resolveStatisticRange(url);
-  const { firmId } = invoiceFilters(url);
+  const { firmId, status } = invoiceFilters(url);
   if (url.searchParams.get("gorunum") === "firma") return invoiceStatisticsByFirm(user, range, firmId);
 
   const trunc = { gun: "day", ay: "month", yil: "year" }[range.bucket];
-  const status = String(url.searchParams.get("durum") || "");
-  if (status && status !== "tumu" && !ALL_STATUSES.includes(status)) throw httpError(400, "Durum tanınmıyor.");
   const statuses = status === "tumu" ? ALL_STATUSES : status ? [status] : ISSUED_STATUSES;
   const result = await query(`
     SELECT durum_kod,
@@ -356,7 +358,7 @@ export async function invoiceStatistics(user, url) {
     end: range.end,
     bucket: range.bucket,
     firmId: firmId || "",
-    status,
+    status: status || "",
     totalCount: summary.totalCount,
     totalAmount: summary.totalAmount,
     points,
@@ -379,7 +381,7 @@ export async function invoiceStatistics(user, url) {
 
 export async function listInvoices(user, url) {
   const filters = invoiceFilters(url);
-  const status = url.searchParams.get("durum");
+  const status = filters.status === "tumu" ? null : filters.status;
   const result = await query(`
     ${invoiceSelect}
     WHERE ${invoiceAccess("$5")}
@@ -399,12 +401,13 @@ export async function listInvoices(user, url) {
       )
     GROUP BY f.id, firma.id
     ORDER BY f.fatura_tarihi DESC, f.id DESC
-  `, [filters.start, filters.end, filters.firmId, filters.search, user.id, isInvoiceStatusCode(status) ? status : null]);
+  `, [filters.start, filters.end, filters.firmId, filters.search, user.id, status]);
   return result.rows.map(fromDatabaseInvoice);
 }
 
 export async function invoiceStatusCounts(user, date) {
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? date : null;
+  if (date && !isInvoiceDate(date)) throw httpError(400, "Geçerli bir tarih girin.");
+  const day = date || null;
   const { rows: [counts] } = await query(`
     SELECT count(*) FILTER (WHERE f.fatura_tarihi = $1::date)::integer AS today,
       count(*) FILTER (WHERE f.durum_kod = 'hazir')::integer AS ready,
@@ -552,6 +555,8 @@ export async function updateInvoice(user, id, invoice) {
       FROM fatura f WHERE f.id = $1 AND ${invoiceAccess("$2")} FOR UPDATE
     `, [id, user.id]);
     requireEditableInvoice(saved);
+    const restriction = editRestrictionForCode(saved.durum_kod);
+    if (restriction) throw httpError(409, restriction);
     if (saved.portal_detay && !invoice.portalDetails) throw httpError(400, 'Fatura satırlarını ve belge ayrıntılarını yeniden yükleyin.');
     const firmId = invoiceFirmId(invoice);
     if (firmId && firmId !== saved.kesen_firma_id && !await getFirm(user, firmId, client)) {
