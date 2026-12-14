@@ -370,6 +370,11 @@ function nextLocalNo(invoices, offset = 0) {
   return `${prefix}${String(currentMax + 1 + offset).padStart(9, "0")}`;
 }
 
+export function buildBulkInvoiceRecord(draft, invoices, sequenceOffset) {
+  // Both bulk parsers assign a UUID once per draft. Keep it across retries and selection changes.
+  return buildInvoiceRecord({ ...draft, uuid: draft.uuid || draft.id }, invoices, sequenceOffset);
+}
+
 export function buildInvoiceRecord(draft, invoices = [], sequenceOffset = 0) {
   const warnings = Array.isArray(draft.warnings) ? draft.warnings : [];
   return {

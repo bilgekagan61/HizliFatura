@@ -237,6 +237,8 @@ export function sheetRowToDraft(row, rowNo) {
     sourceType: row.sourceType,
     sourceKey: row.sourceKey,
     sourceRow: row.sourceRow,
+    sourceTimestamp: row.timestamp,
+    sourceIssuer: row.issuer,
     sourceReference: "",
     sourceWarnings: row.sourceWarnings || [],
     issueDate: row.issueDate,
@@ -818,13 +820,25 @@ export function buildInvoiceDuplicateIndex(invoices) {
   };
 }
 
+// Compare current sheet values, excluding row position and the generated import time.
+function sheetRowFingerprint(draft) {
+  return JSON.stringify([
+    draft.sourceTimestamp, draft.issuerKey || draft.sourceIssuer, draft.issueDate,
+    draft.customerType, draft.taxId, draft.title, draft.firstName, draft.lastName,
+    draft.city, draft.district, draft.plate, draft.phone, draft.note, draft.salesChannel,
+    draft.serviceName, draft.quantity, draft.unit, draft.vatRate, draft.total, draft.totalInput,
+  ]);
+}
+
 export function revalidateIndexedDrafts(drafts, index) {
   const seen = new Set();
   drafts.forEach((draft) => {
     const fingerprint = invoiceFingerprint(draft);
-    draft.duplicate = Boolean((fingerprint && (index.saved.has(fingerprint) || seen.has(fingerprint)))
+    const batchKey = isSheetDraft(draft) ? sheetRowFingerprint(draft) : fingerprint;
+    draft.duplicate = Boolean((fingerprint && index.saved.has(fingerprint))
+      || (batchKey && seen.has(batchKey))
       || (isSheetDraft(draft) && index.sheets.has(invoiceContentFingerprint(draft))));
-    if (fingerprint && !draft.duplicate) seen.add(fingerprint);
+    if (batchKey && !draft.duplicate) seen.add(batchKey);
     draft.warnings = validateDraft(draft);
     draft.status = draft.warnings.length ? "Kontrol" : "Hazır";
   });

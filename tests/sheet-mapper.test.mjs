@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyInvoiceFields, blankClosedFields, fieldRulesOf } from "../public/js/fields.js";
 import { invoiceNote } from "../public/js/invoice-details.js";
-import { setParserFirms, sheetRowToDraft } from "../public/js/parse.js";
+import { revalidateDrafts, setParserFirms, sheetRowToDraft } from "../public/js/parse.js";
+import { buildBulkInvoiceRecord } from "../public/js/common.js";
 import { toGibPortalInvoice } from "../server/gib-adapter.mjs";
 import { toGibDraftPayload } from "../server/gib-portal.mjs";
 import { fromDatabaseInvoice, toDatabaseInvoice } from "../server/record-map.mjs";
@@ -135,6 +136,41 @@ test("başlıksız 18 sütunlu Sheets verisinin eski dizilimini korur", () => {
   assert.equal(row.issueDate, "2026-09-05");
   assert.equal(row.plate, "34ABC123");
   assert.equal(row.issuer, "TÜREV");
+});
+
+function bulkDrafts() {
+  const firm = { key: "1", name: "Örnek Firma" };
+  setParserFirms([firm]);
+  const row = ["05.09.2026 12:30:00", "Örnek Ticaret", "1234567890", "1200", firm.name, "Sipariş 72"];
+  const grid = prepareSheetGrid([
+    ["Fatura tarihi", "Alıcı unvanı", "VKN/TCKN", "Tutar", "Kesen firma", "Fatura notu"],
+    row, [...row.slice(0, -1), "Sipariş 73"], [...row], ["05.09.2026 12:31:00", ...row.slice(1)],
+  ]);
+  return mapEditedSheetRows(grid).map((item, i) => sheetRowToDraft(item, i + 1));
+}
+
+test("aynı tabloda yalnız birebir tekrarlanan satır mükerrer sayılır", () => {
+  const drafts = bulkDrafts();
+  drafts[2].issueTime = "13:00:00";
+  revalidateDrafts(drafts);
+  assert.deepEqual(drafts.map(d => d.duplicate), [false, false, true, false]);
+  assert.ok(drafts[2].warnings.includes("Mükerrer kayıt"));
+  drafts[2].serviceName = "Farklı hizmet";
+  revalidateDrafts(drafts);
+  assert.equal(drafts[2].duplicate, false);
+  assert.ok(!drafts[2].warnings.includes("Mükerrer kayıt"));
+});
+
+test("toplu kayıt yeniden denendiğinde sıra değişse bile veritabanı istek anahtarı korunur", () => {
+  const [first, second] = bulkDrafts();
+  const keys = drafts => drafts.map((draft, i) => {
+    const record = buildBulkInvoiceRecord({ ...draft }, [], i);
+    return toDatabaseInvoice(record, draft.issuerKey).fields.istek_anahtari;
+  });
+  const [a, b] = keys([first, second]);
+  assert.ok(a && b && a !== b);
+  assert.deepEqual(keys([second, first]), [b, a]);
+  assert.deepEqual(keys([second]), [b]);
 });
 
 test("farklı sektörden firma alıcısı için adres ve kişi sütunları isteğe bağlıdır", () => {

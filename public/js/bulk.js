@@ -12,7 +12,7 @@ import {
 import {
   DEFAULT_TAX_ID,
   api,
-  buildInvoiceRecord,
+  buildBulkInvoiceRecord,
   customerDisplayName,
   escapeHtml,
   formatDate,
@@ -564,7 +564,7 @@ async function saveSelectedDrafts() {
     toast("Seçili Sheets kayıtlarında uyarı var. Kayıtları düzeltin veya Hazırları seç düğmesini kullanın.");
     return;
   }
-  const records = candidates.map((draft, index) => buildInvoiceRecord({
+  const records = candidates.map((draft, index) => buildBulkInvoiceRecord({
     ...draft,
     ...issuerDetailsFromDraft(draft, firms),
   }, invoices, index));
