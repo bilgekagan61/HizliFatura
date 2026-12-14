@@ -1,3 +1,4 @@
+import { cleanEmail, emailError, newPasswordError } from '../public/js/account-validation.js';
 import { createHash, randomBytes } from "node:crypto";
 
 export const PASSWORD_RECOVERY_MESSAGE = "Parolanızı sıfırlamak için sistem yöneticinizle iletişime geçin.";
@@ -25,8 +26,9 @@ export function createPasswordRecovery({ query, hashPassword, verifyPassword, in
     if (actor?.roleCode !== "sistem_yoneticisi") {
       throw httpError(403, "Sıfırlama bağlantısını yalnızca sistem yöneticisi oluşturabilir.");
     }
-    const login = String(email || "").trim();
-    if (!login || login.length > 254) throw httpError(400, "Geçerli bir e-posta adresi girin.");
+    const error = emailError(email);
+    if (error) throw httpError(400, error);
+    const login = cleanEmail(email);
     const secret = String(currentPassword || "");
     if (!secret || secret.length > 1024) throw httpError(400, "Mevcut parolanızı girin.");
 
@@ -60,11 +62,9 @@ export function createPasswordRecovery({ query, hashPassword, verifyPassword, in
     if (!/^[A-Za-z0-9_-]{43}$/.test(rawToken)) {
       throw httpError(400, "Sıfırlama bağlantısı geçersiz veya süresi dolmuş.");
     }
-    const nextPassword = String(newPassword || "");
-    if (nextPassword.length < 8 || nextPassword.length > 1024) {
-      throw httpError(400, "Yeni parola 8 ile 1024 karakter arasında olmalıdır.");
-    }
-    const passwordHash = await hashPassword(nextPassword);
+    const error = newPasswordError(newPassword);
+    if (error) throw httpError(400, error);
+    const passwordHash = await hashPassword(newPassword);
     // Consume the token and change the password in the same statement. Concurrent
     // requests cannot reuse a token or overwrite a newer recovery request.
     const result = await query(`

@@ -1,3 +1,4 @@
+import { newPasswordError } from './account-validation.js';
 import { api } from "./common.js";
 
 const form = document.querySelector("#resetForm");
@@ -15,8 +16,9 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const password = document.querySelector("#newPassword").value;
   const confirm = document.querySelector("#confirmPassword").value;
-  if (password.length < 8) {
-    status.textContent = "Yeni parola en az 8 karakter olmalıdır.";
+  const error = newPasswordError(password);
+  if (error) {
+    status.textContent = error;
     status.classList.remove("is-ok");
     return;
   }

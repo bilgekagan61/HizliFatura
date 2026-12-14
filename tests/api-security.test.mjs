@@ -56,6 +56,14 @@ test('HTTP API security flow', async (t) => {
     assert.equal((await post('/api/oturum', {}, { 'Content-Type': 'text/plain' })).status, 415);
     assert.equal((await post('/api/oturum', null)).status, 400);
   });
+  await t.test('giriş ve parola hatırlatma hatalı e-posta biçimini reddeder', async () => {
+    const data = { email: 'admin@example', password: 'admin-password' };
+    for (const path of ['/api/oturum', '/api/oturum/sifre-unuttum']) {
+      const response = await post(path, data);
+      assert.equal(response.status, 400);
+      assert.match((await response.json()).error, /e-posta/);
+    }
+  });
   await t.test('public recovery does not issue a reset token', async () => {
     const response = await post('/api/oturum/sifre-unuttum', { email: 'user@example.test' });
     assert.equal(response.status, 200);

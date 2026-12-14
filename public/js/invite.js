@@ -1,3 +1,4 @@
+import { newPasswordError } from './account-validation.js';
 import { api } from './common.js';
 
 const token = new URLSearchParams(location.hash.slice(1)).get('token') || '';
@@ -29,6 +30,12 @@ if (!token) {
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (submit.disabled) return;
+  const error = newPasswordError(password.value);
+  if (error) {
+    status.textContent = error;
+    password.focus();
+    return;
+  }
   if (password.value !== confirmation.value) {
     status.textContent = 'Parolalar eşleşmiyor.';
     confirmation.focus();

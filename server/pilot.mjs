@@ -1,3 +1,4 @@
+import { cleanName, cleanEmail, nameError, emailError, newPasswordError } from '../public/js/account-validation.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { hashPassword } from './accounts.mjs';
 import { query } from './db.mjs';
@@ -6,15 +7,11 @@ import { httpError } from './security.mjs';
 const PAGE_SIZE = 50;
 
 export async function createPilotApplication(input) {
-  const name = typeof input.name === 'string' ? input.name.trim().replace(/\s+/g, ' ') : '';
-  const firm = typeof input.firm === 'string' ? input.firm.trim().replace(/\s+/g, ' ') : '';
-  const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
-  if (name.length < 2 || name.length > 120 || firm.length < 2 || firm.length > 160) {
-    throw httpError(400, 'Ad soyad ve firma adını girin.');
-  }
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw httpError(400, 'Geçerli bir iletişim e-postası girin.');
-  }
+  const error = nameError(input.name) || nameError(input.firm, true) || emailError(input.email);
+  if (error) throw httpError(400, error);
+  const name = cleanName(input.name);
+  const firm = cleanName(input.firm);
+  const email = cleanEmail(input.email);
   await query(`
     INSERT INTO pilot_basvuru (ad_soyad, firma_adi, eposta)
     SELECT $1, $2, $3
@@ -99,9 +96,8 @@ export async function inspectPilotInvite(token) {
 
 export async function acceptPilotInvite(token, password) {
   const digest = inviteDigest(token);
-  if (typeof password !== 'string' || password.length < 8 || password.length > 1024) {
-    throw httpError(400, 'Parolanız 8 ile 1024 karakter arasında olmalıdır.');
-  }
+  const error = newPasswordError(password);
+  if (error) throw httpError(400, error);
   // Lock the invite while creating the account so accepting, revoking and replacing it cannot overlap.
   const { rowCount } = await query(`
     WITH eligible AS MATERIALIZED (

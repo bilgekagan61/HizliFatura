@@ -1,4 +1,5 @@
 import { createFaturaClient } from "fatura";
+import { emailError } from "../public/js/account-validation.js";
 import { query } from './db.mjs';
 import { portalDate, toGibPortalInvoice, validateGibDraft } from "./gib-adapter.mjs";
 import { createVerifiedGibDraft, verifiedOfficialDocumentNumber } from "./gib-portal.mjs";
@@ -410,8 +411,10 @@ export async function handleApi(request, response, url) {
         sendJson(response, 429, { error: "Çok fazla giriş denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
         return true;
       }
-      if (!email || email.length > 254 || password.length < 8 || password.length > 1024) {
-        sendJson(response, 400, { error: "E-posta ve en az 8 karakterli parola girin." });
+      // Existing API clients can also sign in with a username.
+      const invalidEmail = email.includes("@") && emailError(email);
+      if (invalidEmail || !email || email.length > 254 || password.length < 8 || password.length > 1024) {
+        sendJson(response, 400, { error: invalidEmail || "E-posta ve 8 ile 1024 karakter arasında parola girin." });
         return true;
       }
       const user = await authenticate(email, password);
@@ -439,7 +442,9 @@ export async function handleApi(request, response, url) {
   if (url.pathname === "/api/oturum/sifre-unuttum" && request.method === "POST") {
     try {
       const body = await readJson(request, { maxBytes: 16_384 });
-      sendJson(response, 200, await requestPasswordReset(body.email));
+      const error = emailError(body.email);
+      if (error) sendJson(response, 400, { error });
+      else sendJson(response, 200, await requestPasswordReset(body.email));
     } catch (error) {
       sendJson(response, error.statusCode || 500, { error: 'Sıfırlama isteği tamamlanamadı.' });
     }

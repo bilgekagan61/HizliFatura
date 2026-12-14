@@ -1,3 +1,4 @@
+import { cleanName, cleanEmail, nameError, emailError } from './account-validation.js';
 import { api, paintIcons } from './common.js';
 
 paintIcons();
@@ -46,13 +47,20 @@ const submit = form?.querySelector('button[type="submit"]');
 form?.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (submit.disabled) return;
+  const data = Object.fromEntries(new FormData(form));
+  const error = nameError(data.name) || nameError(data.firm, true) || emailError(data.email);
+  if (error) {
+    status.classList.add('is-error');
+    status.textContent = error;
+    return;
+  }
   submit.disabled = true;
   status.classList.remove('is-error');
   status.textContent = 'Başvuru gönderiliyor…';
   try {
     await api('/api/pilot-basvurular', {
       method: 'POST',
-      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      body: JSON.stringify({ name: cleanName(data.name), firm: cleanName(data.firm), email: cleanEmail(data.email) }),
     });
     form.reset();
     status.textContent = 'Başvurunuz alındı ve yönetici incelemesine iletildi.';

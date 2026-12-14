@@ -1,3 +1,4 @@
+import { cleanName, cleanEmail, nameError, emailError, newPasswordError } from './account-validation.js';
 import {
   api,
   bindNotificationList,
@@ -283,6 +284,13 @@ function bindAdminUserForm() {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (submit.disabled) return;
+    const data = Object.fromEntries(new FormData(form));
+    const error = nameError(data.name) || emailError(data.email);
+    if (error) {
+      panel.hidden = true;
+      status.textContent = error;
+      return;
+    }
     submit.disabled = true;
     status.textContent = 'Hesap oluşturuluyor…';
     panel.hidden = true;
@@ -290,7 +298,7 @@ function bindAdminUserForm() {
     copyStatus.textContent = '';
     try {
       const result = await api('/api/kullanicilar', {
-        method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        method: 'POST', body: JSON.stringify({ name: cleanName(data.name), email: cleanEmail(data.email) }),
       });
       link.value = new URL(result.resetPath, location.href).href;
       info.textContent = `${result.email} · Son kullanım ${new Date(result.expiresAt).toLocaleString('tr-TR')}`;
@@ -367,11 +375,12 @@ if (user) {
   const profileStatus = document.querySelector("#profileStatus");
   profileForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    profileStatus.textContent = "";
+    profileStatus.textContent = nameError(nameInput.value);
+    if (profileStatus.textContent) return;
     try {
       const payload = await api("/api/hesap", {
         method: "PATCH",
-        body: JSON.stringify({ adSoyad: nameInput.value }),
+        body: JSON.stringify({ adSoyad: cleanName(nameInput.value) }),
       });
       nameInput.value = payload.user?.adSoyad || nameInput.value;
       paintUser(payload.user || user);
@@ -388,8 +397,9 @@ if (user) {
     const currentPassword = form.currentPassword.value;
     const newPassword = form.newPassword.value;
     const confirmPassword = form.confirmPassword.value;
-    if (newPassword.length < 8) {
-      status.textContent = "Yeni parola en az 8 karakter olmalıdır.";
+    const error = newPasswordError(newPassword);
+    if (error) {
+      status.textContent = error;
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -420,11 +430,13 @@ if (user) {
     message.textContent = '';
     link.hidden = true;
     link.removeAttribute('href');
+    message.textContent = emailError(recoveryForm.email.value);
+    if (message.textContent) return;
     submit.disabled = true;
     try {
       const result = await api('/api/kullanicilar/sifre-sifirlama', {
         method: 'POST',
-        body: JSON.stringify({ email: recoveryForm.email.value.trim(), currentPassword: recoveryForm.currentPassword.value }),
+        body: JSON.stringify({ email: cleanEmail(recoveryForm.email.value), currentPassword: recoveryForm.currentPassword.value }),
       });
       link.href = new URL(result.resetPath, location.href).href;
       link.textContent = 'Sıfırlama bağlantısını aç';

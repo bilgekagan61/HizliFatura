@@ -1,3 +1,4 @@
+import { emailError } from './account-validation.js';
 import { api, paintIcons, redirectIfSignedIn } from "./common.js";
 
 const inviteAccepted = new URLSearchParams(location.search).get('davet') === '1';
@@ -24,8 +25,9 @@ toggle?.addEventListener("click", () => {
 
 document.querySelector(".login__forgot")?.addEventListener("click", async () => {
   const email = document.querySelector("#loginEmail").value.trim();
-  if (!email) {
-    status.textContent = "E-posta girin.";
+  const error = emailError(email);
+  if (error) {
+    status.textContent = error;
     status.classList.remove("is-ok");
     return;
   }
@@ -47,8 +49,10 @@ form?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const email = document.querySelector("#loginEmail").value.trim();
   const secret = password.value;
-  if (!email || secret.length < 8) {
-    status.textContent = "E-posta ve en az 8 karakterli parola girin.";
+  const error = emailError(email);
+  if (error || secret.length < 8 || secret.length > 1024) {
+    status.classList.remove("is-ok");
+    status.textContent = error || "Parola 8 ile 1024 karakter arasında olmalıdır.";
     return;
   }
   status.textContent = "";

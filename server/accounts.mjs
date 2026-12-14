@@ -1,3 +1,4 @@
+import { cleanName, cleanEmail, nameError, emailError, newPasswordError } from '../public/js/account-validation.js';
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { pool, query } from "./db.mjs";
@@ -177,12 +178,8 @@ export const { issuePasswordReset, resetPassword } = createPasswordRecovery({
 });
 
 export async function changePassword(userId, currentPassword, newPassword) {
-  const nextPassword = String(newPassword || "");
-  if (nextPassword.length < 8 || nextPassword.length > 1024) {
-    const error = new Error("Yeni parola en az 8 karakter olmalıdır.");
-    error.statusCode = 400;
-    throw error;
-  }
+  const error = newPasswordError(newPassword);
+  if (error) throw httpError(400, error);
   const result = await query("SELECT parola_ozeti FROM kullanici WHERE id = $1", [userId]);
   const row = result.rows[0];
   if (!row || !(await verifyPassword(String(currentPassword || ""), row.parola_ozeti))) {
@@ -192,18 +189,15 @@ export async function changePassword(userId, currentPassword, newPassword) {
   }
   const changed = await query(`UPDATE kullanici SET parola_ozeti = $2,
     sifre_sifirlama_jetonu = NULL, sifre_sifirlama_bitis = NULL, guncellenme = now()
-    WHERE id = $1 AND parola_ozeti = $3 RETURNING id`, [userId, await hashPassword(nextPassword), row.parola_ozeti]);
+    WHERE id = $1 AND parola_ozeti = $3 RETURNING id`, [userId, await hashPassword(newPassword), row.parola_ozeti]);
   if (!changed.rows.length) throw Object.assign(new Error('Parola değişti. Yeniden giriş yapın.'), { statusCode: 409 });
   invalidateUserSessions(userId);
 }
 
 export async function updateDisplayName(userId, rawName) {
-  const name = String(rawName ?? "").replace(/\s+/g, " ").trim();
-  if (!name) {
-    const error = new Error("Ad soyad boş olamaz.");
-    error.statusCode = 400;
-    throw error;
-  }
+  const error = nameError(rawName);
+  if (error) throw httpError(400, error);
+  const name = cleanName(rawName);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -271,9 +265,8 @@ export async function seedBootstrapUsers() {
       return false;
     }
     const password = process.env.APP_BOOTSTRAP_PASSWORD;
-    if (!password || password.length < 8) {
-      throw new Error("İlk kullanıcılar için .env içinde en az 8 karakterli APP_BOOTSTRAP_PASSWORD gerekli.");
-    }
+    const passwordError = newPasswordError(password);
+    if (passwordError) throw new Error("APP_BOOTSTRAP_PASSWORD geçersiz. " + passwordError);
     const passwordHash = await hashPassword(password);
     let accounts = [
       ["bilge", "bilge@hizlifatura.local"],
@@ -281,7 +274,7 @@ export async function seedBootstrapUsers() {
     ];
     if (process.env.NODE_ENV === 'production') {
       const email = process.env.APP_BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
-      if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (emailError(email)) {
         throw new Error('İlk üretim hesabı için geçerli APP_BOOTSTRAP_ADMIN_EMAIL gerekli.');
       }
       accounts = [[null, email]];
@@ -341,10 +334,10 @@ export async function listUsers(actor) {
 
 export async function createCustomerAccount(actor, input) {
   if (actor.roleCode !== 'sistem_yoneticisi') throw httpError(403, 'Kullanıcı hesabını yalnızca sistem yöneticisi açabilir.');
-  const name = typeof input.name === 'string' ? input.name.trim().replace(/\s+/g, ' ') : '';
-  const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
-  if (name.length < 2 || name.length > 120) throw httpError(400, 'Ad soyad 2 ile 120 karakter arasında olmalıdır.');
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, 'Geçerli bir e-posta adresi girin.');
+  const error = nameError(input.name) || emailError(input.email);
+  if (error) throw httpError(400, error);
+  const name = cleanName(input.name);
+  const email = cleanEmail(input.email);
   const { digest, resetPath } = newPasswordLink();
   const unavailablePassword = await hashPassword(randomBytes(32).toString('base64url'));
   const client = await pool.connect();

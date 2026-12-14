@@ -122,7 +122,7 @@
                 <form id="profileForm" class="account-form">
                   <label>
                     <span>Ad soyad</span>
-                    <input name="adSoyad" id="accountName" autocomplete="name" maxlength="120" required />
+                    <input name="adSoyad" id="accountName" minlength="2" autocomplete="name" maxlength="120" required />
                   </label>
                   <label>
                     <span>E-posta</span>
@@ -143,9 +143,9 @@
                 <h2>Güvenlik</h2>
                 <p class="account-section__lead">Parola değişikliğinde mevcut parola doğrulanır. Yeni parola en az 8 karakterdir.</p>
                 <form id="passwordForm" class="account-form account-form--stack">
-                  <label><span>Mevcut parola</span><input name="currentPassword" type="password" autocomplete="current-password" required /></label>
-                  <label><span>Yeni parola</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" required /></label>
-                  <label><span>Yeni parola (tekrar)</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required /></label>
+                  <label><span>Mevcut parola</span><input name="currentPassword" type="password" autocomplete="current-password" maxlength="1024" required /></label>
+                  <label><span>Yeni parola</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required /></label>
+                  <label><span>Yeni parola (tekrar)</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required /></label>
                   <p id="passwordStatus" class="form__status" role="status"></p>
                   <div class="account-form__actions">
                     <button class="btn btn--primary" type="submit">Parolayı güncelle</button>
