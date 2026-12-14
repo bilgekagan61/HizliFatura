@@ -50,6 +50,25 @@ test('HTTP API security flow', async (t) => {
   const headers = { 'Content-Type': 'application/json', 'X-HF-Request': '1', Origin: base };
   const post = (path, body, extra = {}) => fetch(base + path, { method: 'POST', headers: { ...headers, ...extra }, body: JSON.stringify(body) });
 
+  await t.test('bilinen yollar desteklenmeyen yöntemlerde 405 ve Allow başlığı döndürür', async () => {
+    const session = createSession({ id: 'route-test' }, false);
+    for (const [path, allowed] of [
+      ['/api/oturum', 'GET, POST, DELETE'],
+      ['/api/firmalar', 'GET, POST'],
+      ['/api/firmalar/2/alanlar', 'PUT'],
+      ['/api/faturalar/ozet', 'GET'],
+      ['/api/faturalar/toplu-kontrol', 'GET'],
+      ['/api/faturalar/17', 'GET, PUT, DELETE'],
+      ['/api/gib/drafts', 'POST'],
+    ]) {
+      const response = await fetch(base + path, { method: 'OPTIONS', headers: { Cookie: `hf_session=${session.token}` } });
+      assert.equal(response.status, 405, path);
+      assert.equal(response.headers.get('allow'), allowed, path);
+    }
+    const missing = await fetch(base + '/api/faturalar/17/olmayan', { headers: { Cookie: `hf_session=${session.token}` } });
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers.get('allow'), null);
+  });
   await t.test('forged origins, missing headers and wrong body types are rejected', async () => {
     assert.equal((await post('/api/oturum', {}, { Origin: 'https://attacker.example' })).status, 403);
     assert.equal((await post('/api/oturum', {}, { 'X-HF-Request': '' })).status, 403);
