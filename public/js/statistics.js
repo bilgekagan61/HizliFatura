@@ -1,4 +1,5 @@
-import { api, escapeHtml, formatMoney, loadFirms, localDateValue, requireSession } from "./common.js";
+import { api, escapeHtml, formatMoney, loadFirms, requireSession } from "./common.js";
+import { statisticsDateError, statisticsToday } from "./statistics-dates.js";
 
 const filters = document.querySelector("#statsFilters");
 const startInput = document.querySelector("#statsStart");
@@ -83,8 +84,13 @@ function renderStatistics(payload) {
 async function loadStatistics() {
   const current = ++requestId;
   setStatisticsState("loading", "İstatistikler yükleniyor…");
-  if (startInput.value && endInput.value && startInput.value > endInput.value) {
-    setStatisticsState("error", "Başlangıç tarihi bitiş tarihinden sonra olamaz.");
+  endInput.max = statisticsToday();
+  const errorMessage = startInput.validity.badInput || endInput.validity.badInput
+    ? "Geçerli bir tarih girin."
+    : statisticsDateError(startInput.value, endInput.value, endInput.max);
+  if (errorMessage) {
+    setStatisticsState("error", errorMessage);
+    retry.hidden = true;
     return;
   }
   const params = new URLSearchParams({ gorunum: "firma" });
@@ -119,6 +125,7 @@ function queueReload() {
 
 filters.addEventListener("submit", (event) => event.preventDefault());
 filters.addEventListener("change", queueReload);
+endInput.addEventListener("focus", () => { endInput.max = statisticsToday(); });
 retry.addEventListener("click", () => {
   clearTimeout(reloadTimer);
   void loadStatistics();
@@ -126,7 +133,7 @@ retry.addEventListener("click", () => {
 
 const user = await requireSession();
 if (user) {
-  const today = localDateValue();
+  const today = statisticsToday();
   startInput.value = `${today.slice(0, 8)}01`;
   endInput.value = today;
   await loadStatistics();

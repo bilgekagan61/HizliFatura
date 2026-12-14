@@ -1,4 +1,5 @@
 import { query, pool } from "./db.mjs";
+import { statisticsDateError, statisticsToday } from "../public/js/statistics-dates.js";
 import { chargeGibDraft } from "./credits.mjs";
 import { fieldRulesForFirm } from "./fields.mjs";
 import { canWrite } from "./accounts.mjs";
@@ -271,16 +272,6 @@ function summarize(points) {
   };
 }
 
-function readIsoDate(value) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value : "";
-}
-
-function todayIso(now = new Date()) {
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-}
-
 function inclusiveDays(start, end) {
   const [startYear, startMonth, startDay] = start.split("-").map(Number);
   const [endYear, endMonth, endDay] = end.split("-").map(Number);
@@ -296,17 +287,11 @@ function bucketForSpan(start, end) {
 }
 
 function resolveStatisticRange(url) {
-  let start = readIsoDate(url.searchParams.get("baslangic"));
-  let end = readIsoDate(url.searchParams.get("bitis"));
-  const today = todayIso();
-  if (!start && !end) {
-    start = `${today.slice(0, 8)}01`;
-    end = today;
-  } else {
-    if (!start) start = `${end.slice(0, 8)}01`;
-    if (!end) end = today;
-    if (start > end) [start, end] = [end, start];
-  }
+  const today = statisticsToday();
+  const end = url.searchParams.get("bitis") || today;
+  const start = url.searchParams.get("baslangic") || `${end.slice(0, 8)}01`;
+  const error = statisticsDateError(start, end, today);
+  if (error) throw httpError(400, error);
   return { start, end, bucket: bucketForSpan(start, end) };
 }
 
