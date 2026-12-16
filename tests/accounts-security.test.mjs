@@ -1,9 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scryptSync } from 'node:crypto';
-import { authenticate, seedBootstrapUsers } from '../server/accounts.mjs';
+import { authenticate, initializeAccounts } from '../server/accounts.mjs';
 import { pool } from '../server/db.mjs';
-import { hashPassword, verifyPassword, createSession, changePassword, userFromToken, canWrite, readCookie, sessionCookie, clearSessionCookie, listActiveSessions, destroySession, revokeUserSession, revokeOtherUserSessions } from '../server/accounts.mjs';
+import { hashPassword, verifyPassword, createSession, changePassword, userFromToken, canOperateInvoices, readCookie, sessionCookie, clearSessionCookie, listActiveSessions, destroySession, revokeUserSession, revokeOtherUserSessions } from '../server/accounts.mjs';
+
+function setBootstrapEnv(t, values) {
+  for (const [key, value] of Object.entries(values)) {
+    const previous = process.env[key];
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+    process.env[key] = value;
+  }
+}
 
 test('password verifier rejects malformed and oversized input', async () => {
   const hash = await hashPassword('correct-password');
@@ -16,29 +27,49 @@ test('password verifier rejects malformed and oversized input', async () => {
   }
 });
 
-test('yerel kurulumda aynı parolayı kullanan iki yönetici için ayrı özet üretilir', async t => {
-  const hashes = [];
+test('boş kurulumda belirtilen adrese tek sistem yöneticisi açılır', async t => {
+  const inserted = [];
   const password = 'Test-local-1234';
-  const env = { NODE_ENV: process.env.NODE_ENV, APP_BOOTSTRAP_PASSWORD: process.env.APP_BOOTSTRAP_PASSWORD };
-  t.after(() => {
-    for (const [key, value] of Object.entries(env)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  });
-  process.env.NODE_ENV = 'test';
-  process.env.APP_BOOTSTRAP_PASSWORD = password;
+  setBootstrapEnv(t, { APP_BOOTSTRAP_PASSWORD: password, APP_BOOTSTRAP_ADMIN_EMAIL: 'admin@example.test' });
   t.mock.method(pool, 'connect', async () => ({
     release() {},
     async query(sql, params) {
-      if (sql.includes('INSERT INTO kullanici')) hashes.push(params[2]);
-      return { rows: [{ count: 0 }] };
+      if (sql.includes('INSERT INTO kullanici')) {
+        assert.match(sql, /'sistem_yoneticisi'/);
+        inserted.push(params);
+      }
+      return { rows: sql.includes(' AS present') ? [{ present: false }] : [] };
     },
   }));
-  assert.equal(await seedBootstrapUsers(), true);
-  assert.equal(hashes.length, 2);
-  assert.notEqual(hashes[0].split('$')[1], hashes[1].split('$')[1]);
-  for (const hash of hashes) assert.equal(await verifyPassword(password, hash), true);
+  assert.equal(await initializeAccounts(), true);
+  assert.equal(inserted.length, 1);
+  assert.equal(inserted[0][1], 'admin@example.test');
+  assert.equal(await verifyPassword(password, inserted[0][2]), true);
+});
+
+test('eski kurulumda yalnız seçilen yönetici yetkisini korur', async t => {
+  const admins = [{ id: '1', eposta: 'first@example.test' }, { id: '2', eposta: 'second@example.test' }];
+  const statements = [];
+  setBootstrapEnv(t, { APP_BOOTSTRAP_ADMIN_EMAIL: 'missing@example.test' });
+  t.mock.method(pool, 'connect', async () => ({
+    release() {},
+    async query(sql, params = []) {
+      statements.push({ sql, params });
+      return { rows: sql.includes('SELECT id, eposta FROM kullanici') ? admins : [] };
+    },
+  }));
+
+  await assert.rejects(initializeAccounts, /APP_BOOTSTRAP_ADMIN_EMAIL/);
+  assert.equal(statements.at(-1).sql, 'ROLLBACK');
+  assert.ok(!statements.some(({ sql }) => sql.includes('UPDATE kullanici')));
+
+  process.env.APP_BOOTSTRAP_ADMIN_EMAIL = 'second@example.test';
+  assert.equal(await initializeAccounts(), false);
+  const demotion = statements.find(({ sql }) => sql.includes('AND id <> $1'));
+  assert.deepEqual(demotion?.params, ['2']);
+  assert.match(demotion.sql, /SET rol_id = 'firma_yoneticisi'/);
+  assert.ok(statements.some(({ sql }) => sql.includes('CREATE UNIQUE INDEX') && sql.includes("WHERE rol_id = 'sistem_yoneticisi'")));
+  assert.equal(statements.at(-1).sql, 'COMMIT');
 });
 
 test('eski parola özeti yalnız başarılı girişte ve parola hâlâ aynıysa yenilenir', async t => {
@@ -77,12 +108,12 @@ test('geçersiz rol nedeniyle kapatılan oturum rol geri geldiğinde açılmaz',
   assert.equal(await userFromToken(session.token), null);
 });
 
-test('missing users cannot write; malformed cookies do not throw', () => {
-  assert.equal(canWrite(null), false);
-  assert.equal(canWrite({ id: '1' }), false);
-  assert.equal(canWrite({ id: '1', roleCode: 'unknown' }), false);
-  assert.equal(canWrite({ id: '1', roleCode: 'firma_yoneticisi' }), true);
-  assert.equal(canWrite({ id: '1', roleCode: 'sistem_yoneticisi' }), true);
+test('only normal users can operate invoices; malformed cookies do not throw', () => {
+  assert.equal(canOperateInvoices(null), false);
+  assert.equal(canOperateInvoices({ id: '1' }), false);
+  assert.equal(canOperateInvoices({ id: '1', roleCode: 'unknown' }), false);
+  assert.equal(canOperateInvoices({ id: '1', roleCode: 'firma_yoneticisi' }), true);
+  assert.equal(canOperateInvoices({ id: '1', roleCode: 'sistem_yoneticisi' }), false);
   assert.equal(readCookie({ headers: { cookie: 'hf_session=%ZZ' } }, 'hf_session'), '');
   assert.match(sessionCookie('token', 100), /HttpOnly; SameSite=Lax/);
 });

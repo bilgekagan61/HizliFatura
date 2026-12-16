@@ -813,6 +813,10 @@ a.topnav__icon,
   flex: none;
 }
 
+.topnav--admin .topnav__tools {
+  margin-inline-start: auto;
+}
+
 .topnav__start {
   gap: 14px;
 }
@@ -1344,6 +1348,12 @@ a.topnav__icon svg {
   }
 
   .topnav:not(.is-menu-open) .topnav__page:not(.topnav__page--shortcut) {
+    display: none;
+  }
+}
+
+@media (min-width: 60rem) and (max-width: 72rem) {
+  .topnav--admin:not(.is-menu-open) .topnav__pages {
     display: none;
   }
 }

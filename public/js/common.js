@@ -5,6 +5,15 @@ export const DEFAULT_TAX_ID = "11111111111";
 export const DEFAULT_DISTRICT = "MERKEZ";
 export const DEFAULT_VAT_RATE = 20;
 
+export const ADMIN_DESTINATIONS = [
+  { hash: '#destek-talepleri', label: 'Destek Talepleri', navLabel: 'Destek', icon: 'life-buoy', count: 'support', detail: 'Açık talep' },
+  { hash: '#kontor-talepleri', label: 'Kontör Talepleri', navLabel: 'Kontör', icon: 'wallet', count: 'credits', detail: 'Onay bekliyor' },
+  { hash: '#basvurular', label: 'Başvurular ve Davetler', navLabel: 'Başvurular', icon: 'user-plus', count: 'applications', detail: 'İşlem bekliyor' },
+  { hash: '#kullanicilar', label: 'Kullanıcı Yönetimi', navLabel: 'Kullanıcılar', icon: 'users', detail: 'Hesap açma ve parola sıfırlama' },
+  { hash: '#sistem-ayarlari', label: 'Sistem Ayarları', navLabel: 'Sistem', icon: 'settings', detail: 'Sunucu durumu ve yedekleme' },
+];
+
+const customerPages = new Set(["bulk.html", "manual.html", "archive.html", "firms.html", "statistics.html", "help.html"]);
 const firmAutosave = createAutosave(persistFirm);
 
 function validResponse(route, method, payload) {
@@ -50,7 +59,7 @@ export async function api(path, options = {}) {
   if (!validResponse(route, method, payload)) {
     throw new Error(invoiceWrite ? unconfirmed : "Sunucu yanıtı doğrulanamadı. Lütfen tekrar deneyin.");
   }
-  if (method === "POST" && ["/api/faturalar", "/api/yedek"].includes(path)) {
+  if (method === "POST" && ["/api/faturalar", "/api/yedek", "/api/kontor/talepler"].includes(path)) {
     void refreshNotifications().catch(() => {
       // The completed action stays successful when the badge refresh cannot be read.
     });
@@ -129,21 +138,58 @@ export async function requireSession() {
     location.replace("login.html");
     return null;
   }
+  const page = location.pathname.split('/').at(-1);
+  const isAdmin = payload.user.roleCode === "sistem_yoneticisi";
+  if (isAdmin && customerPages.has(page)) {
+    location.replace("home.html");
+    return null;
+  }
+  if (isAdmin) renderAdminNavigation();
   paintUser(payload.user);
   bindLogout();
   paintIcons();
-  void fillStatusStrip();
+  if (!isAdmin) void fillStatusStrip();
   void refreshNotifications().catch(() => {
     // The page remains usable when notifications cannot be loaded.
   });
-  const page = location.pathname.split('/').at(-1);
+  startNotificationRefresh();
   const requestedStep = new URLSearchParams(location.search).get('rehber');
-  if (requestedStep || (payload.user.onboardingPending && page === 'home.html')) {
+  if (!isAdmin && (requestedStep || (payload.user.onboardingPending && page === 'home.html'))) {
     void import('./onboarding.js')
       .then(({ startOnboarding }) => startOnboarding({ user: payload.user, page, requestedStep, api, toast }))
       .catch(() => toast('Başlangıç turu açılmadı. Yardım ekranından yeniden deneyebilirsiniz.'));
   }
   return payload.user;
+}
+
+function renderAdminNavigation() {
+  const topnav = document.querySelector(".topnav");
+  topnav?.classList.add("topnav--admin");
+  const nav = topnav?.querySelector(".topnav__pages");
+  if (nav) {
+    const pages = [{ href: "home.html", label: "Ana Sayfa" },
+      ...ADMIN_DESTINATIONS.map(({ hash, navLabel }) => ({ href: `account.html${hash}`, label: navLabel }))];
+    nav.innerHTML = pages.map(({ href, label }) => `<a class="topnav__page topnav__page--shortcut" href="${href}">${label}</a>`).join("");
+  }
+  document.querySelector(".topnav__search")?.remove();
+  document.querySelector(".topnav__tools > a[href='help.html']")?.remove();
+  const tools = topnav?.querySelector(".topnav__tools");
+  const account = tools?.querySelector(".topnav__account");
+  if (account) tools.append(account);
+  document.querySelectorAll(".footer__links a").forEach((link) => {
+    if (customerPages.has(link.getAttribute("href"))) link.remove();
+  });
+  syncAdminNavigation();
+}
+
+export function syncAdminNavigation() {
+  const path = location.pathname.split('/').at(-1) + location.hash;
+  document.querySelectorAll(".topnav__pages a").forEach((link) => {
+    const active = link.getAttribute("href") === path;
+    link.classList.toggle("is-active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
 }
 
 export async function redirectIfSignedIn() {
@@ -437,21 +483,55 @@ function updateNotificationBadge(unreadCount) {
   bellButton.setAttribute("aria-label", count ? `Bildirimler, ${count} okunmamış` : "Bildirimler");
 }
 
-export async function loadNotifications() {
-  const payload = await api("/api/bildirimler");
+export async function loadNotifications({ background = false } = {}) {
+  const payload = await api(background ? "/api/bildirimler?arkaPlan=1" : "/api/bildirimler");
   return {
     notifications: Array.isArray(payload.notifications) ? payload.notifications : [],
     unreadCount: Math.max(0, Number(payload.unreadCount) || 0),
   };
 }
 
-export async function refreshNotifications() {
-  ensureBellUi();
-  const payload = await loadNotifications();
+let latestNotificationId;
+let notificationRequestId = 0;
+let lastUnreadCount;
+
+export async function refreshNotifications(options) {
+  const requestId = ++notificationRequestId;
+  const payload = await loadNotifications(options);
+  if (requestId !== notificationRequestId) return payload;
+  const { bellPanel, list, emptyNode, markAllButton } = ensureBellUi();
   updateNotificationBadge(payload.unreadCount);
-  const markAllButton = document.querySelector("#bellMarkAllRead");
   if (markAllButton) markAllButton.disabled = payload.unreadCount === 0;
+  const newest = payload.notifications[0]?.id || null;
+  const received = latestNotificationId !== undefined && newest && newest !== latestNotificationId;
+  const changed = newest !== latestNotificationId || payload.unreadCount !== lastUnreadCount;
+  if (bellPanel && !bellPanel.hidden && (!options?.background || changed)) {
+    renderNotificationList(list, emptyNode, payload.notifications);
+  }
+  latestNotificationId = newest;
+  lastUnreadCount = payload.unreadCount;
+  if (received) window.dispatchEvent(new CustomEvent("hizlifatura:notification-received", { detail: payload }));
   return payload;
+}
+
+function startNotificationRefresh() {
+  let loading = false;
+  async function check() {
+    if (document.hidden || loading) return;
+    loading = true;
+    try {
+      await refreshNotifications({ background: true });
+    } catch (error) {
+      if (error.status === 401) {
+        window.clearInterval(timer);
+        window.removeEventListener("focus", check);
+      }
+    } finally {
+      loading = false;
+    }
+  }
+  const timer = window.setInterval(check, 30_000);
+  window.addEventListener("focus", check);
 }
 
 export function renderNotificationList(list, emptyNode, notifications) {
@@ -673,14 +753,10 @@ function ensureBellUi() {
 }
 
 async function fillBell() {
-  const { list, emptyNode, markAllButton } = ensureBellUi();
   try {
-    const payload = await loadNotifications();
-    renderNotificationList(list, emptyNode, payload.notifications);
-    updateNotificationBadge(payload.unreadCount);
-    if (markAllButton) markAllButton.disabled = payload.unreadCount === 0;
-    return payload;
+    return await refreshNotifications();
   } catch (error) {
+    const { list, emptyNode } = ensureBellUi();
     if (list) list.innerHTML = "";
     if (emptyNode) {
       emptyNode.hidden = false;

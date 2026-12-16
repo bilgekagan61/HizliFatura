@@ -29,7 +29,7 @@ HızlıFatura, yoğun fatura operasyonlarında manuel ve toplu kayıt oluşturma
 | `fatura` | GİB e-Arşiv Portalı ile taslak ve belge durumu işlemlerinde kullanılır. |
 | `html2pdf.js` ve Lucide | Tarayıcıda PDF çıktısı ve arayüz simgeleri sağlar. |
 
-PostgreSQL 18 için [schema.sql](schema.sql) dosyası 18 tabloyu, anahtarları, kısıtlamaları, indeksleri ve tetikleyicileri oluşturur. Başlangıç verileri iki kullanıcı rolü ve altı fatura durumuyla sınırlıdır. Kullanıcılar, parolalar, firmalar ve faturalar dosyada yer almaz.
+PostgreSQL 18 için [schema.sql](schema.sql) dosyası 19 tabloyu, anahtarları, kısıtlamaları, indeksleri ve tetikleyicileri oluşturur. Başlangıç verileri iki kullanıcı rolü ve altı fatura durumuyla sınırlıdır. Kullanıcılar, parolalar, firmalar ve faturalar dosyada yer almaz.
 
 ## Boş veritabanını hazırlama
 
@@ -80,13 +80,17 @@ Windows'ta kurulumdan sonra [HizliFatura.bat](HizliFatura.bat) dosyasına çift 
 
 ### İlk giriş
 
-`kullanici` tablosu boşsa ilk açılışta iki sistem yöneticisi oluşturulur: `bilge@hizlifatura.local` (Bilge Kağan) ve `elif@hizlifatura.local` (Elif Kara). İkisinin parolası `APP_BOOTSTRAP_PASSWORD` değeridir. Giriş httpOnly çerezle sunucuda doğrulanır. Sistem yöneticisi kullanıcı hesaplarını ve kontör taleplerini yönetebilir. Yeni hesaplar firma yöneticisi olarak açılır. Her iki rol de erişim yetkisi olan firmalarda fatura işlemleri yapabilir.
+`kullanici` tablosu boşsa ilk açılışta tek bir sistem yöneticisi oluşturulur. E-posta adresi `APP_BOOTSTRAP_ADMIN_EMAIL`, ilk parola `APP_BOOTSTRAP_PASSWORD` değerinden alınır. Yerel kurulumda varsayılan adres `bilge@hizlifatura.local` olur. Giriş httpOnly çerezle sunucuda doğrulanır. Sistem yöneticisi kullanıcı hesaplarını, destek ve kontör taleplerini, başvuruları ve yedeklemeyi yönetir. Davetle veya yönetici panelinden açılan normal kullanıcılar bağlı oldukları firmalarda fatura işlemlerini yürütür.
+
+Önceki sürümden birden fazla yönetici kaldıysa `APP_BOOTSTRAP_ADMIN_EMAIL` ayarına yönetici olarak kalacak mevcut hesabın adresini yazın. Uygulama açılışta diğer yönetici hesaplarını normal kullanıcıya dönüştürür. Firma bağlantıları ve kayıtlar hesaplarında kalır.
 
 ## API
 
 Yerel adres `http://127.0.0.1:8787`. Yanıtlar JSON biçimindedir. Yazma isteklerinde `X-HF-Request: 1`, JSON gövdesi gönderirken ayrıca `Content-Type: application/json` kullanın. Girişte sunucu `hf_session` çerezini ayarlar. Aynı kaynaktan yapılan sonraki isteklerde tarayıcı çerezi otomatik gönderir.
 
 Tablolarda `:id` ilgili kaydın numarasını gösterir. Oturum kapatırken oturum listesindeki kimliği kullanın. Aksi belirtilmedikçe başarılı yanıt kodu `200` olur.
+
+Normal kullanıcılar **Hesabım → Destek Taleplerim** bölümünde talep açabilir ve yönetici yanıtlarını okuyabilir. **Yönetim Paneli → Genel Bakış** bekleyen destek, kontör ve pilot başvurularına erişim sağlar.
 
 ### Giriş ve başvuru
 
@@ -171,11 +175,11 @@ Eşleşme yoksa `200` ile `{"invoices":[]}` döner. Başlangıç bitişten sonra
 
 Uygulama parolalarını düz metin olarak saklamaz. Her parola için 16 baytlık rastgele bir değer (salt) ve scrypt ile 64 baytlık özet üretir. Yeni `scrypt-v2` biçiminde [OWASP'ın scrypt seçeneklerinden](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt) `N=16384, r=8, p=5` kullanılır. Eski `scrypt` kayıtları başarılı girişte otomatik güncellenir. Kullanıcının parolasını değiştirmesi gerekmez.
 
-**Sürüm geçişi** — Aynı veritabanına bağlanan tüm uygulama örneklerini birlikte güncelleyin. Önceki sürüm yeni özetleri doğrulayamaz. Yerel kurulumda iki yönetici aynı başlangıç parolasını kullansa da ayrı özetler alır. Üretimde yalnızca `APP_BOOTSTRAP_ADMIN_EMAIL` ile belirtilen ilk yönetici oluşturulur.
+**Sürüm geçişi** — Aynı veritabanına bağlanan tüm uygulama örneklerini birlikte güncelleyin. Önceki sürüm yeni özetleri doğrulayamaz.
 
 Hesabım → Aktif oturumlar bölümünde kendi oturumlarınız listelenir. Her oturum tek tek veya mevcut oturum korunarak diğerleri topluca kapatılabilir; kapatılan oturum sonraki API isteğinde giriş ister. Liste bölüme girildiğinde veya Yenile ile güncellenir; süresi dolan oturumlar gösterilmez. Oturum yönetimi kimlikleri giriş çerezindeki gizli jetondan bağımsızdır ve giriş yapmak için kullanılamaz. Oturumlar sunucu belleğinde tutulur ve uygulama yeniden başladığında kapanır. Tarayıcı/sistem bilgisi tarayıcının bildirdiği bilgiden türetilir; bağlantı adresi sunucunun doğrudan gördüğü adrestir (ters vekil varsa vekilin adresi olabilir).
 
-- E-posta ile parola sıfırlama henüz bağlı değildir. Giriş ekranı hesap varlığını veya sıfırlama bağlantısını açıklamaz. Yönetici, **Hesabım → Güvenlik → Kullanıcı parolasını sıfırla** bölümünden kendi parolasını doğrulayarak bağlantı oluşturur.
+- Yönetici, **Kullanıcı Yönetimi → Kullanıcı parolasını sıfırla** bölümünden kendi parolasını doğrulayarak tek kullanımlık bağlantı oluşturur. Bağlantıyı hesap sahibiyle paylaşır.
 - Sıfırlama bağlantıları 30 dakika geçerlidir; yalnızca özeti saklanır ve aynı bağlantı eşzamanlı isteklerde de bir kez kullanılabilir. Önceki sürümün bağlantıları kabul edilmez.
 - Parola değişikliği ve sıfırlama tüm mevcut kullanıcı oturumlarını kapatır. Parola değişikliği bekleyen sıfırlama bağlantısını da iptal eder. Oturumlar 30 dakika işlem yapılmadığında sona erer.
 - Girişte hesap ve bağlantı adresi bazında deneme sınırı uygulanır. Yazma isteklerinde `X-HF-Request: 1` başlığı, izin verilen kaynak ve JSON gövde doğrulaması uygulanır. İç sunucu hataları istemciye açıklanmaz.
@@ -207,7 +211,7 @@ Sonuçları ve bekleyen tarayıcı kontrollerini [test planında](docs/TEST_PLAN
 - Boş kullanıcı tablosunda ilk yönetici için `APP_BOOTSTRAP_ADMIN_EMAIL` ve benzersiz güçlü bir `APP_BOOTSTRAP_PASSWORD` ayarlayın. Pilot sırasında GİB bağlantısını ayrı test hesabıyla doğrulayana kadar üretim GİB ayarını kapalı tutun.
 - Veri sorumlusunun onayladığı unvanı, iletişim e-postasını, yazılı başvuru adresini, gerçek işleme şartlarını ve aktarım ayrıntılarını `.env.example` dosyasındaki `SITE_*` değişkenlerine girin. `SITE_DATA_RECIPIENTS` alanında barındırma ve veritabanı gibi kullanılan dış hizmetlerin alıcı gruplarını, amaçlarını ve varsa yurt dışı aktarımını açıklayın. Üretimde eksik bilgilerle başvuru alınmaz. [KVKK aydınlatma yükümlülüğü](https://www.kvkk.gov.tr/Icerik/2033/Aydinlatma-Yukumlulugu-)
 - HTTPS ve işletme bilgileri hazır olduğunda `/robots.txt`, `/sitemap.xml` ve canonical URL’leri kontrol edin. `GOOGLE_SITE_VERIFICATION` ile isteğe bağlı Search Console HTML etiketi eklenebilir. Search Console’dan alan adını doğrulayıp site haritasını gönderin. Google Ads’in hedef URL’si olarak herkese açık tanıtım sayfasının son adresini kullanın. [Google Search site haritası yönergesi](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) · [Google Ads hedef sayfa kuralları](https://support.google.com/adspolicy/answer/6368661)
-- Pilot başvuruları sistem yöneticisinin paneline kaydedilir. Yönetici davet oluşturabilir veya **Hesabım → Kullanıcı Hesabı Aç** ekranından yeni firma yöneticisi hesabı açabilir. Oluşturulan parola belirleme bağlantısı 48 saat geçerlidir ve kullanıcıyla elle paylaşılır.
+- Pilot başvuruları sistem yöneticisinin paneline kaydedilir. Yönetici davet oluşturabilir veya **Kullanıcı Yönetimi → Yeni kullanıcı hesabı aç** bölümünden normal kullanıcı hesabı açabilir. Oluşturulan parola belirleme bağlantısı 48 saat geçerlidir ve kullanıcıyla elle paylaşılır.
 - Pilot başvurusu, kullanıcı hesabı açma, ilk oturum ve firma ayrımını yayın adresinde test hesaplarıyla deneyin. Oturumlar bellekte kaldığı için sunucu yeniden başlatıldığında kullanıcıların tekrar giriş yapması gerekir.
 
 ## Dosya yapısı

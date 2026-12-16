@@ -4,7 +4,7 @@ import { query } from './db.mjs';
 import {
   allowLoginAttempt,
   authenticate,
-  canWrite,
+  canOperateInvoices,
   changePassword,
   clearSessionCookie,
   createCustomerAccount,
@@ -24,7 +24,7 @@ import {
   userFromToken,
 } from "./accounts.mjs";
 import { createBackup, latestBackup } from "./backup.mjs";
-import { decideCreditPackage, getCreditAccount, requestCreditPackage } from './credits.mjs';
+import { decideCreditPackage, getCreditAccount, listPendingCreditRequests, requestCreditPackage } from './credits.mjs';
 import { saveFirmFields } from "./fields.mjs";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "./notifications.mjs";
 import {
@@ -46,9 +46,11 @@ import { readJson, sendJson } from "./http.mjs";
 import { acceptPilotInvite, createPilotApplication, inspectPilotInvite, issuePilotInvite, listPilotApplications, revokePilotInvite } from './pilot.mjs';
 import { pilotApplicationsOpen } from './public-site.mjs';
 import { createRateLimiter, validateApiRequest } from './security.mjs';
+import { answerSupportTicket, createSupportTicket, getSupportTicket, listSupportTickets } from './support.mjs';
 
 const allowLoginFromAddress = createRateLimiter({ limit: 40 });
 const allowPilotRequest = createRateLimiter({ limit: 30 });
+const allowSupportRequest = createRateLimiter({ limit: 10 });
 
 function routeId(pathname, prefix, suffix = "") {
   if (!pathname.startsWith(prefix + "/") || !pathname.endsWith(suffix)) return "";
@@ -57,12 +59,12 @@ function routeId(pathname, prefix, suffix = "") {
   return /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n ? id : "";
 }
 
-async function currentUser(request) {
-  return userFromToken(readCookie(request, "hf_session"));
+async function currentUser(request, options) {
+  return userFromToken(readCookie(request, "hf_session"), options);
 }
 
-async function requireUser(request, response) {
-  const user = await currentUser(request);
+async function requireUser(request, response, options) {
+  const user = await currentUser(request, options);
   if (!user) {
     sendJson(response, 401, { error: "Giriş yapın." });
     return null;
@@ -70,9 +72,9 @@ async function requireUser(request, response) {
   return user;
 }
 
-function requireWriter(user, response) {
-  if (canWrite(user)) return true;
-  sendJson(response, 403, { error: "Bu rol kayıt oluşturamaz veya değiştiremez." });
+function requireInvoiceOperator(user, response) {
+  if (canOperateInvoices(user)) return true;
+  sendJson(response, 403, { error: "Firma ve fatura işlemleri normal kullanıcı hesabına açıktır." });
   return false;
 }
 
@@ -215,12 +217,62 @@ export async function handleApi(request, response, url) {
   }
 
   if (allowed.size) return methodNotAllowed();
-  const user = await requireUser(request, response);
+  const backgroundNotifications = request.method === "GET" && url.pathname === "/api/bildirimler"
+    && url.searchParams.get("arkaPlan") === "1";
+  const user = await requireUser(request, response, { refreshActivity: !backgroundNotifications });
   if (!user) return true;
 
   if (matches(url.pathname === '/api/hesap/baslangic-turu', 'POST')) {
     await finishOnboarding(user.id);
     sendJson(response, 200, { onboardingPending: false });
+    return true;
+  }
+
+  if (matches(url.pathname === '/api/yonetim/ozet', 'GET')) {
+    if (user.roleCode !== 'sistem_yoneticisi') {
+      sendJson(response, 403, { error: 'Yönetim paneli yalnızca sistem yöneticisine açıktır.' });
+      return true;
+    }
+    const { rows: [overview] } = await query(`
+      SELECT (SELECT count(*)::int FROM destek_talebi WHERE yanit_zamani IS NULL) AS support,
+        (SELECT count(*)::int FROM kontor_paket_talebi WHERE durum = 'bekliyor') AS credits,
+        (SELECT count(*)::int FROM pilot_basvuru WHERE hesap_id IS NULL
+          AND (davet_bitis IS NULL OR davet_bitis <= now())) AS applications
+    `);
+    sendJson(response, 200, overview);
+    return true;
+  }
+
+  const supportPath = '/api/destek-talepleri';
+  const supportId = routeId(url.pathname, supportPath);
+  const answerId = routeId(url.pathname, supportPath, '/yanit');
+  if (matches(url.pathname === supportPath || supportId, 'GET')) {
+    try {
+      const result = supportId ? { ticket: await getSupportTicket(user, supportId) }
+        : await listSupportTickets(user, url.searchParams);
+      sendJson(response, 200, result);
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
+    return true;
+  }
+  if (matches(url.pathname === supportPath || answerId, 'POST')) {
+    const requiredRole = answerId ? 'sistem_yoneticisi' : 'firma_yoneticisi';
+    if (user.roleCode !== requiredRole) {
+      sendJson(response, 403, { error: 'Bu işlem hesabınızın yetkisine açık değil.' });
+      return true;
+    }
+    if (!answerId && !allowSupportRequest(user.id)) {
+      sendJson(response, 429, { error: 'Çok fazla destek isteği gönderdiniz. Birkaç dakika sonra tekrar deneyin.' });
+      return true;
+    }
+    try {
+      const body = await readJson(request, { maxBytes: 28_000 });
+      const result = answerId ? { ticket: await answerSupportTicket(user, answerId, body) } : await createSupportTicket(user, body);
+      sendJson(response, result.created ? 201 : 200, { ticket: result.ticket });
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message });
+    }
     return true;
   }
 
@@ -252,9 +304,17 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
+  if (matches(url.pathname === '/api/kontor/talepler', 'GET')) {
+    try {
+      sendJson(response, 200, await listPendingCreditRequests(user));
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.statusCode ? error.message : 'Kontör talepleri alınamadı.' });
+    }
+    return true;
+  }
+
   const creditDecision = url.pathname.match(/^\/api\/kontor\/talepler\/([1-9]\d{0,17})\/karar$/);
   if (matches(url.pathname === '/api/kontor/talepler' || creditDecision, 'POST')) {
-    if (!requireWriter(user, response)) return true;
     try {
       const body = await readJson(request, { maxBytes: 1024 });
       const creditRequest = creditDecision
@@ -346,6 +406,7 @@ export async function handleApi(request, response, url) {
   }
 
   if (matches(url.pathname === "/api/istatistik", "GET")) {
+    if (!requireInvoiceOperator(user, response)) return true;
     try {
       sendJson(response, 200, await invoiceStatistics(user, url));
     } catch (error) {
@@ -355,6 +416,10 @@ export async function handleApi(request, response, url) {
   }
 
   if (matches(url.pathname === "/api/yedek", "GET")) {
+    if (user.roleCode !== "sistem_yoneticisi") {
+      sendJson(response, 403, { error: "Yedek durumu yalnızca sistem yöneticisine açıktır." });
+      return true;
+    }
     try {
       sendJson(response, 200, { backup: await latestBackup() });
     } catch {
@@ -435,12 +500,13 @@ export async function handleApi(request, response, url) {
   }
 
   if (matches(url.pathname === "/api/firmalar", "GET")) {
+    if (!requireInvoiceOperator(user, response)) return true;
     sendJson(response, 200, { firms: await listFirms(user, url) });
     return true;
   }
 
   if (matches(url.pathname === "/api/firmalar", "POST")) {
-    if (!requireWriter(user, response)) return true;
+    if (!requireInvoiceOperator(user, response)) return true;
     try {
       sendJson(response, 201, { firm: await createFirm(user, await readJson(request)) });
     } catch (error) {
@@ -451,7 +517,7 @@ export async function handleApi(request, response, url) {
 
   const fieldFirmId = routeId(url.pathname, "/api/firmalar", "/alanlar");
   if (matches(fieldFirmId, "PUT")) {
-    if (!requireWriter(user, response)) return true;
+    if (!requireInvoiceOperator(user, response)) return true;
     try {
       const body = await readJson(request);
       const fields = await saveFirmFields(user, fieldFirmId, body.fields || body);
@@ -464,7 +530,7 @@ export async function handleApi(request, response, url) {
 
   const firmId = routeId(url.pathname, "/api/firmalar");
   if (matches(firmId, "PUT")) {
-    if (!requireWriter(user, response)) return true;
+    if (!requireInvoiceOperator(user, response)) return true;
     try {
       sendJson(response, 200, { firm: await updateFirm(user, firmId, await readJson(request)) });
     } catch (error) {
@@ -474,7 +540,7 @@ export async function handleApi(request, response, url) {
   }
 
   if (matches(firmId, "DELETE")) {
-    if (!requireWriter(user, response)) return true;
+    if (!requireInvoiceOperator(user, response)) return true;
     try {
       sendJson(response, 200, await deleteFirm(user, firmId));
     } catch (error) {
@@ -484,16 +550,19 @@ export async function handleApi(request, response, url) {
   }
 
   if (matches(url.pathname === "/api/faturalar/ozet", "GET")) {
+    if (!requireInvoiceOperator(user, response)) return true;
     sendJson(response, 200, await invoiceStatusCounts(user, url.searchParams.get("tarih")));
     return true;
   }
 
   if (matches(url.pathname === "/api/faturalar/toplu-kontrol", "GET")) {
+    if (!requireInvoiceOperator(user, response)) return true;
     sendJson(response, 200, { invoices: await listBulkCheckInvoices(user) });
     return true;
   }
 
   if (matches(url.pathname === "/api/faturalar", "GET")) {
+    if (!requireInvoiceOperator(user, response)) return true;
     try {
       sendJson(response, 200, { invoices: await listInvoices(user, url) });
     } catch (error) {
@@ -503,7 +572,7 @@ export async function handleApi(request, response, url) {
   }
 
   if (matches(url.pathname === "/api/faturalar", "POST")) {
-    if (!requireWriter(user, response)) return true;
+    if (!requireInvoiceOperator(user, response)) return true;
     try {
       const body = await readJson(request);
       sendJson(response, 201, { invoices: await createInvoices(user, body.invoices) });
@@ -515,13 +584,14 @@ export async function handleApi(request, response, url) {
 
   const invoiceId = routeId(url.pathname, "/api/faturalar");
   if (matches(invoiceId, "GET")) {
+    if (!requireInvoiceOperator(user, response)) return true;
     const [invoice] = await getInvoicesByIds(user, [invoiceId]);
     if (!invoice) sendJson(response, 404, { error: "Düzenlenecek fatura bulunamadı. Faturalar ekranına dönüp kaydı yeniden açın." });
     else sendJson(response, 200, { invoice });
     return true;
   }
   if (matches(invoiceId, "PUT")) {
-    if (!requireWriter(user, response)) return true;
+    if (!requireInvoiceOperator(user, response)) return true;
     try {
       sendJson(response, 200, { invoice: await updateInvoice(user, invoiceId, await readJson(request)) });
     } catch (error) {
@@ -531,7 +601,7 @@ export async function handleApi(request, response, url) {
   }
 
   if (matches(invoiceId, "DELETE")) {
-    if (!requireWriter(user, response)) return true;
+    if (!requireInvoiceOperator(user, response)) return true;
     try {
       sendJson(response, 200, await deleteInvoice(user, invoiceId));
     } catch (error) {
@@ -546,13 +616,13 @@ export async function handleApi(request, response, url) {
   }
 
   if (matches(url.pathname === "/api/gib/drafts", "POST")) {
-    if (!requireWriter(user, response)) return true;
+    if (!requireInvoiceOperator(user, response)) return true;
     await handleGibDrafts(request, response, user);
     return true;
   }
 
   if (matches(url.pathname === '/api/gib/issuance-check', 'POST')) {
-    if (!requireWriter(user, response)) return true;
+    if (!requireInvoiceOperator(user, response)) return true;
     await handleGibIssuanceCheck(request, response, user);
     return true;
   }

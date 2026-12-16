@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pool } from '../server/db.mjs';
-import { decideCreditPackage, requestCreditPackage, reserveGibCredit } from '../server/credits.mjs';
+import { decideCreditPackage, getCreditAccount, requestCreditPackage, reserveGibCredit } from '../server/credits.mjs';
 import { markInvoiceGib, recordOfficialInvoice } from '../server/records.mjs';
 
 const result = (...rows) => ({ rows, rowCount: rows.length });
@@ -29,6 +29,25 @@ function mockTransaction(t, runQuery) {
   }));
   return operations;
 }
+
+test('Credit account summarizes the last seven days of usage, including zero-use days', async (t) => {
+  const member = { id: '5', roleCode: 'firma_yoneticisi' };
+  t.mock.method(pool, 'query', async (sql, params) => {
+    assert.deepEqual(params, [member.id]);
+    if (sql.includes('sum(miktar)')) return result({ balance: '42' });
+    if (sql.includes('kontor_paket_talebi')) return result();
+    assert.match(sql, /generate_series/);
+    assert.match(sql, /Europe\/Istanbul/);
+    return result({ gun: '2026-12-16', kullanilan: '3' }, { gun: '2026-12-15', kullanilan: '0' });
+  });
+
+  const account = await getCreditAccount(member, true);
+  assert.equal(account.balance, 42);
+  assert.deepEqual(account.dailyUsage, [
+    { day: '2026-12-16', used: 3 },
+    { day: '2026-12-15', used: 0 },
+  ]);
+});
 
 test('A verified live draft costs the submitting account one credit even after retry', async (t) => {
   let ready = true;
@@ -105,20 +124,29 @@ test('An empty or fully reserved balance stops a live draft before reserving it'
   assert.deepEqual(operations, ['BEGIN', 'ROLLBACK', 'release']);
 });
 
-test('Only configured packages can be requested and only admins can add their credits once', async (t) => {
+test('Package requests and approvals notify the right accounts once', async (t) => {
   const admin = { id: '1', roleCode: 'sistem_yoneticisi' };
-  const member = { id: '5', roleCode: 'firma_yoneticisi' };
+  const member = { id: '5', roleCode: 'firma_yoneticisi', name: 'Örnek Kullanıcı' };
   let row = { id: '17', kullanici_id: member.id, paket: 'standart', adet: 500, durum: 'bekliyor' };
   let requestExists = false;
-  t.mock.method(pool, 'query', async (sql, params) => {
-    assert.match(sql, /ON CONFLICT \(kullanici_id\) WHERE durum = 'bekliyor'/);
-    assert.deepEqual(params, [member.id, 'standart', 500]);
-    if (requestExists) return result();
-    requestExists = true;
-    return result(row);
-  });
+  const notices = [];
   const deposits = [];
   mockTransaction(t, (sql, params) => {
+    if (sql.includes('INSERT INTO kontor_paket_talebi')) {
+      assert.match(sql, /ON CONFLICT \(kullanici_id\) WHERE durum = 'bekliyor'/);
+      assert.deepEqual(params, [member.id, 'standart', 500]);
+      if (requestExists) return result();
+      requestExists = true;
+      return result(row);
+    }
+    if (sql.includes('SELECT id FROM kullanici')) {
+      assert.match(sql, /rol_id = 'sistem_yoneticisi'/);
+      return result({ id: admin.id });
+    }
+    if (sql.includes('INSERT INTO bildirim')) {
+      notices.push(params);
+      return result({ id: '18' });
+    }
     if (sql.includes('UPDATE kontor_paket_talebi')) {
       assert.deepEqual(params, [row.id, 'onaylandi', admin.id]);
       if (row.durum !== 'bekliyor') return result();
@@ -131,10 +159,31 @@ test('Only configured packages can be requested and only admins can add their cr
     return result();
   });
   await assert.rejects(requestCreditPackage(member, 'unlisted'), { statusCode: 400 });
+  await assert.rejects(requestCreditPackage(admin, 'standart'), { statusCode: 403 });
   assert.equal((await requestCreditPackage(member, 'standart')).quantity, 500);
   await assert.rejects(requestCreditPackage(member, 'standart'), { statusCode: 409 });
+  assert.deepEqual(notices, [
+    [admin.id, 'bilgi', 'Yeni kontör talebi',
+      'Örnek Kullanıcı, Standart paketi için 500 kontör talep etti.', 'account.html#kontor-talepleri'],
+    [member.id, 'bilgi', 'Kontör talebiniz alındı',
+      'Standart paketi için 500 kontör talebiniz yönetici onayı bekliyor.', 'account.html#kontorlerim'],
+  ]);
   await assert.rejects(decideCreditPackage(member, row.id, 'onay'), { statusCode: 403 });
   assert.equal((await decideCreditPackage(admin, row.id, 'onay')).status, 'onaylandi');
   assert.equal((await decideCreditPackage(admin, row.id, 'onay')).status, 'onaylandi');
   assert.deepEqual(deposits, [[member.id, 500, row.id]]);
+  assert.equal(notices.length, 3);
+  assert.deepEqual(notices.at(-1), [member.id, 'basari', 'Kontör talebiniz onaylandı',
+    'Standart paketinden 500 kontör hesabınıza eklendi.', 'account.html#kontorlerim']);
+});
+
+test('A notification write failure rolls back the package request', async (t) => {
+  const operations = mockTransaction(t, (sql) => {
+    if (sql.includes('INSERT INTO kontor_paket_talebi')) return result({ id: '17' });
+    if (sql.includes('SELECT id FROM kullanici')) return result({ id: '1' });
+    assert.match(sql, /INSERT INTO bildirim/);
+    throw new Error('notification write failed');
+  });
+  await assert.rejects(requestCreditPackage({ id: '5', roleCode: 'firma_yoneticisi' }, 'standart'), /notification write failed/);
+  assert.deepEqual(operations, ['BEGIN', 'ROLLBACK', 'release']);
 });

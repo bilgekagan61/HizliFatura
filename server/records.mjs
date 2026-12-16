@@ -2,7 +2,7 @@ import { query, pool } from "./db.mjs";
 import { statisticsDateError, statisticsToday } from "../public/js/statistics-dates.js";
 import { chargeGibDraft } from "./credits.mjs";
 import { fieldRulesForFirm } from "./fields.mjs";
-import { canWrite } from "./accounts.mjs";
+import { canOperateInvoices } from "./accounts.mjs";
 import { firmAccess, invoiceAccess } from "./firm-access.mjs";
 import { createNotification } from "./notifications.mjs";
 import { seedDefaultFields } from "./schema.mjs";
@@ -118,7 +118,7 @@ export async function createFirm(user, input) {
     await client.query(`
       INSERT INTO firma_kullanici (kullanici_id, firma_id, gonderim_yetkisi)
       VALUES ($1, $2, $3)
-    `, [user.id, row.id, canWrite(user)]);
+    `, [user.id, row.id, canOperateInvoices(user)]);
     await logAction(client, {
       userId: user.id,
       firmId: row.id,

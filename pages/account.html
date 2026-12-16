@@ -61,18 +61,22 @@
 <main class="app__main" id="appMain" tabindex="-1">
         <header class="topbar">
           <div>
-            <h1>Hesabım</h1>
-            <p>Kişisel bilgiler, güvenlik ve kayıtlar.</p>
-          </div>
-          <div class="topbar__stats" id="statusStrip">
-            <div class="topbar__metric"><span>Bugün</span><strong id="todayCount">0</strong></div>
-            <div class="topbar__metric"><span>Hazır</span><strong id="readyCount">0</strong></div>
-            <div class="topbar__metric"><span>Eksik</span><strong id="warningCount">0</strong></div>
+            <h1 id="accountPageTitle">Hesabım</h1>
           </div>
         </header>
                 <div class="app__content">
           <div class="account-card">
             <nav class="account-menu" aria-label="Hesap bölümleri">
+              <div class="account-menu__group" id="accountAdminMenu" hidden>
+                <p class="account-menu__label">Yönetim</p>
+                <button class="account-menu__item" type="button" data-section="overview"><i data-lucide="layout-dashboard"></i><span>Genel Bakış</span></button>
+                <button class="account-menu__item" type="button" data-section="support"><i data-lucide="life-buoy"></i><span>Destek Talepleri</span></button>
+                <button class="account-menu__item" type="button" data-section="creditRequests"><i data-lucide="clipboard-list"></i><span>Kontör Talepleri</span></button>
+                <button class="account-menu__item" type="button" data-section="pilot"><i data-lucide="user-plus"></i><span>Başvurular ve Davetler</span></button>
+                <button class="account-menu__item" type="button" data-section="users"><i data-lucide="users"></i><span>Kullanıcı Yönetimi</span></button>
+                <button class="account-menu__item" type="button" data-section="system"><i data-lucide="settings"></i><span>Sistem Ayarları</span></button>
+              </div>
+              <p class="account-menu__label" id="accountPersonalLabel" hidden>Hesap ayarları</p>
               <button class="account-menu__item is-active" type="button" data-section="profile" aria-current="true">
                 <i data-lucide="user"></i>
                 <span>Kişisel bilgiler</span>
@@ -85,9 +89,13 @@
                 <i data-lucide="sliders-horizontal"></i>
                 <span>Arayüz ayarları</span>
               </button>
-              <button class="account-menu__item" type="button" data-section="credits">
+              <button class="account-menu__item" type="button" data-section="credits" hidden>
                 <i data-lucide="wallet"></i>
                 <span>Kontörlerim</span>
+              </button>
+              <button class="account-menu__item" type="button" data-section="support" id="accountMemberSupport">
+                <i data-lucide="life-buoy"></i>
+                <span>Destek Taleplerim</span>
               </button>
               <button class="account-menu__item" type="button" data-section="sessions">
                 <i data-lucide="monitor-smartphone"></i>
@@ -101,20 +109,23 @@
                 <i data-lucide="database"></i>
                 <span>Verilerim</span>
               </button>
-              <button class="account-menu__item" type="button" data-section="system" id="systemSettingsMenu" hidden>
-                <i data-lucide="settings"></i>
-                <span>Sistem Ayarları</span>
-              </button>
-              <button class="account-menu__item" type="button" data-section="pilot" id="pilotMenu" hidden>
-                <i data-lucide="user-plus"></i>
-                <span>Başvurular ve Davetler</span>
-              </button>
-              <button class="account-menu__item" type="button" data-section="users" id="adminUsersMenu" hidden>
-                <i data-lucide="users"></i>
-                <span>Kullanıcı Hesabı Aç</span>
-              </button>
             </nav>
             <div class="account-body">
+              <section class="account-section" id="yonetim" data-section="overview" hidden>
+                <h2>Genel Bakış</h2>
+                <div class="account-overview" aria-label="Bekleyen işlemler">
+                  <button class="account-overview__item" type="button" data-account-nav="support">
+                    <i data-lucide="life-buoy" aria-hidden="true"></i><span>Açık destek talepleri</span><strong id="overviewSupport">…</strong>
+                  </button>
+                  <button class="account-overview__item" type="button" data-account-nav="creditRequests">
+                    <i data-lucide="wallet" aria-hidden="true"></i><span>Bekleyen kontör talepleri</span><strong id="overviewCredits">…</strong>
+                  </button>
+                  <button class="account-overview__item" type="button" data-account-nav="pilot">
+                    <i data-lucide="user-plus" aria-hidden="true"></i><span>İşlem bekleyen başvurular</span><strong id="overviewApplications">…</strong>
+                  </button>
+                </div>
+                <p class="form__status" id="overviewStatus" role="status"></p>
+              </section>
               <section class="account-section" data-section="profile">
                 <p class="account-section__kicker">Hesabım</p>
                 <h2>Kişisel bilgiler</h2>
@@ -151,17 +162,6 @@
                     <button class="btn btn--primary" type="submit">Parolayı güncelle</button>
                   </div>
                 </form>
-                <div id="adminRecovery" hidden>
-                  <h3>Kullanıcı parolasını sıfırla</h3>
-                  <p>Hesap sahibi için tek kullanımlık bağlantı oluşturun.</p>
-                  <form id="adminRecoveryForm" class="account-form account-form--stack">
-                    <label><span>Kullanıcının e-posta adresi</span><input name="email" type="email" maxlength="254" autocomplete="off" required /></label>
-                    <label><span>Sizin mevcut parolanız</span><input name="currentPassword" type="password" maxlength="1024" autocomplete="current-password" required /></label>
-                    <p id="adminRecoveryStatus" class="form__status" role="status"></p>
-                    <a id="adminRecoveryLink" hidden></a>
-                    <div class="account-form__actions"><button class="btn btn--primary" type="submit">Sıfırlama bağlantısı oluştur</button></div>
-                  </form>
-                </div>
               </section>
               <section class="account-section" data-section="interface" hidden>
                 <p class="account-section__kicker">Hesabım</p>
@@ -179,7 +179,6 @@
                   <label><input type="radio" name="density" value="rahat" /> Rahat</label>
                   <label><input type="radio" name="density" value="siki" /> Sıkı</label>
                 </fieldset>
-                <button class="btn btn--text" type="button" id="openCreditPackages">Kontör paketlerini gör</button>
               </section>
               <section class="account-section" id="kontorlerim" data-section="credits" hidden>
                 <h2>Kontörlerim</h2>
@@ -193,20 +192,52 @@
                 <div class="account-credits__group">
                   <h3>Kontör paketleri</h3>
                   <p class="u-muted">Paket talebiniz yönetici onayıyla hesabınıza yüklenir. Fiyatlandırma daha sonra belirlenecek.</p>
+                  <p class="u-muted" id="creditPendingHint" hidden>Mevcut talebiniz sonuçlandığında başka bir paket talep edebilirsiniz.</p>
                   <div class="account-credits__packages" id="creditPackages"></div>
-                </div>
-                <div class="account-credits__group" id="creditAdmin" hidden>
-                  <h3>Onay bekleyen paket talepleri</h3>
-                  <ul class="account-credits__list" id="creditPending"></ul>
                 </div>
                 <div class="account-credits__group">
                   <h3>Paket taleplerim</h3>
                   <ul class="account-credits__list" id="creditRequests"></ul>
                 </div>
                 <div class="account-credits__group">
-                  <h3>Son kontör hareketleri</h3>
+                  <h3>Son 7 günün kontör kullanımı</h3>
                   <ul class="account-credits__list" id="creditMovements"></ul>
                 </div>
+              </section>
+              <section class="account-section" id="kontor-talepleri" data-section="creditRequests" hidden>
+                <div class="account-sessions__header">
+                  <h2>Kontör Talepleri</h2>
+                  <button class="btn btn--text" id="refreshCreditRequests" type="button">Yenile</button>
+                </div>
+                <p class="u-muted" id="creditRequestsStatus" role="status"></p>
+                <div class="account-credits__group">
+                  <h3>Onay bekleyen paket talepleri</h3>
+                  <ul class="account-credits__list" id="creditPending"></ul>
+                </div>
+              </section>
+              <section class="account-section account-support" id="destek-talepleri" data-section="support" hidden>
+                <div class="account-sessions__header">
+                  <h2 id="supportHeading">Destek Taleplerim</h2>
+                  <button class="btn btn--text" type="button" id="refreshSupport">Yenile</button>
+                </div>
+                <details class="account-disclosure" id="supportCreatePanel" hidden>
+                  <summary>Yeni destek talebi</summary>
+                  <form id="supportCreateForm" class="account-form account-form--stack">
+                    <label><span>Konu</span><input name="subject" minlength="3" maxlength="120" required /></label>
+                    <label><span>Açıklama</span><textarea name="message" rows="4" minlength="10" maxlength="4000" required></textarea></label>
+                    <div class="account-form__actions"><button class="btn btn--primary" type="submit">Talep gönder</button></div>
+                  </form>
+                </details>
+                <label class="account-support__filter"><span>Durum</span>
+                  <select id="supportStatusFilter">
+                    <option value="">Tümü</option>
+                    <option value="acik">Açık</option>
+                    <option value="yanitlandi">Yanıtlandı</option>
+                  </select>
+                </label>
+                <p class="form__status" id="supportFeedback" role="status"></p>
+                <ul class="account-support__list" id="supportTickets"></ul>
+                <button class="btn btn--ghost" id="moreSupportTickets" type="button" hidden>Daha eski talepleri göster</button>
               </section>
               <section class="account-section" data-section="sessions" hidden>
                 <p class="account-section__kicker">Hesabım</p>
@@ -273,15 +304,16 @@
                 </div>
               </section>
               <section class="account-section" data-section="users" hidden>
-                <h2>Kullanıcı Hesabı Aç</h2>
-                <p class="account-section__lead">Firma yöneticisi hesabı oluşturun. Kullanıcı, paylaşacağınız tek kullanımlık bağlantıyla kendi parolasını belirler.</p>
-                <form id="adminUserForm" class="account-form">
+                <h2>Kullanıcı Yönetimi</h2>
+                <details class="account-disclosure" id="adminCreateUser">
+                  <summary>Yeni kullanıcı hesabı aç</summary>
+                  <form id="adminUserForm" class="account-form">
                   <label><span>Ad soyad</span><input name="name" autocomplete="off" minlength="2" maxlength="120" required /></label>
                   <label><span>Kullanıcının e-postası</span><input name="email" type="email" autocomplete="off" maxlength="254" required /></label>
                   <div class="account-form__actions"><button class="btn btn--primary" type="submit">Hesabı Oluştur</button></div>
                   <p id="adminUserStatus" class="form__status" role="status"></p>
-                </form>
-                <div class="account-pilot__invite" id="adminUserLinkPanel" hidden>
+                  </form>
+                  <div class="account-pilot__invite" id="adminUserLinkPanel" hidden>
                   <label for="adminUserSetupLink">Parola belirleme bağlantısı</label>
                   <div class="account-pilot__copy">
                     <input id="adminUserSetupLink" type="url" readonly />
@@ -289,6 +321,22 @@
                   </div>
                   <p id="adminUserLinkInfo"></p>
                   <p class="form__status" id="adminUserCopyStatus" role="status"></p>
+                  </div>
+                </details>
+                <details class="account-disclosure" id="adminRecovery" hidden>
+                  <summary>Kullanıcı parolasını sıfırla</summary>
+                  <form id="adminRecoveryForm" class="account-form account-form--stack">
+                    <label><span>Kullanıcının e-posta adresi</span><input name="email" type="email" maxlength="254" autocomplete="off" required /></label>
+                    <label><span>Sizin mevcut parolanız</span><input name="currentPassword" type="password" maxlength="1024" autocomplete="current-password" required /></label>
+                    <p id="adminRecoveryStatus" class="form__status" role="status"></p>
+                    <a id="adminRecoveryLink" hidden></a>
+                    <div class="account-form__actions"><button class="btn btn--primary" type="submit">Sıfırlama bağlantısı oluştur</button></div>
+                  </form>
+                </details>
+                <div class="account-credits__group">
+                  <h3>Kayıtlı hesaplar</h3>
+                  <p class="form__status" id="adminUserListStatus" role="status"></p>
+                  <ul class="account-credits__list" id="adminUserList"></ul>
                 </div>
               </section>
             </div>

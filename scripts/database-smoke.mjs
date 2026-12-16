@@ -127,14 +127,15 @@ async function checkFirmIsolation(apiBase) {
     const password = await hashPassword('private-smoke-test-password');
     const { rows: users } = await db.query(`
       INSERT INTO kullanici (kullanici_adi, eposta, parola_ozeti, rol_id)
-      VALUES ('smoke-a', 'smoke-a@example.invalid', $1, 'sistem_yoneticisi'),
-        ('smoke-b', 'smoke-b@example.invalid', $1, 'firma_yoneticisi')
+      VALUES ('smoke-a', 'smoke-a@example.invalid', $1, 'firma_yoneticisi'),
+        ('smoke-b', 'smoke-b@example.invalid', $1, 'firma_yoneticisi'),
+        ('smoke-admin', 'smoke-admin@example.invalid', $1, 'sistem_yoneticisi')
       RETURNING id
     `, [password]);
     const query = db.query.bind(db);
     pool.query = query;
     pool.connect = async () => ({ query, release() {} });
-    const [a, b] = users.map((user) => {
+    const [a, b, admin] = users.map((user) => {
       const { token } = createSession(user, false);
       tokens.push(token);
       return async (path, status = 200, method = 'GET', body) => {
@@ -213,9 +214,10 @@ async function checkFirmIsolation(apiBase) {
     await markInvoiceGib(users[0], another.id, second.id, {
       ...patch, code: 'gib_test_taslagi', environment: 'TEST', portalId: 'aaaaaaaa-bbbb-4ccc-8ddd-000000000000',
     });
-    const { balance, movements } = await a(`${creditPath}?detay=1`);
+    const { balance, dailyUsage } = await a(`${creditPath}?detay=1`);
     assert.equal(balance, 0);
-    assert.deepEqual(movements.map(({ delta, localNumber }) => [delta, localNumber]), [[-1, own.localNo], [1, null]]);
+    assert.equal(dailyUsage.length, 7);
+    assert.equal(dailyUsage[0].used, 1);
     assert.equal((await b(creditPath)).balance, 0);
     const { invoice: portalDraft } = await a(`/api/faturalar/${own.id}`);
     assert.equal(portalDraft.status, 'GİB Taslağı');
@@ -241,9 +243,9 @@ async function checkFirmIsolation(apiBase) {
     assert.equal(filtered.totalCount, 3);
     assert.deepEqual(distribution.firms[1].statuses, [{ code: 'resmi_kesildi', count: 1, amount: 120 }]);
     const { request: packageRequest } = await a(`${creditPath}/talepler`, 201, 'POST', { packageCode: 'baslangic' });
-    await a(`${creditPath}/talepler/${packageRequest.id}/karar`, 200, 'POST', { decision: 'onay' });
+    await admin(`${creditPath}/talepler/${packageRequest.id}/karar`, 200, 'POST', { decision: 'onay' });
     assert.equal((await a(creditPath)).balance, 100);
-    await checkPilotFlow(apiBase, db, a, b);
+    await checkPilotFlow(apiBase, db, admin, b);
   } finally {
     for (const token of tokens) destroySession(token);
     pool.query = originalQuery;
@@ -300,7 +302,7 @@ try {
   // Exercise authenticated routes with a real existing user and real database.
   // A process-local test session avoids changing the user's password or audit data.
   stage = 'authenticated-reads';
-  const user = (await pool.query('SELECT id FROM kullanici ORDER BY id LIMIT 1')).rows[0];
+  const user = (await pool.query("SELECT id, rol_id FROM kullanici ORDER BY (rol_id = 'firma_yoneticisi') DESC, id LIMIT 1")).rows[0];
   assert(user, 'Existing user required');
   const session = createSession(user, false);
   api = createServer((req, res) => {
@@ -311,7 +313,11 @@ try {
   const apiBase = `http://127.0.0.1:${api.address().port}`;
   process.env.PORT = String(api.address().port);
   process.env.APP_ORIGIN = '';
-  for (const path of ['/api/oturum', '/api/firmalar', '/api/faturalar', '/api/kontor', '/api/kontor?detay=1']) {
+  const invoiceUser = user.rol_id === 'firma_yoneticisi';
+  const paths = ['/api/oturum', '/api/kontor', '/api/kontor?detay=1'];
+  if (invoiceUser) paths.push('/api/firmalar', '/api/faturalar');
+  else paths.push('/api/yonetim/ozet');
+  for (const path of paths) {
     const response = await fetch(apiBase + path, { headers: { Cookie: `hf_session=${session.token}` } });
     assert.equal(response.status, 200, path);
     const payload = await response.json();
@@ -319,25 +325,29 @@ try {
     if (path.endsWith('detay=1')) assert(payload.packages.length > 0);
   }
   const cookie = { Cookie: `hf_session=${session.token}` };
-  const fullResponse = await fetch(apiBase + '/api/faturalar', { headers: cookie });
-  const { invoices } = await fullResponse.json();
   const compactPath = '/api/faturalar/toplu-kontrol';
   assert.equal((await fetch(apiBase + compactPath)).status, 401);
-  const compactResponse = await fetch(apiBase + compactPath, { headers: cookie });
-  assert.equal(compactResponse.status, 200);
-  assert.equal(compactResponse.headers.get('cache-control'), 'no-store');
-  const { invoices: compact } = await compactResponse.json();
-  const columns = ['issuerKey', 'issueDate', 'customerType', 'title', 'firstName', 'lastName', 'taxId', 'plate', 'total', 'localNo', 'sourceType'];
-  const original = new Map(invoices.map((invoice) => [invoice.localNo, invoice]));
-  assert.equal(compact.length, invoices.length);
-  for (const row of compact) {
-    const source = original.get(row.localNo);
-    assert.deepEqual(row, Object.fromEntries(columns.map((key) => [key, source[key]])));
-  }
-  if (invoices.length) {
-    const response = await fetch(apiBase + `/api/faturalar/${invoices[0].id}`, { headers: cookie });
-    assert.equal(response.status, 200);
-    assert.deepEqual((await response.json()).invoice, invoices[0]);
+  if (invoiceUser) {
+    const fullResponse = await fetch(apiBase + '/api/faturalar', { headers: cookie });
+    const { invoices } = await fullResponse.json();
+    const compactResponse = await fetch(apiBase + compactPath, { headers: cookie });
+    assert.equal(compactResponse.status, 200);
+    assert.equal(compactResponse.headers.get('cache-control'), 'no-store');
+    const { invoices: compact } = await compactResponse.json();
+    const columns = ['issuerKey', 'issueDate', 'customerType', 'title', 'firstName', 'lastName', 'taxId', 'plate', 'total', 'localNo', 'sourceType'];
+    const original = new Map(invoices.map((invoice) => [invoice.localNo, invoice]));
+    assert.equal(compact.length, invoices.length);
+    for (const row of compact) {
+      const source = original.get(row.localNo);
+      assert.deepEqual(row, Object.fromEntries(columns.map((key) => [key, source[key]])));
+    }
+    if (invoices.length) {
+      const response = await fetch(apiBase + `/api/faturalar/${invoices[0].id}`, { headers: cookie });
+      assert.equal(response.status, 200);
+      assert.deepEqual((await response.json()).invoice, invoices[0]);
+    }
+  } else {
+    assert.equal((await fetch(apiBase + compactPath, { headers: cookie })).status, 403);
   }
   stage = 'firm-isolation-and-pilot';
   await checkFirmIsolation(apiBase);

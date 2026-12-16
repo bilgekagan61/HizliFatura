@@ -4,6 +4,7 @@ import {
   bindNotificationList,
   csvEscape,
   customerDisplayName,
+  escapeHtml,
   formatMoney,
   loadFirms,
   loadNotifications,
@@ -11,14 +12,17 @@ import {
   paintUser,
   renderNotificationList,
   requireSession,
+  syncAdminNavigation,
   toast,
 } from "./common.js";
 import { bindCreditSection } from "./account-credits.js";
+import { bindSupportSection } from "./account-support.js";
 import { bindPilotAdmin } from "./pilot-admin.js";
 
 let loadCreditSection;
 let loadPilotSection;
 let loadSystemSection;
+let loadSupportSection;
 
 function showSection(name) {
   document.querySelectorAll(".account-menu__item").forEach((button) => {
@@ -33,9 +37,43 @@ function showSection(name) {
     void loadAccountNotifications().catch((error) => showNotificationError(error));
   }
   if (name === 'sessions') void loadActiveSessions();
-  if (name === "credits") void loadCreditSection();
+  if (name === "credits" || name === "creditRequests") void loadCreditSection();
+  if (name === "overview") void loadAdminOverview();
+  if (name === "support") void loadSupportSection();
+  if (name === "users") void loadManagedUsers();
   if (name === "pilot") void loadPilotSection?.();
   if (name === "system") loadSystemSection?.();
+}
+
+async function loadAdminOverview() {
+  const status = document.querySelector('#overviewStatus');
+  status.textContent = 'Bekleyen işlemler yükleniyor…';
+  try {
+    const { support, credits, applications } = await api('/api/yonetim/ozet');
+    document.querySelector('#overviewSupport').textContent = support;
+    document.querySelector('#overviewCredits').textContent = credits;
+    document.querySelector('#overviewApplications').textContent = applications;
+    status.textContent = '';
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+async function loadManagedUsers() {
+  const status = document.querySelector('#adminUserListStatus');
+  status.textContent = 'Hesaplar yükleniyor…';
+  try {
+    const { users } = await api('/api/kullanicilar');
+    document.querySelector('#adminUserList').innerHTML = users.map((account) => `
+      <li class="account-credits__row">
+        <div><strong>${escapeHtml(account.name)}</strong><small>${escapeHtml(account.email)}</small></div>
+        <span class="chip">${escapeHtml(account.role)}</span>
+      </li>
+    `).join('');
+    status.textContent = users.length ? '' : 'Kayıtlı hesap bulunamadı.';
+  } catch (error) {
+    status.textContent = error.message;
+  }
 }
 
 function bindSystemSection() {
@@ -232,8 +270,7 @@ function showNotificationError(error) {
   }
 }
 
-async function loadAccountNotifications() {
-  const payload = await loadNotifications();
+function renderAccountNotifications(payload) {
   renderNotificationList(
     document.querySelector("#accountNoticeList"),
     document.querySelector("#accountNoticeEmpty"),
@@ -241,6 +278,10 @@ async function loadAccountNotifications() {
   );
   const markAllButton = document.querySelector("#accountMarkAllRead");
   if (markAllButton) markAllButton.disabled = payload.unreadCount === 0;
+}
+
+async function loadAccountNotifications() {
+  renderAccountNotifications(await loadNotifications());
 }
 
 function firmName(firms, key) {
@@ -305,6 +346,7 @@ function bindAdminUserForm() {
       panel.hidden = false;
       status.textContent = 'Hesap oluşturuldu. Bağlantıyı yalnızca hesap sahibiyle paylaşın.';
       form.reset();
+      void loadManagedUsers();
     } catch (error) {
       status.textContent = error.message;
     } finally {
@@ -324,6 +366,7 @@ function bindAdminUserForm() {
   });
 
   return ({ name, email }) => {
+    document.querySelector('#adminCreateUser').open = true;
     form.elements.namedItem('name').value = name;
     form.elements.namedItem('email').value = email;
     form.elements.namedItem('name').focus();
@@ -337,37 +380,56 @@ if (user) {
   document.querySelector("#accountEmail").value = user.email || "";
   document.querySelector("#accountRole").value = user.role || "";
 
-  loadCreditSection = bindCreditSection();
   const isAdmin = user.roleCode === "sistem_yoneticisi";
-  const sectionHashes = { credits: "#kontorlerim", system: "#sistem-ayarlari", pilot: "#basvurular", users: "#kullanicilar" };
+  loadCreditSection = bindCreditSection(isAdmin);
+  loadSupportSection = bindSupportSection(isAdmin);
+  const sectionHashes = {
+    overview: "#yonetim", support: "#destek-talepleri", credits: "#kontorlerim", creditRequests: "#kontor-talepleri",
+    system: "#sistem-ayarlari", pilot: "#basvurular", users: "#kullanicilar",
+  };
+  const adminSections = new Set(["overview", "creditRequests", "system", "pilot", "users"]);
+  document.querySelector(".account-menu__item[data-section='data']").hidden = isAdmin;
+  document.querySelector(".account-menu__item[data-section='credits']").hidden = isAdmin;
+  document.querySelector("#accountMemberSupport").hidden = isAdmin;
   if (isAdmin) {
-    document.querySelector("#systemSettingsMenu").hidden = false;
+    document.querySelector("#accountPageTitle").textContent = "Yönetim Paneli";
+    document.querySelector("#accountAdminMenu").hidden = false;
+    document.querySelector("#accountPersonalLabel").hidden = false;
     loadSystemSection = bindSystemSection();
-    document.querySelector("#pilotMenu").hidden = false;
-    document.querySelector("#adminUsersMenu").hidden = false;
     const fillAdminUser = bindAdminUserForm();
     loadPilotSection = bindPilotAdmin((application) => {
       navigateSection("users");
       fillAdminUser(application);
     });
   }
+  function canOpenSection(name) {
+    if (name === "credits" || name === "data") return !isAdmin;
+    return isAdmin || !adminSections.has(name);
+  }
   function navigateSection(name) {
-    if (!isAdmin && (name === "system" || name === "pilot" || name === "users")) return;
+    if (!canOpenSection(name)) return;
     const hash = sectionHashes[name] || "";
     if (location.hash !== hash) history.replaceState(null, "", location.pathname + location.search + hash);
     showSection(name);
+    if (isAdmin) syncAdminNavigation();
   }
   document.querySelectorAll(".account-menu__item").forEach((button) => {
     button.addEventListener("click", () => navigateSection(button.dataset.section));
   });
-  document.querySelector("#openCreditPackages").addEventListener("click", () => navigateSection("credits"));
+  document.querySelectorAll("[data-account-nav]").forEach((button) => {
+    button.addEventListener("click", () => navigateSection(button.dataset.accountNav));
+  });
   function showLinkedSection() {
     const match = Object.keys(sectionHashes).find((name) => sectionHashes[name] === location.hash);
-    const allowed = match === "credits" || (isAdmin && match);
-    showSection(allowed ? match : "profile");
+    if (isAdmin && match === "credits") {
+      navigateSection("creditRequests");
+      return;
+    }
+    showSection(match && canOpenSection(match) ? match : isAdmin ? "overview" : "profile");
+    if (isAdmin) syncAdminNavigation();
   }
   window.addEventListener("hashchange", showLinkedSection);
-  if (location.hash) showLinkedSection();
+  showLinkedSection();
   document.querySelector('#refreshSessionsBtn').addEventListener('click', () => { void loadActiveSessions(); });
   document.querySelector('#closeOtherSessionsBtn').addEventListener('click', () => { void closeActiveSessions(); });
 
@@ -477,6 +539,10 @@ if (user) {
   });
   window.addEventListener("hizlifatura:notifications-changed", () => {
     void loadAccountNotifications().catch((error) => showNotificationError(error));
+  });
+  window.addEventListener("hizlifatura:notification-received", ({ detail }) => {
+    renderAccountNotifications(detail);
+    if (isAdmin && !document.querySelector("#yonetim").hidden) void loadAdminOverview();
   });
   try {
     await loadAccountNotifications();

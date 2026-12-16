@@ -52,8 +52,8 @@ function isSupportedRole(code) {
   return code === 'sistem_yoneticisi' || code === 'firma_yoneticisi';
 }
 
-export function canWrite(user) {
-  return Boolean(user?.id && isSupportedRole(user.roleCode));
+export function canOperateInvoices(user) {
+  return Boolean(user?.id && user.roleCode === 'firma_yoneticisi');
 }
 
 function pruneSessions() {
@@ -144,7 +144,7 @@ export function revokeOtherUserSessions(userId, currentToken) {
   return { closedCount };
 }
 
-export async function userFromToken(token) {
+export async function userFromToken(token, { refreshActivity = true } = {}) {
   if (!token) return null;
   const session = sessions.get(token);
   if (!session) return null;
@@ -164,7 +164,7 @@ export async function userFromToken(token) {
     return null;
   }
   if (!sessions.has(token)) return null;
-  session.lastSeenAt = Date.now();
+  if (refreshActivity) session.lastSeenAt = Date.now();
   return publicUser(result.rows[0]);
 }
 
@@ -271,37 +271,63 @@ export async function authenticate(email, password) {
   return publicUser(row);
 }
 
-export async function seedBootstrapUsers() {
+export async function initializeAccounts() {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const existing = await client.query("SELECT count(*)::int AS count FROM kullanici");
-    if (existing.rows[0].count > 0) {
-      await client.query("COMMIT");
-      return false;
-    }
-    const password = process.env.APP_BOOTSTRAP_PASSWORD;
-    const passwordError = newPasswordError(password);
-    if (passwordError) throw new Error("APP_BOOTSTRAP_PASSWORD geçersiz. " + passwordError);
-    let accounts = [
-      ["bilge", "bilge@hizlifatura.local"],
-      ["elif", "elif@hizlifatura.local"],
-    ];
-    if (process.env.NODE_ENV === 'production') {
-      const email = process.env.APP_BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
-      if (emailError(email)) {
-        throw new Error('İlk üretim hesabı için geçerli APP_BOOTSTRAP_ADMIN_EMAIL gerekli.');
-      }
-      accounts = [[null, email]];
-    }
-    for (const [username, email] of accounts) {
+    await client.query("LOCK TABLE kullanici IN SHARE ROW EXCLUSIVE MODE");
+    const { rows: admins } = await client.query(`
+      SELECT id, eposta FROM kullanici WHERE rol_id = 'sistem_yoneticisi'
+    `);
+    const configuredEmail = cleanEmail(process.env.APP_BOOTSTRAP_ADMIN_EMAIL);
+    const created = admins.length === 0;
+
+    if (created) {
+      const { rows: [accounts] } = await client.query("SELECT EXISTS (SELECT 1 FROM kullanici) AS present");
+      if (accounts.present) throw new Error("Mevcut hesaplar arasında sistem yöneticisi bulunamadı.");
+      const defaultEmail = process.env.NODE_ENV === "production" ? "" : "bilge@hizlifatura.local";
+      const email = configuredEmail || defaultEmail;
+      if (emailError(email)) throw new Error("İlk yönetici için geçerli APP_BOOTSTRAP_ADMIN_EMAIL gerekli.");
+      const password = process.env.APP_BOOTSTRAP_PASSWORD;
+      const passwordError = newPasswordError(password);
+      if (passwordError) throw new Error("APP_BOOTSTRAP_PASSWORD geçersiz. " + passwordError);
       await client.query(`
         INSERT INTO kullanici (kullanici_adi, eposta, parola_ozeti, rol_id)
         VALUES ($1, $2, $3, 'sistem_yoneticisi')
-      `, [username, email, await hashPassword(password)]);
+      `, [email === "bilge@hizlifatura.local" ? "bilge" : null, email, await hashPassword(password)]);
+    } else if (admins.length > 1) {
+      const primary = admins.find(({ eposta }) => configuredEmail && cleanEmail(eposta) === configuredEmail);
+      if (!primary) throw new Error("Birden fazla sistem yöneticisi var. Korunacak hesabı APP_BOOTSTRAP_ADMIN_EMAIL ile seçin.");
+      await client.query(`
+        UPDATE kullanici SET rol_id = 'firma_yoneticisi', guncellenme = now()
+        WHERE rol_id = 'sistem_yoneticisi' AND id <> $1
+      `, [primary.id]);
+      await client.query(`
+        UPDATE kullanici
+        SET sifre_sifirlama_jetonu = NULL, sifre_sifirlama_bitis = NULL, guncellenme = now()
+        WHERE id = $1 AND sifre_sifirlama_jetonu IS NOT NULL
+      `, [primary.id]);
     }
+    await client.query(`
+      UPDATE kullanici SET rol_id = 'firma_yoneticisi', guncellenme = now()
+      WHERE rol_id NOT IN ('sistem_yoneticisi', 'firma_yoneticisi')
+    `);
+    await client.query("DELETE FROM rol WHERE kod NOT IN ('sistem_yoneticisi', 'firma_yoneticisi')");
+    await client.query("UPDATE rol SET ad = 'Normal Kullanıcı' WHERE kod = 'firma_yoneticisi' AND ad <> 'Normal Kullanıcı'");
+    await client.query(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'rol'::regclass AND conname = 'rol_uygulama_kodu') THEN
+          ALTER TABLE rol ADD CONSTRAINT rol_uygulama_kodu CHECK (kod IN ('sistem_yoneticisi', 'firma_yoneticisi'));
+        END IF;
+      END $$
+    `);
+    await client.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS kullanici_tek_sistem_yoneticisi_idx
+      ON kullanici (rol_id) WHERE rol_id = 'sistem_yoneticisi'
+    `);
     await client.query("COMMIT");
-    return true;
+    return created;
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -370,7 +396,7 @@ export async function createCustomerAccount(actor, input) {
     await client.query(`UPDATE pilot_basvuru SET hesap_id = $2, davet_ozeti = NULL, davet_bitis = NULL
       WHERE eposta = $1 AND hesap_id IS NULL`, [email, created.id]);
     await client.query(`INSERT INTO islem_kaydi (kullanici_id, islem, varlik_turu, varlik_id, sonuc, ozet)
-      VALUES ($1, 'kullanici_hesabi_ac', 'kullanici', $2, 'basarili', 'Firma yöneticisi hesabı oluşturuldu.')`, [actor.id, created.id]);
+      VALUES ($1, 'kullanici_hesabi_ac', 'kullanici', $2, 'basarili', 'Normal kullanıcı hesabı oluşturuldu.')`, [actor.id, created.id]);
     await client.query('COMMIT');
     return { email, resetPath, expiresAt: created.sifre_sifirlama_bitis };
   } catch (error) {

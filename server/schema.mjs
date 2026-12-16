@@ -8,17 +8,7 @@ const DEFAULT_ROWS = [
   ["satis_kanali", false, false],
 ];
 
-export async function removeUnusedRoles() {
-  return query(`
-    DELETE FROM rol
-    WHERE kod IN ('muhasebe_operasyon', 'personel', 'goruntuleme')
-      AND NOT EXISTS (SELECT 1 FROM kullanici WHERE rol_id = rol.kod)
-    RETURNING kod
-  `);
-}
-
 export async function ensureAppSchema() {
-  await removeUnusedRoles();
   await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS portal_detay jsonb");
   await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS fatura_notu text");
   await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS resmi_belge_no text");
@@ -140,6 +130,24 @@ export async function ensureAppSchema() {
       CHECK (hesap_id IS NULL OR davet_ozeti IS NULL)
     )
   `);
+  await query(`
+    CREATE TABLE IF NOT EXISTS destek_talebi (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      kullanici_id bigint NOT NULL REFERENCES kullanici(id),
+      istek_anahtari uuid NOT NULL,
+      konu text NOT NULL CHECK (length(btrim(konu)) BETWEEN 3 AND 120),
+      mesaj text NOT NULL CHECK (length(btrim(mesaj)) BETWEEN 10 AND 4000),
+      olusturulma timestamptz NOT NULL DEFAULT now(),
+      yanit text CHECK (length(btrim(yanit)) BETWEEN 2 AND 4000),
+      yanitlayan_id bigint REFERENCES kullanici(id),
+      yanit_zamani timestamptz,
+      UNIQUE (kullanici_id, istek_anahtari),
+      CHECK ((yanit IS NULL) = (yanit_zamani IS NULL)),
+      CHECK ((yanitlayan_id IS NULL) = (yanit_zamani IS NULL))
+    )
+  `);
+  await query(`CREATE INDEX IF NOT EXISTS destek_talebi_kullanici_idx ON destek_talebi (kullanici_id, id DESC)`);
+  await query(`CREATE INDEX IF NOT EXISTS destek_talebi_acik_idx ON destek_talebi (id DESC) WHERE yanit_zamani IS NULL`);
 }
 
 export async function seedDefaultFields(client = null, firmId = null) {

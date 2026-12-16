@@ -13,7 +13,7 @@ const { handleApi } = await import('../server/api.mjs');
 
 test('GİB drafts require a company account and report login failures', async (t) => {
   const nativeFetch = globalThis.fetch;
-  const actor = { id: '1', rol_id: 'sistem_yoneticisi' };
+  const actor = { id: '1', rol_id: 'firma_yoneticisi' };
   const firm = { id: '7', vkn: '1234567890', vergi_dairesi: 'Örnek' };
   const invoice = { id: '10', kesen_firma_id: firm.id, durum_kod: 'hazir', alici_ad_soyad: 'Örnek Alıcı',
     tc_vkn: '11111111111', fatura_tarihi: '2026-11-26', odenecek_toplam: '120', matrah: '100', sehir: 'Ankara', ilce: 'Çankaya',

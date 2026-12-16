@@ -1,4 +1,5 @@
 import {
+  ADMIN_DESTINATIONS,
   api,
   customerDisplayName,
   escapeHtml,
@@ -6,6 +7,7 @@ import {
   loadFirms,
   paintIcons,
   requireSession,
+  toast,
 } from "./common.js";
 
 function firmName(firms, key) {
@@ -43,8 +45,36 @@ function renderDashboard(user, firms, invoices) {
   }).join("");
 }
 
-const user = await requireSession();
-if (user) {
+function initAdminHome() {
+  document.querySelector("#adminHome").hidden = false;
+  const links = document.querySelector("#adminHomeLinks");
+  links.innerHTML = ADMIN_DESTINATIONS.map(({ hash, label, detail, icon, count }) => `
+    <a class="home__management-card" href="account.html${hash}">
+      <span class="home__action-icon"><i data-lucide="${icon}" aria-hidden="true"></i></span>
+      <strong>${label}</strong>
+      <span>${count ? `<b data-admin-count="${count}">…</b> ` : ""}${detail}</span>
+    </a>
+  `).join("");
+  const status = document.querySelector("#adminHomeStatus");
+  const counters = links.querySelectorAll("[data-admin-count]");
+  const number = new Intl.NumberFormat("tr-TR");
+  async function refreshOverview() {
+    try {
+      const overview = await api("/api/yonetim/ozet");
+      counters.forEach((node) => { node.textContent = number.format(overview[node.dataset.adminCount]); });
+      status.textContent = "";
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  }
+  void refreshOverview();
+  window.addEventListener("hizlifatura:notification-received", () => { void refreshOverview(); });
+  window.addEventListener("pageshow", (event) => { if (event.persisted) void refreshOverview(); });
+  paintIcons();
+}
+
+async function initCustomerHome(user) {
+  document.querySelector("#customerHome").hidden = false;
   const creditBalance = document.querySelector("#homeCreditBalance");
   let loadingBalance = false;
   async function refreshBalance() {
@@ -74,8 +104,11 @@ if (user) {
     renderDashboard(user, firms, invoicePayload.invoices || []);
   } catch (error) {
     document.querySelector("#homeReadyCount").textContent = "Alınamadı";
-    const { toast } = await import("./common.js");
     toast(error instanceof Error ? error.message : "Ana sayfa verileri yüklenemedi.");
   }
   paintIcons();
 }
+
+const user = await requireSession();
+if (user?.roleCode === "sistem_yoneticisi") initAdminHome();
+else if (user) await initCustomerHome(user);

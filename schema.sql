@@ -1,6 +1,6 @@
 -- HızlıFatura | PostgreSQL 18
 -- Boş bir veritabanında bir kez çalıştırın. Mevcut bir kurulumu güncellemez.
--- İlk yönetici hesaplarını uygulama ilk açılışta oluşturur.
+-- Sistem yöneticisi hesabını uygulama ilk açılışta oluşturur.
 BEGIN;
 SET LOCAL client_encoding = 'UTF8';
 SET LOCAL standard_conforming_strings = on;
@@ -385,7 +385,8 @@ CREATE TABLE public.rol (
     kod text NOT NULL,
     ad text NOT NULL,
     CONSTRAINT rol_ad_bos_degil CHECK (((ad = btrim(ad)) AND (ad <> ''::text))),
-    CONSTRAINT rol_kod_bicim CHECK ((kod ~ '^[a-z0-9_]+$'::text))
+    CONSTRAINT rol_kod_bicim CHECK ((kod ~ '^[a-z0-9_]+$'::text)),
+    CONSTRAINT rol_uygulama_kodu CHECK (kod IN ('sistem_yoneticisi', 'firma_yoneticisi'))
 );
 
 CREATE TABLE public.sistem_ayari (
@@ -417,6 +418,23 @@ ALTER TABLE public.yedek_kaydi ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY 
     NO MAXVALUE
     CACHE 1
 );
+
+CREATE TABLE public.destek_talebi (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kullanici_id bigint NOT NULL,
+    istek_anahtari uuid NOT NULL,
+    konu text NOT NULL CHECK (length(btrim(konu)) BETWEEN 3 AND 120),
+    mesaj text NOT NULL CHECK (length(btrim(mesaj)) BETWEEN 10 AND 4000),
+    olusturulma timestamptz NOT NULL DEFAULT now(),
+    yanit text CHECK (length(btrim(yanit)) BETWEEN 2 AND 4000),
+    yanitlayan_id bigint,
+    yanit_zamani timestamptz,
+    UNIQUE (kullanici_id, istek_anahtari),
+    CHECK ((yanit IS NULL) = (yanit_zamani IS NULL)),
+    CHECK ((yanitlayan_id IS NULL) = (yanit_zamani IS NULL))
+);
+CREATE INDEX destek_talebi_kullanici_idx ON public.destek_talebi (kullanici_id, id DESC);
+CREATE INDEX destek_talebi_acik_idx ON public.destek_talebi (id DESC) WHERE yanit_zamani IS NULL;
 
 -- Anahtarlar ve benzersizlik kuralları
 ALTER TABLE ONLY public.aktarim
@@ -573,6 +591,8 @@ CREATE UNIQUE INDEX kullanici_eposta_benzersiz ON public.kullanici USING btree (
 
 CREATE INDEX kullanici_rol_idx ON public.kullanici USING btree (rol_id);
 
+CREATE UNIQUE INDEX kullanici_tek_sistem_yoneticisi_idx ON public.kullanici (rol_id) WHERE rol_id = 'sistem_yoneticisi';
+
 CREATE INDEX sistem_ayari_kullanici_idx ON public.sistem_ayari USING btree (guncelleyen_kullanici_id);
 
 CREATE INDEX yedek_kaydi_kullanici_idx ON public.yedek_kaydi USING btree (baslatan_kullanici_id);
@@ -666,6 +686,10 @@ ALTER TABLE ONLY public.kontor_rezervasyon
 ALTER TABLE ONLY public.kullanici
     ADD CONSTRAINT kullanici_rol_fk FOREIGN KEY (rol_id) REFERENCES public.rol(kod) ON DELETE RESTRICT;
 
+ALTER TABLE ONLY public.destek_talebi
+    ADD CONSTRAINT destek_talebi_kullanici_fk FOREIGN KEY (kullanici_id) REFERENCES public.kullanici(id),
+    ADD CONSTRAINT destek_talebi_yanitlayan_fk FOREIGN KEY (yanitlayan_id) REFERENCES public.kullanici(id);
+
 ALTER TABLE ONLY public.pilot_basvuru
     ADD CONSTRAINT pilot_basvuru_hesap_id_fkey FOREIGN KEY (hesap_id) REFERENCES public.kullanici(id);
 
@@ -678,7 +702,7 @@ ALTER TABLE ONLY public.yedek_kaydi
 -- Uygulamanın beklediği sabit kodlar
 INSERT INTO public.rol (kod, ad) VALUES
     ('sistem_yoneticisi', 'Sistem Yöneticisi'),
-    ('firma_yoneticisi', 'Firma Yöneticisi');
+    ('firma_yoneticisi', 'Normal Kullanıcı');
 
 INSERT INTO public.fatura_durumu (kod, ad, sira) VALUES
     ('kontrol', 'Kontrol', 1),

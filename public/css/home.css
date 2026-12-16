@@ -4,6 +4,33 @@
 .home__lead { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .home__lead h1 { font-size: 26px; line-height: 1.25; letter-spacing: -.025em; }
 .home__lead p { margin-top: 6px; font-size: 14px; color: var(--brand-on-navy-muted); }
+.page-home .app__content[hidden] { display: none; }
+.home__management {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 14px;
+}
+
+.home__management-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.home__management-card:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.home__management-card > span:last-child { color: var(--muted); font-size: 14px; }
+.home__management-card b { color: var(--accent-strong); font-variant-numeric: tabular-nums; }
 .home__credits { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--brand-control-radius); background: var(--surface); color: var(--ink); font-size: 14px; text-decoration: none; }
 .home__credits:hover { border-color: var(--accent); }
 .home__credits svg { width: 18px; height: 18px; color: var(--accent); }

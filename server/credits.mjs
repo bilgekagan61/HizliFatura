@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { pool, query } from './db.mjs';
+import { pool, query, withTransaction } from './db.mjs';
 import { firmAccess } from './firm-access.mjs';
-import { localInvoiceNumber } from './record-map.mjs';
+import { createNotification } from './notifications.mjs';
 import { httpError } from './security.mjs';
 
 export const CREDIT_PACKAGES = [
@@ -10,61 +10,84 @@ export const CREDIT_PACKAGES = [
   { code: 'yogun', name: 'Yoğun', quantity: 1000 },
 ];
 
-async function transaction(work) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await work(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
 function packageView(row) {
   return { id: row.id, code: row.paket, quantity: row.adet, status: row.durum,
     createdAt: row.olusturulma, decidedAt: row.karar_zamani, ...(row.eposta ? { email: row.eposta } : {}) };
+}
+
+export async function listPendingCreditRequests(user) {
+  if (user.roleCode !== 'sistem_yoneticisi') throw httpError(403, 'Kontör taleplerini yalnızca sistem yöneticisi görebilir.');
+  const { rows } = await query(`SELECT t.*, coalesce(k.eposta, k.kullanici_adi) AS eposta FROM kontor_paket_talebi t
+    JOIN kullanici k ON k.id = t.kullanici_id WHERE t.durum = 'bekliyor' ORDER BY t.id LIMIT 100`);
+  return { packages: CREDIT_PACKAGES, pending: rows.map(packageView) };
 }
 
 export async function getCreditAccount(user, detailed) {
   const summary = await query('SELECT coalesce(sum(miktar), 0)::bigint AS balance FROM kontor_hareket WHERE kullanici_id = $1', [user.id]);
   const balance = Number(summary.rows[0].balance);
   if (!detailed) return { balance };
-  const [requests, movements, pending] = await Promise.all([
+  const [requests, dailyUsage, pending] = await Promise.all([
     query(`SELECT * FROM kontor_paket_talebi WHERE kullanici_id = $1 ORDER BY id DESC LIMIT 20`, [user.id]),
-    query(`SELECT h.miktar, h.olusturulma, h.fatura_id, f.fatura_tarihi, f.resmi_belge_no, t.paket
-      FROM kontor_hareket h LEFT JOIN fatura f ON f.id = h.fatura_id
-      LEFT JOIN kontor_paket_talebi t ON t.id = h.paket_talebi_id
-      WHERE h.kullanici_id = $1 ORDER BY h.id DESC LIMIT 30`, [user.id]),
-    user.roleCode === 'sistem_yoneticisi' ? query(`SELECT t.*, k.eposta FROM kontor_paket_talebi t
-      JOIN kullanici k ON k.id = t.kullanici_id WHERE t.durum = 'bekliyor' ORDER BY t.id LIMIT 100`) : null,
+    query(`WITH gunler AS (
+        SELECT generate_series(
+          (now() AT TIME ZONE 'Europe/Istanbul')::date - 6,
+          (now() AT TIME ZONE 'Europe/Istanbul')::date,
+          interval '1 day'
+        )::date AS gun
+      )
+      SELECT to_char(gunler.gun, 'YYYY-MM-DD') AS gun, coalesce(-sum(h.miktar), 0)::bigint AS kullanilan
+      FROM gunler
+      LEFT JOIN kontor_hareket h ON h.kullanici_id = $1
+        AND h.miktar < 0
+        AND (h.olusturulma AT TIME ZONE 'Europe/Istanbul')::date = gunler.gun
+      GROUP BY gunler.gun ORDER BY gunler.gun DESC`, [user.id]),
+    user.roleCode === 'sistem_yoneticisi' ? listPendingCreditRequests(user) : null,
   ]);
   return { balance, packages: CREDIT_PACKAGES, requests: requests.rows.map(packageView),
-    movements: movements.rows.map((row) => ({
-      delta: row.miktar, date: row.olusturulma, documentNumber: row.resmi_belge_no, packageCode: row.paket,
-      localNumber: row.fatura_id ? localInvoiceNumber(row.fatura_id, row.fatura_tarihi) : null,
-    })),
-    ...(pending ? { pending: pending.rows.map(packageView) } : {}) };
+    dailyUsage: dailyUsage.rows.map((row) => ({ day: row.gun, used: Number(row.kullanilan) })),
+    ...(pending ? { pending: pending.pending } : {}) };
 }
 
 export async function requestCreditPackage(user, code) {
+  if (user.roleCode !== 'firma_yoneticisi') throw httpError(403, 'Kontör paketlerini yalnızca normal kullanıcılar talep edebilir.');
   const selected = CREDIT_PACKAGES.find((pack) => pack.code === code);
   if (!selected) throw httpError(400, 'Geçerli bir kontör paketi seçin.');
-  const result = await query(`INSERT INTO kontor_paket_talebi (kullanici_id, paket, adet) VALUES ($1, $2, $3)
-    ON CONFLICT (kullanici_id) WHERE durum = 'bekliyor' DO NOTHING RETURNING *`, [user.id, selected.code, selected.quantity]);
-  if (!result.rows.length) throw httpError(409, 'Onay bekleyen bir paket talebiniz var.');
-  return packageView(result.rows[0]);
+  return withTransaction(async (client) => {
+    const { rows: [request] } = await client.query(`
+      INSERT INTO kontor_paket_talebi (kullanici_id, paket, adet) VALUES ($1, $2, $3)
+      ON CONFLICT (kullanici_id) WHERE durum = 'bekliyor' DO NOTHING RETURNING *
+    `, [user.id, selected.code, selected.quantity]);
+    if (!request) throw httpError(409, 'Onay bekleyen bir paket talebiniz var.');
+
+    const { rows: [admin] } = await client.query("SELECT id FROM kullanici WHERE rol_id = 'sistem_yoneticisi'");
+    if (!admin) throw httpError(503, 'Kontör talebini değerlendirecek yönetici bulunamadı.');
+    const requester = user.name || user.email || 'Bir kullanıcı';
+    await createNotification({
+      userId: admin.id,
+      tur: 'bilgi',
+      baslik: 'Yeni kontör talebi',
+      mesaj: `${requester}, ${selected.name} paketi için ${selected.quantity} kontör talep etti.`,
+      baglanti: 'account.html#kontor-talepleri',
+    }, client);
+    if (String(admin.id) !== String(user.id)) {
+      await createNotification({
+        userId: user.id,
+        tur: 'bilgi',
+        baslik: 'Kontör talebiniz alındı',
+        mesaj: `${selected.name} paketi için ${selected.quantity} kontör talebiniz yönetici onayı bekliyor.`,
+        baglanti: 'account.html#kontorlerim',
+      }, client);
+    }
+    return packageView(request);
+  });
 }
 
 export async function decideCreditPackage(user, id, decision) {
   if (user.roleCode !== 'sistem_yoneticisi') throw httpError(403, 'Paket taleplerini yalnızca sistem yöneticisi değerlendirebilir.');
   if (!['onay', 'red'].includes(decision)) throw httpError(400, 'Geçerli bir karar seçin.');
-  const status = decision === 'onay' ? 'onaylandi' : 'reddedildi';
-  return transaction(async (client) => {
+  const approved = decision === 'onay';
+  const status = approved ? 'onaylandi' : 'reddedildi';
+  return withTransaction(async (client) => {
     const result = await client.query(`UPDATE kontor_paket_talebi SET durum = $2, karar_veren = $3, karar_zamani = now()
       WHERE id = $1 AND durum = 'bekliyor' RETURNING *`, [id, status, user.id]);
     const row = result.rows[0];
@@ -73,8 +96,16 @@ export async function decideCreditPackage(user, id, decision) {
       if (existing.rows[0]?.durum === status) return packageView(existing.rows[0]);
       throw httpError(409, 'Bu talep artık beklemede değil.');
     }
-    if (decision === 'onay') await client.query(`INSERT INTO kontor_hareket (kullanici_id, miktar, paket_talebi_id)
+    if (approved) await client.query(`INSERT INTO kontor_hareket (kullanici_id, miktar, paket_talebi_id)
       VALUES ($1, $2, $3)`, [row.kullanici_id, row.adet, row.id]);
+    const packageName = CREDIT_PACKAGES.find(({ code }) => code === row.paket)?.name || row.paket;
+    await createNotification({
+      userId: row.kullanici_id,
+      tur: approved ? 'basari' : 'uyari',
+      baslik: approved ? 'Kontör talebiniz onaylandı' : 'Kontör talebiniz reddedildi',
+      mesaj: approved ? `${packageName} paketinden ${row.adet} kontör hesabınıza eklendi.` : `${packageName} paketi için ${row.adet} kontör talebiniz reddedildi.`,
+      baglanti: 'account.html#kontorlerim',
+    }, client);
     return packageView(row);
   });
 }
@@ -100,7 +131,7 @@ async function lockCreditAccount(client, userId) {
 
 export async function reserveGibCredit(userId, invoiceId, firmId) {
   const key = randomUUID();
-  return transaction(async (client) => {
+  return withTransaction(async (client) => {
     await lockCreditAccount(client, userId);
     if (await availableCredits(client, userId) < 1) throw insufficientCredits(1);
     const saved = await client.query(`INSERT INTO kontor_rezervasyon (fatura_id, kullanici_id, anahtar, bitis)

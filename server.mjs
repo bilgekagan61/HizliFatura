@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
-import { ensureProfileColumn, seedBootstrapUsers } from "./server/accounts.mjs";
+import { ensureProfileColumn, initializeAccounts } from "./server/accounts.mjs";
 import { handleApi } from "./server/api.mjs";
 import { pool } from "./server/db.mjs";
 import { securityHeaders, sendJson } from "./server/http.mjs";
@@ -102,10 +102,10 @@ server.requestTimeout = 30_000;
 server.headersTimeout = 10_000;
 
 await pool.query("SELECT 1");
-const seeded = await seedBootstrapUsers();
-if (seeded) console.log("İlk yönetici hesapları oluşturuldu.");
-await ensureProfileColumn();
 await ensureAppSchema();
+const seeded = await initializeAccounts();
+if (seeded) console.log("Sistem yöneticisi hesabı oluşturuldu.");
+await ensureProfileColumn();
 
 server.listen(port, host, () => {
   console.log(`HızlıFatura http://${host}:${port} adresinde çalışıyor.`);

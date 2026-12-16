@@ -36,6 +36,9 @@ test('HTTP API security flow', async (t) => {
     if (sql.includes('WHERE kullanici.id = $1')) return { rows: [{ ...actor, id: String(params[0]) }] };
     if (sql.includes('WHERE lower(kullanici.eposta)')) return { rows: [{ ...actor, parola_ozeti: adminHash }] };
     if (sql.startsWith('SELECT parola_ozeti')) return { rows: [{ parola_ozeti: adminHash }] };
+    if (sql.includes('FROM yedek_kaydi')) return { rows: [{ durum: 'basarili' }] };
+    if (sql.includes('FROM bildirim')) return { rows: [] };
+    if (sql.includes('JOIN kullanici k ON k.id = t.kullanici_id')) return { rows: [{ id: '17', durum: 'bekliyor', eposta: 'user@example.test' }] };
     if (sql.includes('WHERE lower(eposta)')) {
       resetDigest = params[1];
       return { rows: [{ id: '2' }] };
@@ -64,6 +67,10 @@ test('HTTP API security flow', async (t) => {
       ['/api/faturalar/17', 'GET, PUT, DELETE'],
       ['/api/faturalar/9223372036854775807', 'GET, PUT, DELETE'],
       ['/api/bildirimler/3/okundu', 'PATCH'],
+      ['/api/destek-talepleri', 'GET, POST'],
+      ['/api/destek-talepleri/3', 'GET'],
+      ['/api/destek-talepleri/3/yanit', 'POST'],
+      ['/api/yonetim/ozet', 'GET'],
       ['/api/gib/drafts', 'POST'],
     ]) {
       const response = await fetch(base + path, { method: 'OPTIONS', headers: { Cookie: `hf_session=${session.token}` } });
@@ -135,6 +142,43 @@ test('HTTP API security flow', async (t) => {
     assert.equal((await post('/api/kullanicilar/sifre-sifirlama', {}, { Cookie: `hf_session=${session.token}` })).status, 403);
     actor = { ...actor, rol_id: 'sistem_yoneticisi' };
   });
+  await t.test('normal kullanıcı yönetici işlemlerine ve yedek durumuna erişemez', async () => {
+    const session = createSession({ id: '1' }, false);
+    const auth = { Cookie: `hf_session=${session.token}` };
+    actor = { ...actor, rol_id: 'firma_yoneticisi' };
+    try {
+      for (const path of ['/api/yedek', '/api/kullanicilar', '/api/yonetim/basvurular', '/api/kontor/talepler', '/api/yonetim/ozet']) {
+        assert.equal((await fetch(base + path, { headers: auth })).status, 403, path);
+      }
+      for (const path of ['/api/yedek', '/api/kullanicilar', '/api/yonetim/basvurular/1/davet', '/api/kontor/talepler/1/karar', '/api/destek-talepleri/1/yanit']) {
+        assert.equal((await post(path, { decision: 'onay' }, auth)).status, 403, path);
+      }
+    } finally {
+      actor = { ...actor, rol_id: 'sistem_yoneticisi' };
+    }
+    const result = await fetch(base + '/api/yedek', { headers: auth });
+    assert.equal(result.status, 200);
+    assert.equal((await result.json()).backup.status, 'basarili');
+    const pending = await fetch(base + '/api/kontor/talepler', { headers: auth });
+    assert.equal(pending.status, 200);
+    assert.deepEqual((await pending.json()).pending.map(({ id }) => id), ['17']);
+  });
+
+  await t.test('sistem yöneticisi firma ve fatura işlemlerine erişemez', async () => {
+    const session = createSession({ id: 'admin-management' }, false);
+    const auth = { Cookie: `hf_session=${session.token}` };
+    for (const path of ['/api/firmalar', '/api/faturalar', '/api/faturalar/17', '/api/faturalar/ozet', '/api/faturalar/toplu-kontrol', '/api/istatistik']) {
+      assert.equal((await fetch(base + path, { headers: auth })).status, 403, path);
+    }
+    for (const path of ['/api/firmalar', '/api/faturalar', '/api/gib/drafts', '/api/gib/issuance-check', '/api/kontor/talepler']) {
+      assert.equal((await post(path, {}, auth)).status, 403, path);
+    }
+    for (const [method, path] of [['PUT', '/api/firmalar/2/alanlar'], ['PUT', '/api/faturalar/17'], ['DELETE', '/api/faturalar/17']]) {
+      const response = await fetch(base + path, { method, headers: { ...headers, ...auth }, body: '{}' });
+      assert.equal(response.status, 403, path);
+    }
+    assert.equal((await fetch(base + '/api/gib/status', { headers: auth })).status, 200);
+  });
   await t.test('administrator reauthenticates and issues a usable single-use link', async () => {
     const session = createSession({ id: '1' }, false);
     const cookie = { Cookie: `hf_session=${session.token}` };
@@ -165,6 +209,17 @@ test('HTTP API security flow', async (t) => {
     assert.ok(!JSON.stringify(payload).includes(own.token));
     const others = await fetch(base + '/api/hesap/oturumlar', { headers: { Cookie: `hf_session=${other.token}` } });
     assert.equal((await others.json()).sessions[0].ipAddress, '192.0.2.91');
+  });
+
+  await t.test('arka planda bildirim okumak oturumun boşta kalma süresini uzatmaz', async (t) => {
+    let timestamp = Date.now();
+    t.mock.method(Date, 'now', () => timestamp);
+    const { token } = createSession({ id: 'passive-notifications' }, true);
+    const headers = { Cookie: `hf_session=${token}` };
+    timestamp += 29 * 60_000;
+    assert.equal((await fetch(base + '/api/bildirimler?arkaPlan=1', { headers })).status, 200);
+    timestamp += 60_000;
+    assert.equal((await fetch(base + '/api/bildirimler?arkaPlan=1', { headers })).status, 401);
   });
 
   await t.test('login records browser metadata and logout removes that session', async () => {

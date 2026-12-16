@@ -36,7 +36,8 @@ try {
   const { rows: users } = await db.query(`INSERT INTO kullanici
     (kullanici_adi, eposta, parola_ozeti, rol_id) VALUES
     ('crud-a', 'crud-a@example.invalid', $1, 'firma_yoneticisi'),
-    ('crud-b', 'crud-b@example.invalid', $1, 'sistem_yoneticisi') RETURNING id, rol_id`, [password]);
+    ('crud-b', 'crud-b@example.invalid', $1, 'firma_yoneticisi'),
+    ('crud-admin', 'crud-admin@example.invalid', $1, 'sistem_yoneticisi') RETURNING id, kullanici_adi`, [password]);
   const query = db.query.bind(db);
   pool.query = query;
   pool.connect = async () => ({ query, release() {} });
@@ -59,14 +60,22 @@ try {
       return { status: response.status, data: await response.json() };
     };
   });
-  const ownerIndex = users.findIndex(user => user.rol_id === 'firma_yoneticisi');
+  const ownerIndex = users.findIndex(user => user.kullanici_adi === 'crud-a');
   const a = actors[ownerIndex];
-  const b = actors[users.findIndex(user => user.rol_id === 'sistem_yoneticisi')];
+  const b = actors[users.findIndex(user => user.kullanici_adi === 'crud-b')];
+  const admin = actors[users.findIndex(user => user.kullanici_adi === 'crud-admin')];
   await check('current_roles', async () => {
     assert.equal((await a('/api/oturum')).data.user.roleCode, 'firma_yoneticisi');
-    assert.equal((await b('/api/oturum')).data.user.roleCode, 'sistem_yoneticisi');
+    assert.equal((await b('/api/oturum')).data.user.roleCode, 'firma_yoneticisi');
+    assert.equal((await admin('/api/oturum')).data.user.roleCode, 'sistem_yoneticisi');
     assert.equal((await a('/api/kullanicilar')).status, 403);
-    assert.equal((await b('/api/kullanicilar')).status, 200);
+    assert.equal((await admin('/api/kullanicilar')).status, 200);
+  });
+  await check('admin_invoice_operations_blocked', async () => {
+    assert.equal((await admin('/api/firmalar')).status, 403);
+    assert.equal((await admin('/api/faturalar')).status, 403);
+    assert.equal((await admin('/api/faturalar', 'POST', { invoices: [] })).status, 403);
+    assert.equal((await admin('/api/gib/drafts', 'POST', {})).status, 403);
   });
   const firmInput = { name: 'CRUD Test', title: 'CRUD Test Firma', vkn: '0000000001', taxOffice: 'Test', address: 'Test adresi' };
   const createdFirm = await a('/api/firmalar', 'POST', firmInput);

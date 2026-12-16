@@ -19,6 +19,24 @@
   border-right: 1px solid var(--line);
 }
 
+.account-menu__group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-menu__label {
+  padding: 8px 12px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.account-menu__group[hidden],
+.account-menu__label[hidden] { display: none; }
+
 .account-menu__item {
   width: 100%;
   justify-content: flex-start;
@@ -89,6 +107,48 @@
 .account-system dd { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
 .account-system dd[data-state="ok"] { color: var(--ok); }
 .account-system dd[data-state="error"] { color: var(--danger); }
+
+.account-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.account-overview__item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  justify-items: start;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 16px;
+  background: var(--surface-hover);
+  text-align: left;
+}
+
+.account-overview__item svg { width: 20px; height: 20px; color: var(--accent-strong); }
+.account-overview__item strong { grid-column: 2; font-size: 24px; color: var(--accent-strong); }
+
+.account-disclosure {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-hover);
+}
+
+.account-disclosure summary { cursor: pointer; font-weight: 700; overflow-wrap: anywhere; }
+.account-support__filter { display: inline-grid; gap: 4px; margin-top: 12px; }
+.account-support__list { padding: 0; list-style: none; }
+.account-support__ticket summary .chip { margin-inline-start: 8px; white-space: nowrap; }
+.account-support__body { display: grid; gap: 10px; margin-top: 12px; }
+.account-support__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.account-support__body p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.account-support__answer { padding: 10px 12px; border-inline-start: 3px solid var(--accent); background: var(--surface); }
+.account-support__answer p { margin-top: 4px; }
+.account-support textarea { min-height: 100px; resize: vertical; }
 
 .account-form {
   display: grid;
@@ -355,6 +415,16 @@ html.is-density-tight .account-form {
 
   .account-menu__item {
     width: auto;
+  }
+
+  .account-menu__group {
+    flex: 0 0 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .account-menu__label {
+    flex: 0 0 100%;
   }
 
   .account-body {
