@@ -1,3 +1,4 @@
+// Firma bazlı istatistikleri sunucudan alır ve grafiklere dönüştürür.
 import { api, escapeHtml, formatMoney, loadFirms, requireSession } from "./common.js";
 import { statisticsDateError, statisticsToday } from "./statistics-dates.js";
 
@@ -41,6 +42,7 @@ function setStatisticsState(state, message = "") {
   }
 }
 
+// Bir firmanın fatura durum dağılımını daire grafiği için hazırlar.
 function firmChart(firm) {
   const byStatus = new Map(firm.statuses.map((status) => [status.code, status]));
   const segments = statuses.flatMap((status) => {
@@ -81,6 +83,7 @@ function renderStatistics(payload) {
   setStatisticsState("ready");
 }
 
+// Seçilen tarih ve firma filtrelerine uygun istatistikleri sunucudan alır.
 async function loadStatistics() {
   const current = ++requestId;
   setStatisticsState("loading", "İstatistikler yükleniyor…");

@@ -1,3 +1,4 @@
+// HTTP yöntemleri, oturum, yetki ve hatalı API isteklerine verilen yanıtları sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -71,6 +72,7 @@ test('HTTP API security flow', async (t) => {
       ['/api/destek-talepleri/3', 'GET'],
       ['/api/destek-talepleri/3/yanit', 'POST'],
       ['/api/yonetim/ozet', 'GET'],
+      ['/api/kontor/gecmis', 'GET'],
       ['/api/gib/drafts', 'POST'],
     ]) {
       const response = await fetch(base + path, { method: 'OPTIONS', headers: { Cookie: `hf_session=${session.token}` } });
@@ -147,7 +149,7 @@ test('HTTP API security flow', async (t) => {
     const auth = { Cookie: `hf_session=${session.token}` };
     actor = { ...actor, rol_id: 'firma_yoneticisi' };
     try {
-      for (const path of ['/api/yedek', '/api/kullanicilar', '/api/yonetim/basvurular', '/api/kontor/talepler', '/api/yonetim/ozet']) {
+      for (const path of ['/api/yedek', '/api/kullanicilar', '/api/yonetim/basvurular', '/api/kontor/talepler', '/api/kontor/gecmis', '/api/yonetim/ozet']) {
         assert.equal((await fetch(base + path, { headers: auth })).status, 403, path);
       }
       for (const path of ['/api/yedek', '/api/kullanicilar', '/api/yonetim/basvurular/1/davet', '/api/kontor/talepler/1/karar', '/api/destek-talepleri/1/yanit']) {
@@ -198,7 +200,7 @@ test('HTTP API security flow', async (t) => {
     assert.equal((await fetch(base + '/api/hesap/oturumlar')).status, 401);
     const own = createSession({ id: '90' }, false, { ipAddress: '192.0.2.90' });
     const other = createSession({ id: '91' }, false, { ipAddress: '192.0.2.91' });
-    // A query parameter cannot change which user's sessions are returned.
+    // Sorgu parametresi ile başka bir kullanıcının oturumları getirilememelidir.
     const response = await fetch(base + '/api/hesap/oturumlar?userId=91', { headers: { Cookie: `hf_session=${own.token}` } });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');

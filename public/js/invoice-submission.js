@@ -1,3 +1,4 @@
+// Fatura kaydetme sırasında tekrarlanan istekleri ve sunucudan gelen kayıt sonucunu yönetir.
 const unconfirmed = 'Fatura kaydı doğrulanamadı. Tekrar kaydetmeden önce Faturalar ekranını kontrol edin.';
 
 function hasInvoiceId(invoice) {
@@ -13,7 +14,7 @@ export function confirmedInvoices(result, records) {
   return saved;
 }
 
-// Keep one request in flight and reuse a draft's request key after a failed POST.
+// Aynı anda tek kayıt isteği gönder ve başarısız POST sonrasında taslağın istek anahtarını koru.
 export function createInvoiceSubmission({ request, makeRecord }) {
   let running = false;
   let pending = null;

@@ -1,3 +1,4 @@
+// Uygulama açılışında ihtiyaç duyulan şema güncellemelerini ve varsayılan alanları hazırlar.
 import { query } from "./db.mjs";
 
 const DEFAULT_ROWS = [
@@ -8,6 +9,7 @@ const DEFAULT_ROWS = [
   ["satis_kanali", false, false],
 ];
 
+// Mevcut kurulumlarda gereken tablo ve sütun değişikliklerini uygular.
 export async function ensureAppSchema() {
   await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS portal_detay jsonb");
   await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS fatura_notu text");
@@ -150,6 +152,7 @@ export async function ensureAppSchema() {
   await query(`CREATE INDEX IF NOT EXISTS destek_talebi_acik_idx ON destek_talebi (id DESC) WHERE yanit_zamani IS NULL`);
 }
 
+// Firmaların başlangıç fatura alanlarını ortak kurallara göre oluşturur.
 export async function seedDefaultFields(client = null, firmId = null) {
   const runner = client ? client.query.bind(client) : query;
   await runner(`

@@ -80,7 +80,7 @@ Windows'ta kurulumdan sonra [HizliFatura.bat](HizliFatura.bat) dosyasına çift 
 
 ### İlk giriş
 
-`kullanici` tablosu boşsa ilk açılışta tek bir sistem yöneticisi oluşturulur. E-posta adresi `APP_BOOTSTRAP_ADMIN_EMAIL`, ilk parola `APP_BOOTSTRAP_PASSWORD` değerinden alınır. Yerel kurulumda varsayılan adres `bilge@hizlifatura.local` olur. Giriş httpOnly çerezle sunucuda doğrulanır. Sistem yöneticisi kullanıcı hesaplarını, destek ve kontör taleplerini, başvuruları ve yedeklemeyi yönetir. Davetle veya yönetici panelinden açılan normal kullanıcılar bağlı oldukları firmalarda fatura işlemlerini yürütür.
+`kullanici` tablosu boşsa ilk açılışta tek bir sistem yöneticisi oluşturulur. E-posta adresi `APP_BOOTSTRAP_ADMIN_EMAIL`, ilk parola `APP_BOOTSTRAP_PASSWORD` değerinden alınır. Yerel kurulumda varsayılan adres `bilge@hizlifatura.local` olur. Giriş httpOnly çerezle sunucuda doğrulanır. Sistem yöneticisi kullanıcı hesaplarını, destek ve kontör taleplerini, başvuruları yönetir ve sistem durumunu izler. Davetle veya yönetici panelinden açılan normal kullanıcılar bağlı oldukları firmalarda fatura işlemlerini yürütür.
 
 Önceki sürümden birden fazla yönetici kaldıysa `APP_BOOTSTRAP_ADMIN_EMAIL` ayarına yönetici olarak kalacak mevcut hesabın adresini yazın. Uygulama açılışta diğer yönetici hesaplarını normal kullanıcıya dönüştürür. Firma bağlantıları ve kayıtlar hesaplarında kalır.
 
@@ -141,6 +141,7 @@ Her iki GİB işleminde de `firmKey`, `userCode`, `password` ve `invoiceIds` gö
 | PATCH | `/api/bildirimler/:id/okundu` | Tek bildirimi okundu olarak işaretler. |
 | POST | `/api/bildirimler/okundu` | Tüm bildirimleri okundu olarak işaretler. |
 | GET | `/api/kontor` | Bakiyeyi gösterir. Ayrıntılar için `detay=1` kullanılır. |
+| GET | `/api/kontor/gecmis` | Yönetici kontör yükleme, kullanım ve reddedilen talepleri listeler. `kullaniciId`, `tur`, `baslangic`, `bitis`, `limit` ve `onceki` parametreleri kullanılabilir. `tur=paket` sonuçlanmış paket taleplerini getirir. |
 | POST | `/api/kontor/talepler` | `packageCode` ile paket talebi açar (201). |
 | POST | `/api/kontor/talepler/:id/karar` | Sistem yöneticisi `decision` alanında `onay` veya `red` gönderir. |
 | GET, POST | `/api/yedek` | Son yedek bilgisini getirir. Sistem yöneticisi POST ile yedek alır. |

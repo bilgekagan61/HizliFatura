@@ -1,3 +1,4 @@
+// Veritabanı yedeklerini oluşturur ve yedekleme sonucunu kayıt altına alır.
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -52,6 +53,7 @@ async function createBackupNotification(user, tur, baslik, mesaj) {
   }
 }
 
+// pg_dump aracını çalıştırarak yedek dosyasına veritabanı çıktısı yazar.
 function runDump(filePath) {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) return Promise.reject(new Error("Yedek alınamadı."));
@@ -74,6 +76,7 @@ function runDump(filePath) {
   });
 }
 
+// Yedekleme kaydını başlatır, sonucu ve kullanıcı bildirimini günceller.
 export async function createBackup(user) {
   if (user?.roleCode !== "sistem_yoneticisi") {
     throw httpError(403, "Yedek almak yalnız sistem yöneticisine açıktır.");

@@ -1,3 +1,4 @@
+// HTTP adreslerini ve yöntemlerini eşleştirir, yetki ve veri kontrollerini uygular.
 import { gibStatus, handleGibDrafts, handleGibIssuanceCheck } from './gib-api.mjs';
 import { emailError } from "../public/js/account-validation.js";
 import { query } from './db.mjs';
@@ -24,7 +25,7 @@ import {
   userFromToken,
 } from "./accounts.mjs";
 import { createBackup, latestBackup } from "./backup.mjs";
-import { decideCreditPackage, getCreditAccount, listPendingCreditRequests, requestCreditPackage } from './credits.mjs';
+import { decideCreditPackage, getCreditAccount, listCreditHistory, listPendingCreditRequests, requestCreditPackage } from './credits.mjs';
 import { saveFirmFields } from "./fields.mjs";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "./notifications.mjs";
 import {
@@ -63,6 +64,7 @@ async function currentUser(request, options) {
   return userFromToken(readCookie(request, "hf_session"), options);
 }
 
+// Oturumu bulunmayan istekleri 401 yanıtıyla durdurur.
 async function requireUser(request, response, options) {
   const user = await currentUser(request, options);
   if (!user) {
@@ -72,12 +74,14 @@ async function requireUser(request, response, options) {
   return user;
 }
 
+// Fatura ve firma işlemlerinde normal kullanıcı rolü zorunludur.
 function requireInvoiceOperator(user, response) {
   if (canOperateInvoices(user)) return true;
   sendJson(response, 403, { error: "Firma ve fatura işlemleri normal kullanıcı hesabına açıktır." });
   return false;
 }
 
+// API isteklerini yol ve HTTP yöntemine göre işler, uygun durum kodunu döndürür.
 export async function handleApi(request, response, url) {
   if (!url.pathname.startsWith("/api/")) return false;
   try {
@@ -87,7 +91,7 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
-  // Collect supported methods from the same checks used to dispatch each route.
+  // Desteklenen HTTP yöntemlerini, yolları eşleştiren aynı kontrollerden topla.
   const allowed = new Set();
   function matches(pathMatches, method) {
     if (!pathMatches) return false;
@@ -115,6 +119,7 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
+  // Giriş isteğinde kimlik bilgileri ve deneme sınırı kontrol edilir.
   if (matches(url.pathname === "/api/oturum", "POST")) {
     if (!allowLoginFromAddress(request.socket.remoteAddress || 'local')) {
       sendJson(response, 429, { error: 'Çok fazla giriş denemesi yapıldı. Birkaç dakika sonra tekrar deneyin.' });
@@ -133,7 +138,7 @@ export async function handleApi(request, response, url) {
         sendJson(response, 429, { error: "Çok fazla giriş denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
         return true;
       }
-      // Existing API clients can also sign in with a username.
+      // Mevcut API istemcileri kullanıcı adıyla da giriş yapabilir.
       const invalidEmail = email.includes("@") && emailError(email);
       if (invalidEmail || !email || email.length > 254 || password.length < 8 || password.length > 1024) {
         sendJson(response, 400, { error: invalidEmail || "E-posta ve 8 ile 1024 karakter arasında parola girin." });
@@ -228,6 +233,7 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
+  // Yönetim özeti sistem yöneticisine bekleyen işlemlerin sayılarını döndürür.
   if (matches(url.pathname === '/api/yonetim/ozet', 'GET')) {
     if (user.roleCode !== 'sistem_yoneticisi') {
       sendJson(response, 403, { error: 'Yönetim paneli yalnızca sistem yöneticisine açıktır.' });
@@ -313,7 +319,17 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
+  if (matches(url.pathname === '/api/kontor/gecmis', 'GET')) {
+    try {
+      sendJson(response, 200, await listCreditHistory(user, url.searchParams));
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.statusCode ? error.message : 'Kontör geçmişi alınamadı.' });
+    }
+    return true;
+  }
+
   const creditDecision = url.pathname.match(/^\/api\/kontor\/talepler\/([1-9]\d{0,17})\/karar$/);
+  // Paket talebi açma ile yöneticinin onay veya ret kararı aynı kaynak altında işlenir.
   if (matches(url.pathname === '/api/kontor/talepler' || creditDecision, 'POST')) {
     try {
       const body = await readJson(request, { maxBytes: 1024 });
@@ -499,6 +515,7 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
+  // Firma CRUD yolları yalnızca yetkili kullanıcının firma kayıtlarını işler.
   if (matches(url.pathname === "/api/firmalar", "GET")) {
     if (!requireInvoiceOperator(user, response)) return true;
     sendJson(response, 200, { firms: await listFirms(user, url) });
@@ -571,6 +588,7 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
+  // Manuel fatura ve toplu kesim taslakları aynı kayıt yolundan sunucuya ulaşır.
   if (matches(url.pathname === "/api/faturalar", "POST")) {
     if (!requireInvoiceOperator(user, response)) return true;
     try {
@@ -615,6 +633,7 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
+  // Yerel taslakları Portal üzerinde oluşturma isteğini GİB işlem modülüne iletir.
   if (matches(url.pathname === "/api/gib/drafts", "POST")) {
     if (!requireInvoiceOperator(user, response)) return true;
     await handleGibDrafts(request, response, user);

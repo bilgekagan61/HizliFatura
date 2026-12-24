@@ -1,3 +1,4 @@
+// Kullanıcı destek taleplerini ve sistem yöneticisinin verdiği yanıtları yönetir.
 import { query, withTransaction } from './db.mjs';
 import { createNotification } from './notifications.mjs';
 import { httpError } from './security.mjs';
@@ -29,6 +30,7 @@ function description(value, minimum, field) {
   return text;
 }
 
+// Yöneticiye talep listesini, normal kullanıcıya kendi taleplerini getirir.
 export async function listSupportTickets(user, filters) {
   const before = filters.get('onceki');
   const status = filters.get('durum') || '';
@@ -58,6 +60,7 @@ export async function getSupportTicket(user, id) {
   return ticketView(ticket);
 }
 
+// Konu ve açıklamayı doğrulayıp destek talebini kaydeder.
 export async function createSupportTicket(user, input) {
   if (user.roleCode !== 'firma_yoneticisi') throw httpError(403, 'Bu ekrandan normal kullanıcı hesapları destek talebi açabilir.');
   const subject = typeof input.subject === 'string' ? input.subject.trim().replace(/\s+/g, ' ') : '';
@@ -93,6 +96,7 @@ export async function createSupportTicket(user, input) {
   });
 }
 
+// Yönetici yanıtını kaydeder ve talep sahibine bildirim gönderir.
 export async function answerSupportTicket(user, id, input) {
   if (user.roleCode !== 'sistem_yoneticisi') throw httpError(403, 'Destek talebini yalnızca yönetici yanıtlayabilir.');
   const answer = description(input.answer, 2, 'Yanıt');

@@ -1,3 +1,4 @@
+// İlk girişte kullanıcıya uygulama ekranlarını adım adım tanıtır.
 const steps = [
   {
     id: 'hosgeldiniz', page: 'home.html', target: '.home__lead',

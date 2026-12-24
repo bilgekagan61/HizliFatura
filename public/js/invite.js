@@ -1,3 +1,4 @@
+// Davet bağlantısını doğrular ve yeni kullanıcının parola belirlemesini sağlar.
 import { newPasswordError } from './account-validation.js';
 import { api } from './common.js';
 

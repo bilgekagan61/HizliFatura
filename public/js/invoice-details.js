@@ -1,3 +1,4 @@
+// Fatura notları, mal veya hizmet satırları, KDV toplamları ve Portal alanlarını işler.
 export function invoiceEditRestriction(status) {
   return status === 'Hazır' || status === 'Kontrol'
     ? ''
@@ -35,6 +36,7 @@ export function readInvoiceNote(value) {
   return { ...references, note: lines.join('\n').trim() };
 }
 
+// Fatura notunu ilgili ek bilgilerle birlikte görüntülenecek metne dönüştürür.
 export function invoiceNote(invoice) {
   const saved = readInvoiceNote(invoice.note ?? invoice.portalDetails?.note);
   const plate = String(invoice.plate || saved.plate).trim();
@@ -50,6 +52,7 @@ export function roundAmount(value) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+// Hizmet satırının miktar, fiyat, iskonto, KDV ve toplam değerlerini hesaplar.
 export function calculateInvoiceLine(line) {
   if (typeof line.grossInput === 'number') {
     const gross = roundAmount(line.grossInput);
@@ -64,6 +67,7 @@ export function calculateInvoiceLine(line) {
   return { lineAmount, discountAmount, net, vat, gross: roundAmount(net + vat) };
 }
 
+// Tüm mal ve hizmet satırlarının tutarlarını fatura toplamında birleştirir.
 export function totalsFromLines(lines) {
   const totals = { lineAmount: 0, discountAmount: 0, net: 0, vat: 0, gross: 0 };
   for (const line of lines) {
@@ -101,6 +105,7 @@ function isoDate(value) {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+// Portal için gereken tarih, döviz, alıcı ve hizmet satırı bilgilerini doğrular.
 export function validatePortalDetails(input) {
   const issues = [];
   const issue = (field, message) => issues.push({ field, message });

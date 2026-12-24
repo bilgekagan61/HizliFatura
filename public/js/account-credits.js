@@ -1,10 +1,110 @@
+// Normal kullanıcının kontör talepleri ile yöneticinin onay ekranını bağlar.
 import { api, escapeHtml } from './common.js';
 
 const quantity = new Intl.NumberFormat('tr-TR');
 const statusLabel = { bekliyor: 'Onay bekliyor', onaylandi: 'Onaylandı', reddedildi: 'Reddedildi' };
-const dateFormat = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
+const dateFormat = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Istanbul' });
 const usageDateFormat = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
 const empty = (message) => `<li class="u-muted">${message}</li>`;
+
+// Yönetici geçmişini kullanıcı ve işlem türüne göre sunucudan sayfalı olarak yükler.
+function bindCreditHistory(section) {
+  const userFilter = section.querySelector('#creditHistoryUser');
+  const typeFilter = section.querySelector('#creditHistoryType');
+  const startFilter = section.querySelector('#creditHistoryStart');
+  const endFilter = section.querySelector('#creditHistoryEnd');
+  const clearFilters = section.querySelector('#creditHistoryClear');
+  const status = section.querySelector('#creditHistoryStatus');
+  const table = section.querySelector('#creditHistoryTable');
+  const rows = section.querySelector('#creditHistoryRows');
+  const more = section.querySelector('#creditHistoryMore');
+  const labels = { yukleme: 'Yüklendi', red: 'Reddedildi' };
+  const chips = { yukleme: 'chip--ok', red: 'chip--danger' };
+  let nextBefore = null;
+  let requestNumber = 0;
+
+  async function loadUsers() {
+    const { users } = await api('/api/kullanicilar');
+    const selected = userFilter.value;
+    userFilter.replaceChildren(new Option('Tüm kullanıcılar', ''));
+    for (const user of [...users].sort((a, b) => a.name.localeCompare(b.name, 'tr'))) {
+      const label = user.email && user.email !== user.name ? `${user.name} (${user.email})` : user.name;
+      userFilter.add(new Option(label, user.id));
+    }
+    userFilter.value = selected;
+    if (userFilter.selectedIndex < 0) userFilter.value = '';
+  }
+
+  function rowMarkup(entry, packageNames) {
+    const packageName = packageNames.get(entry.packageCode) || entry.packageCode || 'Kontör paketi';
+    const detail = entry.type === 'red' ? `${packageName} · ${quantity.format(entry.requestedQuantity)} kontör talebi`
+        : `${packageName} paketi`;
+    const amount = entry.amount > 0 ? `+${quantity.format(entry.amount)}` : '—';
+    const amountClass = entry.amount > 0 ? 'credit-history__amount--positive' : '';
+    return `<tr>
+      <td>${dateFormat.format(new Date(entry.createdAt))}</td>
+      <td><strong>${escapeHtml(entry.name)}</strong>${entry.email && entry.email !== entry.name ? `<small>${escapeHtml(entry.email)}</small>` : ''}</td>
+      <td><span class="chip ${chips[entry.type] || ''}">${labels[entry.type] || ''}</span></td>
+      <td>${escapeHtml(detail)}</td>
+      <td class="credit-history__amount ${amountClass}">${amount}</td>
+    </tr>`;
+  }
+
+  async function load({ append = false, packages = [] } = {}) {
+    const current = ++requestNumber;
+    const before = append ? nextBefore : null;
+    const params = new URLSearchParams();
+    if (userFilter.value) params.set('kullaniciId', userFilter.value);
+    params.set('tur', typeFilter.value || 'paket');
+    if (startFilter.value) params.set('baslangic', startFilter.value);
+    if (endFilter.value) params.set('bitis', endFilter.value);
+    if (before) params.set('onceki', before);
+    if (!append) {
+      rows.replaceChildren();
+      table.hidden = true;
+      nextBefore = null;
+    }
+    more.hidden = true;
+    if (startFilter.value && endFilter.value && startFilter.value > endFilter.value) {
+      status.textContent = 'Başlangıç tarihi bitiş tarihinden sonra olamaz.';
+      return;
+    }
+    status.textContent = 'Kontör geçmişi yükleniyor…';
+    try {
+      const history = await api(`/api/kontor/gecmis?${params}`);
+      if (current !== requestNumber) return;
+      const packageNames = new Map(packages.map((pack) => [pack.code, pack.name]));
+      rows.insertAdjacentHTML('beforeend', history.entries.map((entry) => rowMarkup(entry, packageNames)).join(''));
+      nextBefore = history.nextBefore;
+      table.hidden = !rows.children.length;
+      more.hidden = !nextBefore;
+      status.textContent = rows.children.length ? '' : 'Filtreye uygun geçmiş kontör işlemi yok.';
+    } catch (error) {
+      if (current !== requestNumber) return;
+      status.textContent = error.message || 'Kontör geçmişi alınamadı.';
+      more.hidden = !nextBefore;
+    }
+  }
+
+  let packages = [];
+  const filters = [userFilter, typeFilter, startFilter, endFilter];
+  filters.forEach((filter) => filter.addEventListener('change', () => { void load({ packages }); }));
+  clearFilters.addEventListener('click', () => {
+    filters.forEach((filter) => { filter.value = ''; });
+    void load({ packages });
+  });
+  more.addEventListener('click', () => { if (nextBefore && !more.hidden) void load({ append: true, packages }); });
+  return async (availablePackages) => {
+    packages = availablePackages;
+    try {
+      await loadUsers();
+    } catch (error) {
+      status.textContent = error.message || 'Kullanıcı listesi alınamadı.';
+      return;
+    }
+    await load({ packages });
+  };
+}
 
 export function bindCreditSection(isAdmin) {
   const section = document.querySelector(isAdmin ? '#kontor-talepleri' : '#kontorlerim');
@@ -15,6 +115,7 @@ export function bindCreditSection(isAdmin) {
   const requests = section.querySelector('#creditRequests');
   const movements = section.querySelector('#creditMovements');
   const pending = section.querySelector('#creditPending');
+  const loadHistory = isAdmin ? bindCreditHistory(section) : null;
   let account;
   let busy = false;
 
@@ -57,6 +158,7 @@ export function bindCreditSection(isAdmin) {
   async function load() {
     account = await api(isAdmin ? '/api/kontor/talepler' : '/api/kontor?detay=1');
     render();
+    if (loadHistory) await loadHistory(account.packages);
   }
 
   section.addEventListener('click', async (event) => {

@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Hesap, destek, kontör ve yöneticiye özel yönetim bölümleri. -->
 <html lang="tr">
   <head>
     <meta charset="utf-8" />
@@ -67,15 +68,6 @@
                 <div class="app__content">
           <div class="account-card">
             <nav class="account-menu" aria-label="Hesap bölümleri">
-              <div class="account-menu__group" id="accountAdminMenu" hidden>
-                <p class="account-menu__label">Yönetim</p>
-                <button class="account-menu__item" type="button" data-section="overview"><i data-lucide="layout-dashboard"></i><span>Genel Bakış</span></button>
-                <button class="account-menu__item" type="button" data-section="support"><i data-lucide="life-buoy"></i><span>Destek Talepleri</span></button>
-                <button class="account-menu__item" type="button" data-section="creditRequests"><i data-lucide="clipboard-list"></i><span>Kontör Talepleri</span></button>
-                <button class="account-menu__item" type="button" data-section="pilot"><i data-lucide="user-plus"></i><span>Başvurular ve Davetler</span></button>
-                <button class="account-menu__item" type="button" data-section="users"><i data-lucide="users"></i><span>Kullanıcı Yönetimi</span></button>
-                <button class="account-menu__item" type="button" data-section="system"><i data-lucide="settings"></i><span>Sistem Ayarları</span></button>
-              </div>
               <p class="account-menu__label" id="accountPersonalLabel" hidden>Hesap ayarları</p>
               <button class="account-menu__item is-active" type="button" data-section="profile" aria-current="true">
                 <i data-lucide="user"></i>
@@ -214,6 +206,32 @@
                   <h3>Onay bekleyen paket talepleri</h3>
                   <ul class="account-credits__list" id="creditPending"></ul>
                 </div>
+                <div class="account-credits__group credit-history">
+                  <h3>Geçmiş paket işlemleri</h3>
+                  <div class="credit-history__filters">
+                    <label><span>Kullanıcı</span>
+                      <select id="creditHistoryUser"><option value="">Tüm kullanıcılar</option></select>
+                    </label>
+                    <label><span>İşlem türü</span>
+                      <select id="creditHistoryType">
+                        <option value="">Tüm paket işlemleri</option>
+                        <option value="yukleme">Kontör yükleme</option>
+                        <option value="red">Reddedilen talep</option>
+                      </select>
+                    </label>
+                    <label><span>Başlangıç tarihi</span><input id="creditHistoryStart" type="date" /></label>
+                    <label><span>Bitiş tarihi</span><input id="creditHistoryEnd" type="date" /></label>
+                    <button class="btn btn--ghost" id="creditHistoryClear" type="button">Filtreleri temizle</button>
+                  </div>
+                  <p class="form__status" id="creditHistoryStatus" role="status"></p>
+                  <div class="table__wrap" id="creditHistoryTable" hidden>
+                    <table>
+                      <thead><tr><th scope="col">Tarih</th><th scope="col">Kullanıcı</th><th scope="col">İşlem</th><th scope="col">Açıklama</th><th scope="col" class="credit-history__amount">Kontör</th></tr></thead>
+                      <tbody id="creditHistoryRows"></tbody>
+                    </table>
+                  </div>
+                  <button class="btn btn--ghost credit-history__more" id="creditHistoryMore" type="button" hidden>Daha fazla göster</button>
+                </div>
               </section>
               <section class="account-section account-support" id="destek-talepleri" data-section="support" hidden>
                 <div class="account-sessions__header">
@@ -274,12 +292,10 @@
               <section class="account-section" id="sistem-ayarlari" data-section="system" aria-labelledby="systemSettingsHeading" hidden>
                 <h2 id="systemSettingsHeading">Sistem Ayarları</h2>
                 <dl class="account-system" aria-live="polite">
-                  <div><dt>Sunucu ve veritabanı</dt><dd id="systemHealth">Yükleniyor…</dd></div>
+                  <div><dt>Sunucu</dt><dd id="systemHealth">Yükleniyor…</dd></div>
+                  <div><dt>Veritabanı</dt><dd id="systemDatabase">Yükleniyor…</dd></div>
                   <div><dt>GİB ortamı</dt><dd id="systemGibEnvironment">Yükleniyor…</dd></div>
-                  <div><dt>Son yedek</dt><dd id="systemBackupState">Yükleniyor…</dd></div>
                 </dl>
-                <button class="btn" type="button" id="systemBackupButton">Yedek al</button>
-                <p class="form__status" id="systemBackupFeedback" role="status"></p>
               </section>
               <section class="account-section" data-section="pilot" hidden>
                 <div class="account-pilot__head">

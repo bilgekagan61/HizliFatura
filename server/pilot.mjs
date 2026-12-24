@@ -1,3 +1,4 @@
+// Pilot başvurularını, davet bağlantılarını ve davetle kullanıcı hesabı açılmasını yönetir.
 import { cleanName, cleanEmail, nameError, emailError, newPasswordError } from '../public/js/account-validation.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { hashPassword } from './accounts.mjs';
@@ -6,6 +7,7 @@ import { httpError } from './security.mjs';
 
 const PAGE_SIZE = 50;
 
+// Başvuru bilgilerini doğrular ve aynı e-posta ile yinelenen kayıtları oluşturmadan yeni başvuruyu kaydeder.
 export async function createPilotApplication(input) {
   const error = nameError(input.name) || nameError(input.firm, true) || emailError(input.email);
   if (error) throw httpError(400, error);
@@ -54,6 +56,7 @@ function tokenHash(token) {
   return createHash('sha256').update(token).digest('hex');
 }
 
+// Başvuruya bağlı, süreli ve tek kullanımlık bir davet bağlantısı oluşturur.
 export async function issuePilotInvite(id) {
   const token = randomBytes(32).toString('base64url');
   const { rows: [application] } = await query(`
@@ -94,11 +97,12 @@ export async function inspectPilotInvite(token) {
   return { email: application.eposta };
 }
 
+// Geçerli daveti doğrular, normal kullanıcı hesabını oluşturur ve daveti tüketir.
 export async function acceptPilotInvite(token, password) {
   const digest = inviteDigest(token);
   const error = newPasswordError(password);
   if (error) throw httpError(400, error);
-  // Lock the invite while creating the account so accepting, revoking and replacing it cannot overlap.
+  // Hesap açılırken daveti kilitleyerek kabul, iptal ve yenileme işlemlerinin çakışmasını önle.
   const { rowCount } = await query(`
     WITH eligible AS MATERIALIZED (
       SELECT id, eposta, ad_soyad FROM pilot_basvuru

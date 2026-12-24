@@ -1,3 +1,4 @@
+// Oturum kapatma sırasında istemci davranışını sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { logout } from '../public/js/common.js';

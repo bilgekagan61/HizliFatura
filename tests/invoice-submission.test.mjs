@@ -1,3 +1,4 @@
+// Tekrarlanan fatura kaydı isteklerinin ve yeniden denemelerin tutarlılığını sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { confirmedInvoices, createInvoiceSubmission } from '../public/js/invoice-submission.js';

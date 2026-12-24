@@ -1,3 +1,4 @@
+// Fatura uyarılarını ilgili form alanlarıyla eşleştirir.
 export function fieldsForInvoiceWarning(message) {
   const text = String(message).toLocaleLowerCase('tr-TR');
   if (text.includes('kesen firma')) {

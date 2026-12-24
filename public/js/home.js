@@ -1,3 +1,4 @@
+// Kullanıcı ve sistem yöneticisinin farklı ana sayfa içeriklerini oluşturur.
 import {
   ADMIN_DESTINATIONS,
   api,
@@ -14,6 +15,7 @@ function firmName(firms, key) {
   return firms.find((firm) => firm.key === key)?.name || key || "";
 }
 
+// Normal kullanıcının firma ve son fatura bilgilerini ana sayfada gösterir.
 function renderDashboard(user, firms, invoices) {
   const readyCount = invoices.filter((invoice) => invoice.status === "Hazır").length;
   document.querySelector("#dashboardUserName").textContent = (user.name || "Kullanıcı").split(" ")[0];
@@ -45,27 +47,82 @@ function renderDashboard(user, firms, invoices) {
   }).join("");
 }
 
+// Sistem yöneticisinin işlem kartlarını ve yönetim özetini hazırlar.
 function initAdminHome() {
   document.querySelector("#adminHome").hidden = false;
+  document.querySelector("#adminHomeDate").textContent = new Intl.DateTimeFormat("tr-TR", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Istanbul",
+  }).format(new Date());
   const links = document.querySelector("#adminHomeLinks");
   links.innerHTML = ADMIN_DESTINATIONS.map(({ hash, label, detail, icon, count }) => `
     <a class="home__management-card" href="account.html${hash}">
-      <span class="home__action-icon"><i data-lucide="${icon}" aria-hidden="true"></i></span>
+      <span class="home__management-top"><span class="home__action-icon"><i data-lucide="${icon}" aria-hidden="true"></i></span><i data-lucide="chevron-right" aria-hidden="true"></i></span>
       <strong>${label}</strong>
-      <span>${count ? `<b data-admin-count="${count}">…</b> ` : ""}${detail}</span>
+      ${count ? `<b class="home__management-value" data-admin-count="${count}">…</b>` : '<b class="home__management-value home__management-value--system" id="adminSystemStatus">…</b>'}
+      <span>${detail}</span>
     </a>
   `).join("");
   const status = document.querySelector("#adminHomeStatus");
   const counters = links.querySelectorAll("[data-admin-count]");
   const number = new Intl.NumberFormat("tr-TR");
+  const dateTime = new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Istanbul" });
+  const creditList = document.querySelector("#adminCreditActivity");
+  const supportList = document.querySelector("#adminSupportActivity");
+  const userList = document.querySelector("#adminUserActivity");
+  const empty = (message) => `<li class="home__activity-empty">${escapeHtml(message)}</li>`;
+  let refreshing = false;
+
+  function renderCreditActivity(entries) {
+    const labels = { yukleme: "Onaylandı", red: "Reddedildi" };
+    const styles = { yukleme: "chip--ok", red: "chip--danger" };
+    creditList.innerHTML = entries.map((entry) => `<li class="home__activity-row">
+      <div class="home__activity-text"><strong>${escapeHtml(entry.name)}</strong><small>${dateTime.format(new Date(entry.createdAt))}${entry.type === "red" ? ` · ${number.format(entry.requestedQuantity)} kontör talebi` : ""}</small></div>
+      <span class="chip ${styles[entry.type] || ""}">${labels[entry.type] || "İşlem"}</span>
+      <strong class="home__activity-amount ${entry.amount > 0 ? "home__activity-amount--positive" : ""}">${entry.amount > 0 ? `+${number.format(entry.amount)}` : "—"}</strong>
+    </li>`).join("") || empty("Henüz sonuçlanan paket talebi yok.");
+  }
+
+  function renderSupportActivity(tickets) {
+    supportList.innerHTML = tickets.slice(0, 3).map((ticket) => `<li><a class="home__activity-row home__activity-link" href="account.html?talep=${encodeURIComponent(ticket.id)}#destek-talepleri">
+      <div class="home__activity-text"><strong>${escapeHtml(ticket.subject)}</strong><small>${escapeHtml(ticket.requesterName || ticket.requesterEmail || "Kullanıcı")}</small></div>
+      <span class="chip ${ticket.answeredAt ? "chip--ok" : "chip--warn"}">${ticket.answeredAt ? "Yanıtlandı" : "Açık"}</span>
+    </a></li>`).join("") || empty("Henüz destek talebi yok.");
+  }
+
+  function renderUserActivity(users) {
+    const members = users.filter((account) => account.roleCode === "firma_yoneticisi");
+    links.querySelector('[data-admin-count="users"]').textContent = number.format(members.length);
+    userList.innerHTML = members.slice(-3).reverse().map((account) => `<li class="home__activity-row">
+      <span class="home__action-icon"><i data-lucide="user" aria-hidden="true"></i></span>
+      <div class="home__activity-text"><strong>${escapeHtml(account.name)}</strong><small>${escapeHtml(account.email || "")}</small></div>
+    </li>`).join("") || empty("Henüz kayıtlı kullanıcı yok.");
+    paintIcons();
+  }
+
   async function refreshOverview() {
-    try {
-      const overview = await api("/api/yonetim/ozet");
-      counters.forEach((node) => { node.textContent = number.format(overview[node.dataset.adminCount]); });
+    if (refreshing) return;
+    refreshing = true;
+    const overview = api("/api/yonetim/ozet").then((data) => {
+      counters.forEach((node) => {
+        if (node.dataset.adminCount !== "users") node.textContent = number.format(data[node.dataset.adminCount]);
+      });
+      document.querySelector("#adminSystemStatus").textContent = "Çalışıyor";
       status.textContent = "";
-    } catch (error) {
+    }).catch((error) => {
+      counters.forEach((node) => { if (node.dataset.adminCount !== "users") node.textContent = "—"; });
+      document.querySelector("#adminSystemStatus").textContent = "Kontrol gerekli";
       status.textContent = error.message;
-    }
+    });
+    const credits = api("/api/kontor/gecmis?tur=paket&limit=3").then(({ entries }) => renderCreditActivity(entries))
+      .catch(() => { creditList.innerHTML = empty("Paket işlemleri alınamadı."); });
+    const support = api("/api/destek-talepleri").then(({ tickets }) => renderSupportActivity(tickets))
+      .catch(() => { supportList.innerHTML = empty("Destek talepleri alınamadı."); });
+    const users = api("/api/kullanicilar").then(({ users }) => renderUserActivity(users)).catch(() => {
+      links.querySelector('[data-admin-count="users"]').textContent = "—";
+      userList.innerHTML = empty("Kullanıcılar alınamadı.");
+    });
+    await Promise.all([overview, credits, support, users]);
+    refreshing = false;
   }
   void refreshOverview();
   window.addEventListener("hizlifatura:notification-received", () => { void refreshOverview(); });

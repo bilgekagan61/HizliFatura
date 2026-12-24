@@ -1,3 +1,4 @@
+// İstatistik tarih filtrelerinin ve Türkiye saat diliminin doğruluğunu sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { statisticsDateError, statisticsToday } from '../public/js/statistics-dates.js';

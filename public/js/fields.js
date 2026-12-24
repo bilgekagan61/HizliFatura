@@ -1,3 +1,4 @@
+// Firmaya özel fatura alanı kurallarını ve alan uyarılarını uygular.
 export const FIELD_CODES = ["plaka", "telefon", "satis_kanali", "hizmet", "adres"];
 
 export const FIELD_LABELS = {
@@ -87,6 +88,7 @@ function phoneLooksInvalid(value) {
   return !(digits.length === 10 && digits.startsWith("5"));
 }
 
+// Firmanın zorunlu tuttuğu alanlarda eksiklik veya biçim hatası varsa uyarı üretir.
 export function sectorWarnings(draft, rules) {
   const active = rules || fieldRulesOf(null);
   const warnings = [];
@@ -131,6 +133,7 @@ export function blankClosedFields(invoice, rules) {
   return next;
 }
 
+// Firmanın alan ayarlarını ve fatura uyarılarını kayıt nesnesine uygular.
 export function applyInvoiceFields(invoice, rules) {
   const active = rules || fieldRulesOf(null);
   const next = blankClosedFields(invoice, active);

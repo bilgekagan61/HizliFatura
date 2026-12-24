@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Normal kullanıcı ve sistem yöneticisinin ana sayfa içerikleri. -->
 <html lang="tr">
   <head>
     <meta charset="utf-8" />
@@ -130,10 +131,35 @@
         </div>
         <div class="app__content" id="adminHome" hidden>
           <header class="home__lead">
-            <h1>Yönetim Paneli</h1>
+            <div><h1>Yönetim Paneli</h1><p id="adminHomeDate"></p></div>
           </header>
           <nav class="home__management" id="adminHomeLinks" aria-label="Yönetim işlemleri"></nav>
           <p class="form__status" id="adminHomeStatus" role="status"></p>
+          <div class="home__admin-details">
+            <section class="panel home__admin-panel">
+              <div class="panel__header">
+                <h2>Son Paket İşlemleri</h2>
+                <a class="home__text-link" href="account.html#kontor-talepleri">Tümünü Gör</a>
+              </div>
+              <ul class="home__activity-list" id="adminCreditActivity"><li class="home__activity-empty">Yükleniyor…</li></ul>
+            </section>
+            <div class="home__admin-stack">
+              <section class="panel home__admin-panel">
+                <div class="panel__header">
+                  <h2>Son Destek Talepleri</h2>
+                  <a class="home__text-link" href="account.html#destek-talepleri">Tümünü Gör</a>
+                </div>
+                <ul class="home__activity-list" id="adminSupportActivity"><li class="home__activity-empty">Yükleniyor…</li></ul>
+              </section>
+              <section class="panel home__admin-panel">
+                <div class="panel__header">
+                  <h2>Son Açılan Kullanıcılar</h2>
+                  <a class="home__text-link" href="account.html#kullanicilar">Tümünü Gör</a>
+                </div>
+                <ul class="home__activity-list" id="adminUserActivity"><li class="home__activity-empty">Yükleniyor…</li></ul>
+              </section>
+            </div>
+          </div>
         </div>
         
       </main>

@@ -1,3 +1,4 @@
+// Ardışık düzenlemelerde otomatik kaydetme isteklerinin tutarlı işlemesini sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAutosave } from '../public/js/autosave.js';

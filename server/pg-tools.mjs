@@ -1,3 +1,4 @@
+// PostgreSQL komut satırı araçları için bağlantı ortamını ve araç yolunu hazırlar.
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 

@@ -1,3 +1,4 @@
+// İstek kaynağı, güvenlik başlıkları ve giriş denemesi sınırlarını sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';

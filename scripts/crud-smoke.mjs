@@ -1,3 +1,4 @@
+// Firma ve fatura CRUD işlemlerini PostgreSQL geçici tablolarında doğrulayan test.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -8,7 +9,7 @@ import { handleApi } from '../server/api.mjs';
 import { markInvoiceGib } from '../server/records.mjs';
 import { sendJson } from '../server/http.mjs';
 
-// Only connection-private tables receive writes. No startup migrations or GIB calls.
+// Yazma işlemleri yalnızca bağlantıya özel geçici tablolarda yapılır. Şema güncellemesi veya GİB isteği çalıştırılmaz.
 const tables = ['kullanici', 'firma', 'firma_kullanici', 'firma_fatura_alani',
   'fatura', 'fatura_uyari', 'aktarim', 'islem_kaydi', 'bildirim',
   'pilot_basvuru', 'kontor_paket_talebi', 'kontor_hareket', 'kontor_rezervasyon'];
@@ -19,6 +20,7 @@ const results = [];
 let db, server;
 const deadline = setTimeout(() => { console.error('CRUD_TEST_TIMEOUT'); process.exit(2); }, 120_000);
 
+// Her senaryoyu çalıştırır ve sonucunu diğer test sonuçlarıyla birlikte kaydeder.
 async function check(name, work) {
   try { await work(); results.push({ name, passed: true }); }
   catch (error) { results.push({ name, passed: false, code: error.code || error.name,
@@ -30,8 +32,8 @@ try {
   for (const table of tables) await db.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING ALL)`);
   await db.query('CREATE TEMP TABLE rol AS SELECT kod, ad FROM public.rol');
   await db.query('SET search_path TO pg_temp, pg_catalog');
-  // LIKE preserves checks/indexes and creates independent identity sequences, but
-  // does not copy foreign keys. This test does not certify FK/cascade behaviour.
+  // LIKE, CHECK kısıtlarını ve indeksleri kopyalar, bağımsız kimlik dizileri oluşturur.
+  // Yabancı anahtarlar kopyalanmadığından bu test ilişkili kayıtların silinmesini doğrulamaz.
   const password = await hashPassword(randomUUID());
   const { rows: users } = await db.query(`INSERT INTO kullanici
     (kullanici_adi, eposta, parola_ozeti, rol_id) VALUES
@@ -154,7 +156,7 @@ try {
     assert.equal((await a('/api/firmalar')).data.firms.length, 0);
     assert.equal((await db.query('SELECT count(*)::int AS n FROM firma WHERE id=$1', [firmId])).rows[0].n, 0);
   });
-  // Use an unassigned draft so negative cases cannot depend on the deleted firm.
+  // Hatalı işlem senaryoları silinen firmaya bağlı kalmasın diye firmasız bir taslak kullan.
   await check('impossible_date_returns_400', async () => assert.equal((await a('/api/faturalar', 'POST', {
     invoices: [{ ...invoiceInput, issuerKey: '', uuid: randomUUID(), issueDate: '2026-02-31' }],
   })).status, 400));

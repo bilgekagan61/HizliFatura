@@ -1,3 +1,4 @@
+// Toplu fatura önizlemesi, düzeltmeler ve yeniden yükleme durumlarını sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyDraftEdits, draftSummary, filterDrafts, reviewAmount, loadBulkData } from '../public/js/bulk-review.js';

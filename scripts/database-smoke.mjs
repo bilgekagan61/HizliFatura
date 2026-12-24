@@ -1,3 +1,4 @@
+// Veritabanı bağlantısını, uygulamanın açılışını ve oturumlu API işlemlerini doğrulayan bütünleşik test.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -12,6 +13,7 @@ import { markInvoiceGib, recordOfficialInvoice } from '../server/records.mjs';
 const port = '18787';
 const base = `http://127.0.0.1:${port}`;
 
+// Başvuru, davet iptali, davet kabulü, hesap açma ve ilk oturum akışını doğrular.
 async function checkPilotFlow(apiBase, db, admin, member) {
   async function request(path, status, body) {
     const response = await fetch(apiBase + path, {
@@ -113,14 +115,15 @@ async function checkPilotFlow(apiBase, db, admin, member) {
   destroySession(decodeURIComponent(customerToken.slice('hf_session='.length)));
 }
 
+// İki normal kullanıcıyla firma ayrımını, fatura yetkilerini ve kontör işlemlerini test eder.
 async function checkFirmIsolation(apiBase) {
   const db = await pool.connect();
   const originalQuery = pool.query;
   const originalConnect = pool.connect;
   const tokens = [];
   try {
-    // Route only this process to private tables. API transactions can commit
-    // without modifying any real rows or advancing the public sequences.
+    // Sadece bu test sürecini bağlantıya özel geçici tablolara yönlendir.
+    // API işlemleri gerçek satırları ve kalıcı kimlik dizilerini değiştirmeden tamamlanabilir.
     for (const table of ['kullanici', 'firma', 'firma_kullanici', 'firma_fatura_alani', 'fatura', 'fatura_uyari', 'aktarim', 'islem_kaydi', 'bildirim', 'pilot_basvuru', 'kontor_paket_talebi', 'kontor_hareket', 'kontor_rezervasyon']) {
       await db.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING ALL)`);
     }
@@ -257,7 +260,7 @@ async function checkFirmIsolation(apiBase) {
 let child, api;
 let stage = 'startup';
 try {
-  // The real entry point checks the database and runs startup schema updates.
+  // Uygulamanın gerçek başlangıç noktası veritabanını kontrol eder ve gereken şema güncellemelerini çalıştırır.
   child = spawn(process.execPath, ['server.mjs'], {
     env: { ...process.env, PORT: port, APP_ORIGIN: '' }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -288,7 +291,7 @@ try {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // Validate write permissions without changing rows or advancing sequences.
+    // Kalıcı satırları veya kimlik dizilerini değiştirmeden yazma izinlerini doğrula.
     for (const table of ['kullanici', 'firma', 'fatura']) {
       const { rows } = await client.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 AND is_identity='NO' AND is_generated='NEVER' ORDER BY ordinal_position LIMIT 1", [table]);
       const column = '"' + rows[0].column_name.replaceAll('"', '""') + '"';
@@ -299,8 +302,8 @@ try {
     client.release();
   }
 
-  // Exercise authenticated routes with a real existing user and real database.
-  // A process-local test session avoids changing the user's password or audit data.
+  // Oturum gerektiren API yollarını mevcut bir kullanıcı ve gerçek veritabanıyla dene.
+  // Yalnızca test sürecinde açılan oturum, kullanıcının parolasını ve işlem geçmişini korur.
   stage = 'authenticated-reads';
   const user = (await pool.query("SELECT id, rol_id FROM kullanici ORDER BY (rol_id = 'firma_yoneticisi') DESC, id LIMIT 1")).rows[0];
   assert(user, 'Existing user required');

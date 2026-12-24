@@ -1,3 +1,4 @@
+// İstek kaynağı doğrulaması, HTTP hataları ve deneme sınırlandırmasını sağlar.
 export function httpError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
 }
@@ -14,9 +15,10 @@ export function allowedOrigins() {
   return [`http://127.0.0.1:${port}`, `http://localhost:${port}`];
 }
 
+// Sunucu adresi ve yazma isteğinin kaynağını doğrulayarak izinsiz istekleri reddeder.
 export function validateApiRequest(request) {
   const origins = allowedOrigins();
-  // A fixed host allowlist also prevents DNS rebinding against the local server.
+  // Sabit sunucu adresleri listesi, yerel sunucuya yönelik DNS yeniden bağlama saldırılarını da önler.
   if (!origins.some((origin) => new URL(origin).host === request.headers.host)) {
     throw httpError(403, 'Bu sunucu adresine izin verilmiyor.');
   }
@@ -28,6 +30,7 @@ export function validateApiRequest(request) {
   }
 }
 
+// Belirli zaman aralığındaki deneme sayısını anahtar bazında sınırlar.
 export function createRateLimiter({ limit = 8, windowMs = 600_000, maxKeys = 10_000, now = Date.now } = {}) {
   const attempts = new Map();
   return (key) => {

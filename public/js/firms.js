@@ -1,3 +1,4 @@
+// Firma ekranında kayıtları görüntüler, düzenler, otomatik kaydeder ve alan kurallarını değiştirir.
 import {
   displayUpper,
   escapeAttr,
@@ -201,7 +202,7 @@ function restoreFocus() {
   try {
     input.setSelectionRange(Math.min(pending.start, input.value.length), Math.min(end, input.value.length));
   } catch {
-    // The caret stays at the end when the control rejects a selection.
+    // Giriş alanı metin seçimini kabul etmezse imleci sonda bırak.
   }
 }
 
@@ -251,6 +252,7 @@ function paintPill(node, selected) {
   node.setAttribute("aria-pressed", selected ? "true" : "false");
 }
 
+// Değiştirilen alan kurallarını sunucuya gönderir ve kaydetme sonucunu gösterir.
 async function saveFieldRules(firm, previous) {
   if (!firm.id) {
     toast("Önce firma bilgilerini kaydedin.");
@@ -342,6 +344,7 @@ function paintFirmSaveState(firm) {
   }
 }
 
+// Art arda yapılan firma düzenlemelerini otomatik kaydetme akışına iletir.
 function queueFirmSave(firm) {
   const previousKey = firm.key;
   scheduleFirmSave(firm, (saved) => {

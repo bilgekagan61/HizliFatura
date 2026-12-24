@@ -1,3 +1,4 @@
+// Kullanıcı hesaplarını, parola özetlerini, rolleri ve oturumları yönetir.
 import { cleanName, cleanEmail, nameError, emailError, newPasswordError } from '../public/js/account-validation.js';
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
@@ -31,12 +32,14 @@ function publicUser(row) {
   };
 }
 
+// Her parola için rastgele salt üretir ve scrypt ile saklanabilir bir özet hesaplar.
 export async function hashPassword(password) {
   const salt = randomBytes(16).toString("base64url");
   const hash = (await scryptAsync(password, salt, 64, currentScrypt)).toString("base64url");
   return `${currentMethod}$${salt}$${hash}`;
 }
 
+// Saklanan özetin yöntemini doğrular, yeni özeti hesaplayıp sabit zamanlı karşılaştırır.
 export async function verifyPassword(password, stored) {
   if (typeof password !== 'string' || password.length > 1024) return false;
   const parts = String(stored || "").split("$");
@@ -52,10 +55,12 @@ function isSupportedRole(code) {
   return code === 'sistem_yoneticisi' || code === 'firma_yoneticisi';
 }
 
+// Fatura işlemlerine yalnızca normal kullanıcı rolüyle giriş yapan hesaplar erişebilir.
 export function canOperateInvoices(user) {
   return Boolean(user?.id && user.roleCode === 'firma_yoneticisi');
 }
 
+// Süresi dolan veya 30 dakika etkinlik göstermeyen oturumları bellekten kaldırır.
 function pruneSessions() {
   const now = Date.now();
   for (const [key, session] of sessions) {
@@ -78,6 +83,7 @@ function sessionDevice(userAgent) {
   return platform ? `${browser} · ${platform}` : browser;
 }
 
+// Rastgele oturum belirteci oluşturur ve istemci bilgileriyle sunucu belleğine kaydeder.
 export function createSession(user, remember, { userAgent = '', ipAddress = '' } = {}) {
   pruneSessions();
   const token = randomBytes(32).toString("base64url");
@@ -98,7 +104,7 @@ export function createSession(user, remember, { userAgent = '', ipAddress = '' }
 
 export function listActiveSessions(userId, currentToken) {
   pruneSessions();
-  // Never expose the session token: it is an authentication credential.
+  // Oturum belirteci kimlik doğrulama için kullanılır, bu nedenle istemciye gösterilmez.
   return [...sessions.entries()]
     .filter(([, session]) => String(session.userId) === String(userId))
     .map(([token, session]) => ({
@@ -125,7 +131,7 @@ export function revokeUserSession(userId, sessionId, currentToken) {
     sessions.delete(token);
     return { current: token === currentToken };
   }
-  // Missing and foreign sessions intentionally have the same response.
+  // Bulunamayan oturum ile başka kullanıcıya ait oturum için aynı yanıt verilir.
   throw httpError(404, 'Oturum bulunamadı veya zaten kapatılmış.');
 }
 
@@ -144,6 +150,7 @@ export function revokeOtherUserSessions(userId, currentToken) {
   return { closedCount };
 }
 
+// Çerezdeki belirteci doğrular ve güncel kullanıcı bilgilerini veritabanından getirir.
 export async function userFromToken(token, { refreshActivity = true } = {}) {
   if (!token) return null;
   const session = sessions.get(token);
@@ -245,6 +252,7 @@ export async function updateDisplayName(userId, rawName) {
   return publicUser(result.rows[0]);
 }
 
+// Giriş bilgilerini doğrular ve gerekiyorsa eski parola özetini günceller.
 export async function authenticate(email, password) {
   const login = String(email || "").trim();
   const result = await query(`
@@ -256,12 +264,12 @@ export async function authenticate(email, password) {
     LIMIT 1
   `, [login]);
   const row = result.rows[0];
-  // Unknown accounts still perform a password derivation rather than revealing
-  // their absence through a much faster response.
+  // Kayıtlı olmayan hesaplarda da parola özeti hesaplanır.
+  // Böylece yanıt süresinden hesabın varlığı anlaşılamaz.
   const verified = await verifyPassword(password, row?.parola_ozeti || `${currentMethod}$${'A'.repeat(22)}$${'A'.repeat(86)}`);
   if (!verified || !isSupportedRole(row?.rol_id)) return null;
   if (row.parola_ozeti.startsWith("scrypt$")) {
-    // Do not overwrite a password changed while the old hash was being verified.
+    // Eski özet doğrulanırken parola değişmişse yeni parolanın üzerine yazma.
     const upgraded = await query(`
       UPDATE kullanici SET parola_ozeti = $2
       WHERE id = $1 AND parola_ozeti = $3 RETURNING id
@@ -271,6 +279,7 @@ export async function authenticate(email, password) {
   return publicUser(row);
 }
 
+// İlk hesap kurulumunu ve tek sistem yöneticisi kuralını uygular.
 export async function initializeAccounts() {
   const client = await pool.connect();
   try {
@@ -373,6 +382,7 @@ export async function listUsers(actor) {
   return result.rows.map(publicUser);
 }
 
+// Yönetici tarafından açılan hesabı normal kullanıcı rolüyle oluşturur.
 export async function createCustomerAccount(actor, input) {
   if (actor.roleCode !== 'sistem_yoneticisi') throw httpError(403, 'Kullanıcı hesabını yalnızca sistem yöneticisi açabilir.');
   const error = nameError(input.name) || emailError(input.email);
@@ -384,7 +394,7 @@ export async function createCustomerAccount(actor, input) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // Use the same lock order as invite acceptance.
+    // Davet kabulündeki kilit sırasını kullanarak eşzamanlı işlemlerde tutarlılığı koru.
     await client.query('SELECT id FROM pilot_basvuru WHERE eposta = $1 FOR UPDATE', [email]);
     const { rows: [created] } = await client.query(`
       INSERT INTO kullanici (eposta, ad_soyad, rol_id, parola_ozeti, sifre_sifirlama_jetonu, sifre_sifirlama_bitis, baslangic_turu_bekliyor)
@@ -418,6 +428,7 @@ export function readCookie(request, name) {
   return "";
 }
 
+// Oturum çerezini HttpOnly ve yayın ortamına uygun güvenlik seçenekleriyle üretir.
 export function sessionCookie(token, maxAgeSeconds) {
   const secure = process.env.APP_ORIGIN?.startsWith('https://') ? '; Secure' : '';
   return `hf_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${secure}`;

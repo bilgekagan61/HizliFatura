@@ -1,3 +1,4 @@
+// Ad, e-posta ve parola doğrulama kurallarını geçerli ve hatalı girdilerle sınar.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanEmail, cleanName, emailError, nameError, newPasswordError } from '../public/js/account-validation.js';

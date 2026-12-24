@@ -1,3 +1,4 @@
+/* İlk kullanım turundaki yönlendirme balonları ve vurguların stilleri. */
 body:has(dialog.onboarding[open]) { overflow: hidden; }
 
 dialog.onboarding {

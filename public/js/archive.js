@@ -1,3 +1,4 @@
+// Fatura arşivini, seçimleri, Portal aktarımını, silmeyi ve dışa aktarmayı yönetir.
 import { blankClosedFields, fieldRulesOf } from "./fields.js";
 import { archiveSelection } from "./archive-selection.js";
 import { CURRENCIES, invoiceEditRestriction, invoiceLines, invoiceNote, UNITS } from './invoice-details.js';
@@ -135,6 +136,7 @@ async function loadArchiveInvoices(params) {
   return payload.invoices || [];
 }
 
+// Geçerli filtrelerle sunucudan kayıtları alır ve arşiv görünümünü yeniler.
 async function refreshArchiveFromServer() {
   const requestId = ++archiveRequestId;
   if (!validateArchiveDates()) return;
@@ -204,6 +206,7 @@ function syncSelection() {
   return pending;
 }
 
+// Fatura listesini durumları ve seçili kayıt bilgileriyle tabloya yerleştirir.
 function renderArchive() {
   const pending = syncSelection();
   renderArchiveEmptyState();
@@ -288,6 +291,7 @@ function protectedPortalInvoice(invoice) {
   return invoice?.status === "Resmi Kesildi" || (invoice?.gibEnvironment === "PROD" && ["GİB Taslağı", "GİB Kontrol"].includes(invoice.status));
 }
 
+// Seçilen kayıtlar için firmalara göre Portal giriş ve aktarım penceresini hazırlar.
 function openGibDialog(ids, operation = "draft") {
   const verifying = operation === "verify";
   if (verifying && !gibProductionEnabled) return;
@@ -347,6 +351,7 @@ function closeGibDialog() {
   nodes.gibDialog.close();
 }
 
+// Faturaları kesen firma kimliğine göre gruplandırır.
 function groupGibInvoices(invoices) {
   const grouped = new Map();
   invoices.forEach((invoice) => {
@@ -379,6 +384,7 @@ function gibErrorSummary(results) {
   return [...counts].map(([message, count]) => count === 1 ? message : `${count} fatura: ${message}`).join(" · ");
 }
 
+// Her firma grubunun giriş bilgilerini kullanarak seçili Portal işlemini gönderir.
 async function submitGibOperation(event) {
   event.preventDefault();
   if (!pendingGibInvoiceIds.length || nodes.gibSubmitBtn.disabled) return;
@@ -515,6 +521,7 @@ async function deleteInvoice(id) {
   toast("Fatura kaydı silindi.");
 }
 
+// Seçili faturaların silme işlemlerini yürütür ve sonuç listesini günceller.
 async function deleteSelectedInvoices() {
   const { selected } = currentSelection();
   if (!selected.length) {
@@ -549,6 +556,7 @@ async function deleteSelectedInvoices() {
   if (deleted) toast(`${deleted} fatura kaydı silindi.${blockedNote}`);
 }
 
+// Fatura bilgilerini görüntüleme ve PDF çıktısı için HTML şablonuna dönüştürür.
 function invoiceHtml(invoice) {
   const issuer = issuerDetailsFromDraft(invoice);
   const rules = fieldRulesOf(firms.find((firm) => firm.key === invoice.issuerKey));

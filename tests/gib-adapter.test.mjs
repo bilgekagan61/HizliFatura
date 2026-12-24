@@ -1,3 +1,4 @@
+// Fatura verilerinin Portal biçimine dönüştürülmesini ve alan kontrollerini sınar.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyInvoiceFields, blankClosedFields, fieldRulesOf } from "../public/js/fields.js";

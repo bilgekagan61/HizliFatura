@@ -1,3 +1,4 @@
+// Tanıtım ve yasal sayfaları, ortak şablonları ve yayın ayarlarını işler.
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { securityHeaders } from './http.mjs';
@@ -37,6 +38,7 @@ function legalDetails() {
   };
 }
 
+// Yayın ortamında zorunlu tanıtım sitesi ayarlarının geçerli olup olmadığını kontrol eder.
 export function validatePublicSiteConfig() {
   if (process.env.NODE_ENV === 'production' && !publicOrigin()) {
     throw new Error('Üretimde APP_ORIGIN herkese açık HTTPS adresi olmalıdır.');
@@ -65,6 +67,7 @@ function contactEmail(email) {
   return `<a href="mailto:${encodeURIComponent(name)}@${encodeURIComponent(domain)}">${escapeMarkup(email)}</a>`;
 }
 
+// Tanıtım ve yasal sayfaları sunar, şablon yer tutucularını gerçek içerikle değiştirir.
 export async function servePublicSite(request, response, url, pagesRoot) {
   const { pathname } = url;
   if (!['GET', 'HEAD'].includes(request.method)) return false;

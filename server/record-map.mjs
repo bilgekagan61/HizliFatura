@@ -1,3 +1,4 @@
+// API ile veritabanı arasındaki firma, fatura, durum ve uyarı alanlarını dönüştürür.
 import { randomUUID } from "node:crypto";
 import { invoiceEditRestriction, invoiceNote, readInvoiceNote, roundAmount, UNITS, validatePortalDetails } from '../public/js/invoice-details.js';
 
@@ -110,6 +111,7 @@ export function mapWarnings(messages) {
   return warnings;
 }
 
+// Firma adı ve VKN gibi alanları kontrol ederek veritabanı için normalleştirir.
 export function validateFirmInput(input) {
   for (const field of ["name", "title", "taxOffice", "address", "vkn"]) {
     const value = input?.[field];
@@ -129,6 +131,7 @@ export function validateFirmInput(input) {
   return { name, title, vkn, taxOffice, address };
 }
 
+// Gelen taslağı veritabanı sütunlarına dönüştürür ve geçersiz alanları uyarı olarak işaretler.
 export function toDatabaseInvoice(invoice, firmId) {
   let portalDetails = null;
   if (invoice?.portalDetails != null) {
@@ -217,13 +220,14 @@ const sourceByCode = {
   mesaj: "message",
   yapistir: "sheet-paste",
   csv: "csv",
-  google_sheets: "google-link", // Import history created before link import was removed.
+  google_sheets: "google-link", // Bağlantıyla veri alma özelliği kaldırılmadan önce oluşturulan aktarım geçmişi.
 };
 
 export function sourceTypeFromCode(code) {
   return sourceByCode[code] || "";
 }
 
+// Veritabanındaki fatura satırını istemcinin kullandığı fatura nesnesine dönüştürür.
 export function fromDatabaseInvoice(row) {
   let warningRows = row.uyarilar;
   if (typeof warningRows === "string") {

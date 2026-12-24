@@ -1,5 +1,7 @@
+// JSON isteklerini okur, HTTP yanıtlarını ve güvenlik başlıklarını oluşturur.
 import { httpError } from './security.mjs';
 
+// Tarayıcıda kaynak yükleme, çerçeveleme ve içerik türü gibi güvenlik kurallarını belirler.
 export function securityHeaders(contentType) {
   return {
     "Cache-Control": "no-store",
@@ -15,12 +17,14 @@ export function securityHeaders(contentType) {
   };
 }
 
+// HTTP durum koduyla JSON yanıtı gönderir, sunucu hata ayrıntılarını gizler.
 export function sendJson(response, statusCode, payload, extraHeaders = {}, { publicError } = {}) {
   if (statusCode >= 500 && payload?.error) payload = { error: publicError || 'İşlem tamamlanamadı. Lütfen tekrar deneyin.' };
   response.writeHead(statusCode, { ...securityHeaders("application/json; charset=utf-8"), ...extraHeaders });
   response.end(JSON.stringify(payload));
 }
 
+// İçerik türü, boyut sınırı ve JSON nesnesi biçimini doğrulayarak istek gövdesini okur.
 export function readJson(request, { maxBytes = 5_000_000 } = {}) {
   return new Promise((resolveBody, reject) => {
     if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {

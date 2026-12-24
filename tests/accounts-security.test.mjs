@@ -1,3 +1,4 @@
+// Hesap güvenliği, parola işlemleri, roller ve oturum yönetiminin beklenen davranışlarını sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scryptSync } from 'node:crypto';

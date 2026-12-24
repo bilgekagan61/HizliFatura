@@ -1,3 +1,4 @@
+// Yönetici ekranındaki pilot başvurularını ve davet işlemlerini yönetir.
 import { api, escapeHtml } from './common.js';
 
 const endpoint = '/api/yonetim/basvurular';

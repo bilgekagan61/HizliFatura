@@ -1,7 +1,8 @@
+// Kontör paketleri, bakiye hareketleri ve Portal taslağı kontör kurallarını sınar.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pool } from '../server/db.mjs';
-import { decideCreditPackage, getCreditAccount, requestCreditPackage, reserveGibCredit } from '../server/credits.mjs';
+import { decideCreditPackage, getCreditAccount, listCreditHistory, requestCreditPackage, reserveGibCredit } from '../server/credits.mjs';
 import { markInvoiceGib, recordOfficialInvoice } from '../server/records.mjs';
 
 const result = (...rows) => ({ rows, rowCount: rows.length });
@@ -47,6 +48,57 @@ test('Credit account summarizes the last seven days of usage, including zero-use
     { day: '2026-12-16', used: 3 },
     { day: '2026-12-15', used: 0 },
   ]);
+});
+
+test('Kontör geçmişi kullanıcı ve işlem türüyle filtrelenir, sonraki sayfa için kararlı bir imleç kullanılır', async (t) => {
+  const admin = { id: '1', roleCode: 'sistem_yoneticisi' };
+  const timestamp = '2026-12-24T12:34:56.123456Z';
+  const movement = { kaynak: 'hareket', kullanici_id: '5', ad: 'Örnek Kullanıcı', eposta: 'user@example.test',
+    tur: 'kullanim', miktar: -1, paket: null, talep_adet: null, fatura_id: '40', zaman: timestamp, cursor_time: timestamp };
+  let calls = 0;
+  t.mock.method(pool, 'query', async (sql, params) => {
+    assert.match(sql, /FROM kontor_hareket/);
+    assert.match(sql, /durum = 'reddedildi'/);
+    assert.match(sql, /ORDER BY g.zaman DESC, g.kaynak DESC, g.id DESC/);
+    assert.match(sql, /Europe\/Istanbul/);
+    assert.deepEqual(params, calls++ === 0 ? ['5', 'kullanim', null, null, null, 51, '2026-12-01', '2026-12-24']
+      : ['5', 'kullanim', timestamp, 'hareket', '2', 51, '2026-12-01', '2026-12-24']);
+    return calls === 1 ? result(...Array.from({ length: 51 }, (_, index) => ({ ...movement, id: String(51 - index) })))
+      : result({ ...movement, id: '1' });
+  });
+  const filters = new URLSearchParams({ kullaniciId: '5', tur: 'kullanim', baslangic: '2026-12-01', bitis: '2026-12-24' });
+  const first = await listCreditHistory(admin, filters);
+  assert.equal(first.entries.length, 50);
+  assert.equal(first.entries[0].name, movement.ad);
+  assert.equal(first.entries[0].amount, -1);
+  assert.equal(first.nextBefore, `${timestamp}|hareket|2`);
+  filters.set('onceki', first.nextBefore);
+  const next = await listCreditHistory(admin, filters);
+  assert.deepEqual(next.entries.map(({ id }) => id), ['hareket:1']);
+  assert.equal(next.nextBefore, null);
+});
+
+test('Kontör geçmişi normal kullanıcılara kapalıdır ve geçersiz filtreleri sorgulamadan reddeder', async (t) => {
+  const admin = { id: '1', roleCode: 'sistem_yoneticisi' };
+  const member = { id: '5', roleCode: 'firma_yoneticisi' };
+  const query = t.mock.method(pool, 'query', async () => { throw new Error('Sorgu çalışmamalı'); });
+  await assert.rejects(listCreditHistory(member, new URLSearchParams({ kullaniciId: '5' })), { statusCode: 403 });
+  for (const filters of [{ kullaniciId: '9223372036854775808' }, { tur: 'gecersiz' }, { onceki: 'hatalı' },
+    { onceki: '2026-02-31T12:00:00.000000Z|hareket|1' }, { baslangic: '2026-02-31' },
+    { baslangic: '2026-12-25', bitis: '2026-12-24' }, { limit: '51' }]) {
+    await assert.rejects(listCreditHistory(admin, new URLSearchParams(filters)), { statusCode: 400 });
+  }
+  assert.equal(query.mock.callCount(), 0);
+});
+
+test('Ana sayfa için son üç sonuçlanmış paket işlemi sorgulanabilir', async (t) => {
+  const admin = { id: '1', roleCode: 'sistem_yoneticisi' };
+  t.mock.method(pool, 'query', async (sql, params) => {
+    assert.match(sql, /\$2 = 'paket' AND g\.tur IN \('yukleme', 'red'\)/);
+    assert.deepEqual(params, [null, 'paket', null, null, null, 4, null, null]);
+    return result();
+  });
+  assert.deepEqual(await listCreditHistory(admin, new URLSearchParams({ tur: 'paket', limit: '3' })), { entries: [], nextBefore: null });
 });
 
 test('A verified live draft costs the submitting account one credit even after retry', async (t) => {

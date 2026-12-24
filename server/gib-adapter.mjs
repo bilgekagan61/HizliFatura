@@ -1,3 +1,4 @@
+// Uygulama fatura verilerini GİB Portalının beklediği alanlara dönüştürür.
 import { invoiceLines, invoiceNote } from '../public/js/invoice-details.js';
 
 const DEFAULT_TAX_ID = "11111111111";
@@ -35,6 +36,7 @@ function portalPhone(value) {
   return digits;
 }
 
+// Portal aktarımından önce tamamlanması gereken firma ve fatura alanlarını kontrol eder.
 export function validateGibDraft(invoice, firm, rules = null) {
   const errors = [];
   const issuerVkn = String(invoice.issuerVkn || firm?.vkn || "").replace(/\D/g, "");
@@ -55,6 +57,7 @@ export function validateGibDraft(invoice, firm, rules = null) {
   return errors;
 }
 
+// Uygulamada kullanılan alanları Portal belge biçimine dönüştürür.
 export function toGibPortalInvoice(invoice) {
   const details = invoice.portalDetails;
   const net = Number(invoice.net) || 0;

@@ -1,3 +1,4 @@
+// Firma ve fatura kayıt işlemlerini, arama, raporlama ve Portal durum güncellemelerini yürütür.
 import { query, pool } from "./db.mjs";
 import { statisticsDateError, statisticsToday } from "../public/js/statistics-dates.js";
 import { chargeGibDraft } from "./credits.mjs";
@@ -77,6 +78,7 @@ function alanRows(value) {
   return [];
 }
 
+// Yalnızca kullanıcının bağlı olduğu firmaları ve alan kurallarını döndürür.
 export async function listFirms(user, url) {
   const search = String(url?.searchParams?.get("q") || "").trim();
   const pattern = search ? `%${search}%` : null;
@@ -104,6 +106,7 @@ export async function listFirms(user, url) {
   return result.rows.map((row) => fromDatabaseFirm({ ...row, fields: fieldsFromRows(alanRows(row.alanlar)) }));
 }
 
+// Firma kaydını ve firma-kullanıcı bağlantısını aynı işlem içinde oluşturur.
 export async function createFirm(user, input) {
   const firm = validateFirmInput(input);
   if (firm.error) throw httpError(400, firm.error);
@@ -132,6 +135,7 @@ export async function createFirm(user, input) {
   });
 }
 
+// Kullanıcının yetkili olduğu firma kaydını doğrulanmış bilgilerle günceller.
 export async function updateFirm(user, id, input) {
   if (!/^\d+$/.test(String(id))) throw httpError(404, "Firma bulunamadı.");
   const firm = validateFirmInput(input);
@@ -157,6 +161,7 @@ export async function updateFirm(user, id, input) {
   });
 }
 
+// Erişim kontrolünden sonra firmanın silinmesini ve bağlı kayıt kurallarını uygular.
 export async function deleteFirm(user, id) {
   if (!/^\d+$/.test(String(id))) throw httpError(404, "Firma bulunamadı.");
   return withTransaction(async (client) => {
@@ -187,6 +192,7 @@ export async function deleteFirm(user, id) {
   });
 }
 
+// Adres üzerindeki firma, tarih, durum ve arama filtrelerini doğrular.
 function invoiceFilters(url) {
   const start = url.searchParams.get("baslangic") || null;
   const end = url.searchParams.get("bitis") || null;
@@ -330,6 +336,7 @@ async function invoiceStatisticsByFirm(user, { start, end }, firmId) {
   };
 }
 
+// Yetkili faturaları seçili tarih aralığına göre gruplar ve istatistik sonucunu hazırlar.
 export async function invoiceStatistics(user, url) {
   const range = resolveStatisticRange(url);
   const { firmId, status } = invoiceFilters(url);
@@ -379,6 +386,7 @@ export async function invoiceStatistics(user, url) {
   return payload;
 }
 
+// Yetkiye ve filtrelere uygun faturaları veritabanından getirir.
 export async function listInvoices(user, url) {
   const filters = invoiceFilters(url);
   const status = filters.status === "tumu" ? null : filters.status;
@@ -442,7 +450,7 @@ async function insertWarnings(client, invoiceId, warnings) {
 }
 
 async function insertInvoices(client, userId, records) {
-  // Preallocate the import IDs so each invoice keeps its own import record without extra queries.
+  // Her faturanın kendi aktarım kaydı olması için kimlikleri ek sorgu gerektirmeden önceden ayır.
   const { rows } = await client.query(`
     WITH batch AS MATERIALIZED (
       SELECT payload.ordinality,
@@ -488,6 +496,7 @@ function invoiceFirmId(invoice) {
   return String(BigInt(id));
 }
 
+// En fazla 100 taslağı firma kuralları ve uyarılarıyla tek işlem içinde kaydeder.
 export async function createInvoices(user, invoices) {
   if (!Array.isArray(invoices) || !invoices.length) throw httpError(400, "Kaydedilecek fatura yok.");
   if (invoices.length > 100) throw httpError(400, "Tek seferde en fazla 100 fatura kaydedilebilir.");
@@ -547,6 +556,7 @@ function requireEditableInvoice(row) {
   }
 }
 
+// Fatura durumunu, firma erişimini ve düzenleme kurallarını kontrol ederek kaydı günceller.
 export async function updateInvoice(user, id, invoice) {
   if (!/^\d+$/.test(String(id))) throw httpError(404, "Fatura bulunamadı.");
   return withTransaction(async (client) => {
@@ -638,6 +648,7 @@ export async function updateInvoice(user, id, invoice) {
   });
 }
 
+// Fatura erişimini ve silme kısıtlarını doğruladıktan sonra kaydı siler.
 export async function deleteInvoice(user, id) {
   if (!/^\d+$/.test(String(id))) throw httpError(404, "Fatura bulunamadı.");
   return withTransaction(async (client) => {
@@ -681,6 +692,7 @@ export async function getInvoicesByIds(user, ids, runner = pool) {
   return result.rows.map(fromDatabaseInvoice);
 }
 
+// Portal işlem sonucunu kayda işler ve gerekiyorsa canlı taslak kontörünü düşer.
 export async function markInvoiceGib(user, id, firmId, patch) {
   const environment = patch.environment === "PROD" ? "canli" : "test";
   const portalId = patch.portalId ? String(patch.portalId).trim() : null;
@@ -717,6 +729,7 @@ export async function markInvoiceGib(user, id, firmId, patch) {
   });
 }
 
+// Portal onayı doğrulanmış belge numarasını ve resmî fatura durumunu kaydeder.
 export async function recordOfficialInvoice(invoice, documentNumber) {
   return withTransaction(async (client) => {
     const { rows: [row] } = await client.query(`SELECT durum_kod, gib_ortam, portal_fatura_id, resmi_belge_no,

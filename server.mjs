@@ -1,3 +1,4 @@
+// HTTP sunucusunu başlatır, istekleri API veya sayfa dosyalarına yönlendirir.
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -35,6 +36,7 @@ const mimeTypes = {
   ".png": "image/png",
 };
 
+// Yalnızca izin verilen sayfa ve public klasöründeki dosyaların sunulmasını sağlar.
 function fileForRequest(pathname) {
   if (extraFiles.has(pathname)) return extraFiles.get(pathname);
   let decoded = pathname;
@@ -50,6 +52,7 @@ function fileForRequest(pathname) {
   return filePath;
 }
 
+// Dosya türünü ve ETag değerini belirleyerek tarayıcıya uygun HTTP yanıtını gönderir.
 async function serveStatic(pathname, request, response) {
   const filePath = fileForRequest(pathname);
   if (!filePath) {
@@ -83,6 +86,7 @@ async function serveStatic(pathname, request, response) {
   }
 }
 
+// API yolları, herkese açık site ve statik dosyalar sırayla kontrol edilir.
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url || "/", `http://${host}:${port}`);
@@ -101,6 +105,7 @@ validatePublicSiteConfig();
 server.requestTimeout = 30_000;
 server.headersTimeout = 10_000;
 
+// Sunucu dinlemeye başlamadan önce veritabanı bağlantısı ve hesap kurulumu tamamlanır.
 await pool.query("SELECT 1");
 await ensureAppSchema();
 const seeded = await initializeAccounts();

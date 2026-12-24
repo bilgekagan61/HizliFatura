@@ -1,3 +1,4 @@
+// İstemcinin eksik, hatalı veya doğrulanamayan sunucu yanıtlarına tepkisini sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { api, requireSession } from '../public/js/common.js';

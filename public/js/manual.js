@@ -1,3 +1,4 @@
+// Manuel fatura formunu, firma bilgilerini, hizmet satırlarını ve kaydetme akışını yönetir.
 import {
   DEFAULT_TAX_ID,
   DEFAULT_VAT_RATE,
@@ -39,6 +40,7 @@ function newLine() {
   return { name: '', quantity: 1, unit: 'C62', vatRate: DEFAULT_VAT_RATE, discountRate: 0 };
 }
 
+// Mal veya hizmet satırlarının giriş alanlarını ve toplamlarını formda oluşturur.
 function renderLines(items) {
   linesBox.innerHTML = items.map((item, index) => {
     const name = (field) => `item-${index}-${field}`;
@@ -107,6 +109,7 @@ function applySectorFields() {
   });
 }
 
+// Seçilen firmanın kayıtlı kesici bilgilerini manuel forma aktarır.
 function updateIssuerFields() {
   const details = issuerDetailsFromFirm(selectedFirm() || {});
   form.elements.issuerName.value = details.issuerName;
@@ -127,6 +130,7 @@ function setCustomerType(type) {
   document.querySelectorAll(".manual__company").forEach((node) => node.classList.toggle("is-hidden", type !== "company"));
 }
 
+// Formdaki satırlardan matrah, iskonto, KDV ve ödenecek tutarı hesaplar.
 function updateTotals(data = Object.fromEntries(new FormData(form))) {
   const result = validatePortalDetails({ ...data, items: readLines() });
   const { items, totals, currency } = result.details;
@@ -186,6 +190,7 @@ function fillInvoice(invoice) {
   updateTotals();
 }
 
+// Form alanlarını okuyarak doğrulanabilir fatura taslağı nesnesi oluşturur.
 function readDraft() {
   const data = Object.fromEntries(new FormData(form).entries());
   const rules = fieldRulesOf(selectedFirm());
@@ -235,6 +240,7 @@ function readDraft() {
   return { draft, issues };
 }
 
+// Fatura ve Portal alan uyarılarını ilgili form alanlarında gösterir.
 function showValidation({ draft, issues: portalIssues }) {
   form.querySelectorAll('[data-manual-error]').forEach((node) => node.remove());
   for (const field of form.elements) {
@@ -298,6 +304,7 @@ function showValidation({ draft, issues: portalIssues }) {
   return blockingIssues;
 }
 
+// Formu doğrular, kayıt isteğini gönderir ve kaydetme sonucunu kullanıcıya bildirir.
 async function saveInvoice(event) {
   event.preventDefault();
   if (saving || !loaded) return;

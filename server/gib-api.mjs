@@ -1,3 +1,4 @@
+// Portal oturumu, taslak aktarımı, kontör kontrolü ve belge durumu sorgusunu yönetir.
 import { createFaturaClient } from "fatura";
 import { portalDate, toGibPortalInvoice, validateGibDraft } from "./gib-adapter.mjs";
 import { createVerifiedGibDraft, verifiedOfficialDocumentNumber } from "./gib-portal.mjs";
@@ -22,7 +23,7 @@ function withTimeout(promise, timeoutMs, message) {
 }
 
 async function loginToGib(client, userCode, password) {
-  // The SDK interpolates these values directly into an URL-encoded form body.
+  // SDK bu değerleri URL kodlamalı form gövdesine doğrudan yerleştirir.
   const login = client.getToken(encodeURIComponent(userCode), encodeURIComponent(password));
   const token = await withTimeout(login, 25_000, "GİB giriş zaman aşımı");
   if (!token) throw new Error("GİB giriş oturumu açılamadı.");
@@ -96,6 +97,7 @@ async function notifyGibFailure(user, message) {
   }
 }
 
+// Seçili faturaları erişim ve kontör açısından doğrular, Portal taslak işlemlerini başlatır.
 export async function handleGibDrafts(request, response, user) {
   if (gibEnvironment === "PROD" && !gibProductionEnabled) {
     sendJson(response, 409, { error: "Canlı GİB bağlantısı güvenlik anahtarıyla açılmamış." });
@@ -232,12 +234,13 @@ export async function handleGibDrafts(request, response, user) {
       try {
         await withTimeout(client.logout(token), 5_000, "GİB çıkış zaman aşımı");
       } catch {
-        // The remote session expires on the GİB side even if explicit logout fails.
+        // Çıkış isteği başarısız olsa bile GİB tarafındaki oturumun süresi dolar.
       }
     }
   }
 }
 
+// Portalda onaylanmış belge numarasını sorgular ve yerel fatura durumunu günceller.
 export async function handleGibIssuanceCheck(request, response, user) {
   if (!gibProductionEnabled) return sendJson(response, 409, { error: 'Canlı Portal doğrulaması kapalı.' });
   let token;
@@ -295,7 +298,7 @@ export async function handleGibIssuanceCheck(request, response, user) {
     sendJson(response, error.statusCode || 502, { error: safeGibError(error) });
   } finally {
     if (client && token) {
-      try { await withTimeout(client.logout(token), 5_000, 'GİB çıkış zaman aşımı'); } catch { /* Portal session expires. */ }
+      try { await withTimeout(client.logout(token), 5_000, 'GİB çıkış zaman aşımı'); } catch { /* Portal oturumunun süresi kendiliğinden dolar. */ }
     }
   }
 }

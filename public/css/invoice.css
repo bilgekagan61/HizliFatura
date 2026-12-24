@@ -1,3 +1,4 @@
+/* Fatura önizleme ve çıktı düzeninde kullanılan stiller. */
 .gib {
   width: min(680px, calc(100vw - 32px));
 }

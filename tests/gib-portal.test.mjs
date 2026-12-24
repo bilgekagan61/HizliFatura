@@ -1,3 +1,4 @@
+// Portal istek gövdesi ve oluşturulan taslağın doğrulanmasını sınar.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createVerifiedGibDraft, toGibDraftPayload, verifiedOfficialDocumentNumber } from "../server/gib-portal.mjs";

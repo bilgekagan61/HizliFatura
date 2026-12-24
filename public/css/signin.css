@@ -1,3 +1,4 @@
+/* Giriş, davet ve parola belirleme ekranlarında kullanılan ortak stiller. */
 .page-signin {
   min-height: 100svh;
   background: radial-gradient(ellipse at 10% 40%, var(--accent-soft), transparent 55%), var(--bg);

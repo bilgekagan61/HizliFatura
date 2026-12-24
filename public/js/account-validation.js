@@ -1,3 +1,4 @@
+// Hesap adı, e-posta ve parola alanlarının ortak doğrulama kurallarını içerir.
 export function cleanName(value) {
   return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 }
@@ -23,6 +24,7 @@ export function emailError(value) {
   return valid ? '' : 'Geçerli bir e-posta adresi girin.';
 }
 
+// Yeni parolanın uzunluk ve boşluk kurallarını denetler.
 export function newPasswordError(value) {
   if (typeof value !== 'string' || value.length < 8 || value.length > 1024) {
     return 'Yeni parola 8 ile 1024 karakter arasında olmalıdır.';

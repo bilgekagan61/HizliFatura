@@ -1,3 +1,4 @@
+// Parola belirleme ve sıfırlama bağlantılarının oluşturulmasını ve tek kullanımlık doğrulanmasını sağlar.
 import { cleanEmail, emailError, newPasswordError } from '../public/js/account-validation.js';
 import { createHash, randomBytes } from "node:crypto";
 
@@ -11,16 +12,18 @@ function tokenDigest(token) {
   return `reset-v1:${createHash("sha256").update(token).digest("hex")}`;
 }
 
+// Güvenli rastgele belirteç ve veritabanında saklanacak özetini oluşturur.
 export function newPasswordLink() {
   const token = randomBytes(32).toString("base64url");
   return { digest: tokenDigest(token), resetPath: `reset.html#token=${token}` };
 }
 
-// Keep the public response independent of whether an account exists.
+// Hesap kayıtlı olsa da olmasa da aynı genel yanıtı ver.
 export function requestPasswordReset() {
   return { message: PASSWORD_RECOVERY_MESSAGE };
 }
 
+// Parola sıfırlama bağlantısı oluşturma ve tüketme işlemlerini ortak bağımlılıklarla hazırlar.
 export function createPasswordRecovery({ query, hashPassword, verifyPassword, invalidateSessions }) {
   async function issuePasswordReset(actor, email, currentPassword) {
     if (actor?.roleCode !== "sistem_yoneticisi") {
@@ -65,8 +68,8 @@ export function createPasswordRecovery({ query, hashPassword, verifyPassword, in
     const error = newPasswordError(newPassword);
     if (error) throw httpError(400, error);
     const passwordHash = await hashPassword(newPassword);
-    // Consume the token and change the password in the same statement. Concurrent
-    // requests cannot reuse a token or overwrite a newer recovery request.
+    // Belirteci geçersiz kılma ve parola değiştirme işlemlerini tek sorguda yap.
+    // Böylece eşzamanlı istekler belirteci tekrar kullanamaz veya yeni talebi ezemez.
     const result = await query(`
       WITH updated AS (
         UPDATE kullanici

@@ -1,3 +1,4 @@
+// Ham metin ve tablo verilerini önizleme, düzenleme ve toplu taslak kaydı akışına bağlar.
 import { confirmedInvoices } from './invoice-submission.js';
 import {
   mapEditedSheetRows,
@@ -126,6 +127,7 @@ function updateServiceName(value) {
   renderParsedTable();
 }
 
+// Düzenlenen tablo sütunlarını fatura alanlarına eşleyerek önizleme kayıtlarına dönüştürür.
 function importEditedSheetData(event) {
   event.preventDefault();
   if (bulkDataState !== 'ready' || savingDrafts) return;
@@ -144,6 +146,7 @@ function importEditedSheetData(event) {
   }
 }
 
+// Panodaki hücreleri yapıştırılan konumdan itibaren tabloya yerleştirir.
 function handleSheetsGridPaste(event) {
   if (event.target.closest("input, select")) return;
   const text = event.clipboardData?.getData("text/plain") || "";
@@ -180,6 +183,7 @@ function sheetColumnLabel(column) {
   return REQUIRED_SHEET_FIELDS.includes(column.field) ? SHEET_FIELDS[column.field] : column.label;
 }
 
+// Sütun başlıklarını, düzenleme düğmelerini ve tablo hücrelerini oluşturur.
 function renderSheetsGrid() {
   cancelSheetColumnDrag?.();
   const grid = sheetsGrid;
@@ -353,6 +357,7 @@ function sectorValue(draft, field) {
   return "";
 }
 
+// Çözümlenen taslakları, uyarıları ve gerekli firma alanlarını önizlemede gösterir.
 function renderParsedTable() {
   updateDraftSummary();
   const columns = visibleSectorColumns();
@@ -515,6 +520,7 @@ function applyDraftEditorFields() {
   });
 }
 
+// Taslak düzenleme penceresindeki değişiklikleri uygulayıp durumu yeniden denetler.
 function applyDraftEditor(event) {
   event.preventDefault();
   const draft = parsedDrafts.find((item) => item.id === editingDraftId);
@@ -535,6 +541,7 @@ function renderFirmOptions() {
   if (current && saved.some((firm) => firm.key === current)) nodes.bulkDefaultFirm.value = current;
 }
 
+// Seçili taslakları fatura kayıtlarına dönüştürür ve toplu kayıt isteğini gönderir.
 async function saveSelectedDrafts() {
   if (bulkDataState !== 'ready' || savingDrafts) return;
   setParserFirms(firms);
@@ -678,6 +685,7 @@ function bindBulk() {
   nodes.parsedTableBody.addEventListener("change", handleParsedCheck);
 }
 
+// Firma ve önceki fatura bilgileri yüklenene kadar çözümleme akışını hazırlar.
 async function prepareBulkData() {
   bulkDataState = 'loading';
   const notices = $$('[data-bulk-load-error]');

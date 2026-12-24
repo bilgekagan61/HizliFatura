@@ -1,3 +1,4 @@
+// Ardışık düzenlemelerde otomatik kaydetme isteklerini sıraya alır.
 export function createAutosave(save, { delay = 400, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   const states = new WeakMap();
   const publish = (state, status, message) => {

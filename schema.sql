@@ -93,6 +93,7 @@ ALTER TABLE public.bildirim ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     CACHE 1
 );
 
+-- Fatura taslakları, alıcı bilgileri, tutarlar ve Portal durumları bu tabloda saklanır.
 CREATE TABLE public.fatura (
     id bigint NOT NULL,
     aktarim_id bigint,
@@ -147,6 +148,7 @@ CREATE TABLE public.fatura (
     CONSTRAINT fatura_tutarlar CHECK ((((tutar IS NULL) OR (tutar >= (0)::numeric)) AND ((matrah IS NULL) OR (matrah >= (0)::numeric)) AND ((kdv_tutari IS NULL) OR (kdv_tutari >= (0)::numeric)) AND ((odenecek_toplam IS NULL) OR (odenecek_toplam >= (0)::numeric))))
 );
 
+-- Uygulamada kullanılan fatura durumlarının ortak kod ve adlarını tutar.
 CREATE TABLE public.fatura_durumu (
     kod text NOT NULL,
     ad text NOT NULL,
@@ -186,6 +188,7 @@ ALTER TABLE public.fatura_uyari ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY
     CACHE 1
 );
 
+-- Faturayı kesen işletmelerin temel bilgilerini tutar.
 CREATE TABLE public.firma (
     id bigint NOT NULL,
     kisa_ad text NOT NULL,
@@ -199,6 +202,7 @@ CREATE TABLE public.firma (
     CONSTRAINT firma_vkn_bicim CHECK ((vkn ~ '^[0-9]{10}$'::text))
 );
 
+-- Firma bazında hangi fatura alanlarının gösterileceğini ve zorunlu olacağını belirler.
 CREATE TABLE public.firma_fatura_alani (
     id bigint NOT NULL,
     firma_id bigint NOT NULL,
@@ -229,6 +233,7 @@ ALTER TABLE public.firma ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     CACHE 1
 );
 
+-- Kullanıcı ile yetkili olduğu firmalar arasındaki ilişkiyi kurar.
 CREATE TABLE public.firma_kullanici (
     kullanici_id bigint NOT NULL,
     firma_id bigint NOT NULL,
@@ -282,6 +287,7 @@ ALTER TABLE public.islem_kaydi ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY 
     CACHE 1
 );
 
+-- Kontör yükleme ve kullanım hareketlerinin geçmişini tutar.
 CREATE TABLE public.kontor_hareket (
     id bigint NOT NULL,
     kullanici_id bigint NOT NULL,
@@ -302,6 +308,7 @@ ALTER TABLE public.kontor_hareket ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTI
     CACHE 1
 );
 
+-- Kullanıcının paket talebini ve yöneticinin kararını saklar.
 CREATE TABLE public.kontor_paket_talebi (
     id bigint NOT NULL,
     kullanici_id bigint NOT NULL,
@@ -324,6 +331,7 @@ ALTER TABLE public.kontor_paket_talebi ALTER COLUMN id ADD GENERATED ALWAYS AS I
     CACHE 1
 );
 
+-- Devam eden Portal işlemleri için geçici olarak ayrılan kontörleri tutar.
 CREATE TABLE public.kontor_rezervasyon (
     fatura_id bigint NOT NULL,
     kullanici_id bigint NOT NULL,
@@ -331,6 +339,7 @@ CREATE TABLE public.kontor_rezervasyon (
     bitis timestamp with time zone NOT NULL
 );
 
+-- Hesap bilgilerini, parola özetlerini ve kullanıcı rolünü saklar.
 CREATE TABLE public.kullanici (
     id bigint NOT NULL,
     kullanici_adi text,
@@ -381,6 +390,7 @@ ALTER TABLE public.pilot_basvuru ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTIT
     CACHE 1
 );
 
+-- Sistem yöneticisi ve normal kullanıcı için ortak rol tanımlarını saklar.
 CREATE TABLE public.rol (
     kod text NOT NULL,
     ad text NOT NULL,
@@ -419,6 +429,7 @@ ALTER TABLE public.yedek_kaydi ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY 
     CACHE 1
 );
 
+-- Kullanıcının destek konusunu ve yönetici yanıtını saklar.
 CREATE TABLE public.destek_talebi (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     kullanici_id bigint NOT NULL,

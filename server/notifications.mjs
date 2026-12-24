@@ -1,3 +1,4 @@
+// Kullanıcıya ait bildirimleri oluşturur, listeler ve okundu durumunu günceller.
 import { query } from "./db.mjs";
 
 const TYPES = new Set(["bilgi", "uyari", "basari", "hata"]);
@@ -26,6 +27,7 @@ function notificationRow(row) {
   };
 }
 
+// Belirtilen kullanıcı için bildirim oluşturur ve varsa ilgili işlem bağlantısını saklar.
 export async function createNotification({ userId, tur, baslik, mesaj, baglanti = null }, client = null) {
   const normalizedUserId = String(userId ?? "");
   const normalizedType = String(tur ?? "").trim();
@@ -69,6 +71,7 @@ export async function listNotifications(userId) {
   };
 }
 
+// Yalnızca kullanıcının kendi bildirimini okundu olarak işaretler.
 export async function markNotificationRead(userId, id) {
   const notificationId = String(id ?? "");
   if (!/^\d+$/.test(notificationId)) throw httpError(404, "Bildirim bulunamadı.");

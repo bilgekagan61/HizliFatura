@@ -1,3 +1,4 @@
+// Toplu faturaların ön kontrolde filtrelenmesini, düzenlenmesini ve durum özetini sağlar.
 import { DEFAULT_TAX_ID, api, calculateTotals, customerDisplayName, displayUpper, loadFirms } from './common.js';
 import { detectPlate, normalizePhone, parseTurkishNumber, splitName } from './parse.js';
 import { readInvoiceNote } from './invoice-details.js';
@@ -26,7 +27,7 @@ export function draftSummary(drafts) {
 
 export function reviewAmount(value) {
   const text = String(value ?? '').trim().replace(/\s*(?:TL|₺)\s*$/i, '').trim();
-  // Do not silently turn negative amounts or words into a positive number.
+  // Negatif tutarları veya metinleri sessizce pozitif bir sayıya dönüştürme.
   if (!/^\d+(?:[.,]\d+)*$/.test(text)) return NaN;
   if (!/^\d+$/.test(text)
       && !/^\d+[.,]\d{1,2}$/.test(text)
@@ -41,7 +42,7 @@ export function applyDraftEdits(draft, values) {
   const has = (key) => Object.hasOwn(values, key);
   if (has('issuerKey')) {
     next.issuerKey = String(values.issuerKey);
-    // Changing the issuer must not retain details from the previous firm.
+    // Faturayı kesen firma değiştiğinde önceki firmanın bilgilerini temizle.
     for (const field of ['issuerName', 'issuerVkn', 'issuerTaxOffice', 'issuerAddress']) delete next[field];
   }
   if (has('issueDate')) next.issueDate = String(values.issueDate);

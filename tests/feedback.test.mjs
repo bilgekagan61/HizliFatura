@@ -1,3 +1,4 @@
+// Kullanıcıya gösterilen işlem geri bildirimlerinin kurallarını sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toast, showNotice } from '../public/js/common.js';

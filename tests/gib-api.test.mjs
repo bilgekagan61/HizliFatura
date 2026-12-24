@@ -1,3 +1,4 @@
+// Portal API akışı, hatalar, erişim ve belge durumu işlemlerini taklit edilen yanıtlarla sınar.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';

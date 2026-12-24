@@ -1,4 +1,5 @@
-// Credentials are read from ignored files and never passed on the command line.
+// Veritabanı taşıma sürecinde şema, veri ve kimlik dizilerini karşılaştırır.
+// Bağlantı bilgileri Git dışında tutulan dosyalardan okunur ve komut satırı argümanı olarak verilmez.
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, constants } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { parseEnv } from 'node:util';
@@ -26,10 +27,11 @@ function run(tool, args, url) {
     env: { ...process.env, ...connectionEnv(url) }, windowsHide: true,
     encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
   });
-  // Never print server diagnostics: they can contain connection details or data.
+  // Bağlantı bilgileri veya veri içerebileceğinden sunucu tanılama çıktısını yazdırma.
   assert(result.status === 0, `${tool} başarısız; gizli ayrıntılar çıktıya yazılmadı.`);
   return result.stdout;
 }
+// Kaynak ve hedef veritabanlarının tablo, veri ve sıra bilgilerini karşılaştırmak için envanter çıkarır.
 async function inventory(client) {
   const tables = (await client.query("SELECT schemaname, tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') ORDER BY 1,2")).rows;
   const result = [];
@@ -42,7 +44,7 @@ async function inventory(client) {
     const state = (await client.query(`SELECT last_value::text, is_called FROM ${quote(row.sequence_schema)}.${quote(row.sequence_name)}`)).rows[0];
     sequences.push({ ...row, ...state });
   }
-  // pg_sequences also includes identity sequences, which information_schema omits.
+  // pg_sequences, information_schema görünümünde yer almayan kimlik dizilerini de içerir.
   const identity = (await client.query("SELECT schemaname, sequencename, last_value::text FROM pg_sequences WHERE schemaname NOT IN ('pg_catalog','information_schema') ORDER BY 1,2")).rows;
   return { tables: result, sequences, identity };
 }

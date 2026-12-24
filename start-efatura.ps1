@@ -7,6 +7,7 @@ $projectRoot = $PSScriptRoot
 $appUrl = "http://127.0.0.1:8787/"
 $stateUrl = "http://127.0.0.1:8787/api/health"
 
+# Sağlık adresi üzerinden mevcut sunucunun hazır olup olmadığını kontrol eder.
 function Test-EfaturaServer {
   try {
     $response = Invoke-RestMethod -Uri $stateUrl -TimeoutSec 5
@@ -34,6 +35,7 @@ try {
     $outputLog = Join-Path $logDirectory "startup.log"
     $serverProcess = Start-Process -FilePath $node -ArgumentList @("server.mjs") -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput $outputLog -RedirectStandardError $errorLog
 
+    # Sunucu açılırken veritabanı bağlantısının hazır olmasını bekle.
     $ready = $false
     $waitTimer = [System.Diagnostics.Stopwatch]::StartNew()
     Write-Output "HizliFatura baslatiliyor; veritabani baglantisi bekleniyor..."

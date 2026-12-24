@@ -1,3 +1,4 @@
+// Sunucudaki firma ve fatura doğrulaması ile kayıt kurallarını sınar.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pool } from '../server/db.mjs';

@@ -1,3 +1,4 @@
+/* Hesabım ve yönetim bölümlerinin panel, liste ve form stilleri. */
 .account-card {
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
@@ -19,14 +20,6 @@
   border-right: 1px solid var(--line);
 }
 
-.account-menu__group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
-
 .account-menu__label {
   padding: 8px 12px 4px;
   color: var(--muted);
@@ -34,8 +27,21 @@
   font-weight: 700;
 }
 
-.account-menu__group[hidden],
+.account-menu[hidden],
 .account-menu__label[hidden] { display: none; }
+
+.account-card--management {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.account-card--management .account-section h2 {
+  display: none;
+}
+
+.account-card--management .account-sessions__header,
+.account-card--management .account-pilot__head {
+  justify-content: flex-end;
+}
 
 .account-menu__item {
   width: 100%;
@@ -383,6 +389,36 @@
 .account-credits__row small { display: block; margin-top: 3px; color: var(--muted); }
 .account-credits__actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
+.credit-history {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+}
+
+.credit-history__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.credit-history__filters label {
+  display: grid;
+  gap: 5px;
+  flex: 1 1 160px;
+  max-width: 300px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.credit-history__filters select, .credit-history__filters input { min-width: 0; width: 100%; }
+.credit-history .table__wrap[hidden], .credit-history__more[hidden] { display: none; }
+.credit-history table { min-width: 620px; }
+.credit-history td small { display: block; margin-top: 3px; color: var(--muted); overflow-wrap: anywhere; }
+.credit-history__amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.credit-history__amount--positive { color: var(--accent-strong); font-weight: 700; }
+.credit-history__more { margin-top: 12px; }
+
 html.is-density-tight .account-body {
   padding: 14px;
 }
@@ -415,12 +451,6 @@ html.is-density-tight .account-form {
 
   .account-menu__item {
     width: auto;
-  }
-
-  .account-menu__group {
-    flex: 0 0 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
   }
 
   .account-menu__label {

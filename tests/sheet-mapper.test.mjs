@@ -1,3 +1,4 @@
+// Tablo verilerinin sütunlara ve fatura kayıtlarına doğru dönüştürülmesini sınar.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyInvoiceFields, blankClosedFields, fieldRulesOf } from "../public/js/fields.js";

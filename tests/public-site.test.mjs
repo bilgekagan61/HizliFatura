@@ -1,3 +1,4 @@
+// Tanıtım sitesi, yasal sayfalar ve yayın ayarlarına ait kuralları sınar.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';

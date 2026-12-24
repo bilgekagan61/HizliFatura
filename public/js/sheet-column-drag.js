@@ -1,3 +1,4 @@
+// Tablo sütunlarının sürüklenerek yeniden sıralanmasını sağlar.
 export function bindSheetColumnDrag(header, scroller, moveColumn) {
   let drag = null;
 

@@ -1,3 +1,4 @@
+// Fatura satırı hesaplamaları, notlar ve Portal alanlarının doğrulanmasını sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fromDatabaseInvoice, toDatabaseInvoice } from '../server/record-map.mjs';

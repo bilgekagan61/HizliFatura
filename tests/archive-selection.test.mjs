@@ -1,3 +1,4 @@
+// Arşivde filtre ve fatura seçimlerinin tutarlı kalmasını sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { archiveSelection } from '../public/js/archive-selection.js';

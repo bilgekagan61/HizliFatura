@@ -1,3 +1,4 @@
+// İstatistiklerin tarih aralığını Türkiye saat dilimine göre doğrular.
 const istanbulDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit",
 });

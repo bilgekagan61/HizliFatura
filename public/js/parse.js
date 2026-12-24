@@ -1,3 +1,4 @@
+// Ham metin ve tablo satırlarından fatura alanlarını çıkarır, doğrular ve mükerrer kayıtları belirler.
 import {
   DEFAULT_TAX_ID,
   DEFAULT_DISTRICT,
@@ -222,6 +223,7 @@ const districtAliases = new Map([
 const knownDistricts = new Map([...districtAliases].map(([alias, details]) => [alias, details.city]));
 const addressNoiseTokens = new Set(["OCAK", "SUBAT", "MART", "NISAN", "MAYIS", "HAZIRAN", "TEMMUZ", "AGUSTOS", "EYLUL", "EKIM", "KASIM", "ARALIK", "GEZICI", "YOLU", "BINEK", "IL", "ILCE"]);
 
+// Eşlenen tablo satırını firma, alıcı, tutar ve diğer alanları içeren taslağa dönüştürür.
 export function sheetRowToDraft(row, rowNo) {
   const firm = firms.find((item) => {
     const issuer = normalizeText(row.issuer);
@@ -271,6 +273,7 @@ export function sheetRowToDraft(row, rowNo) {
   };
 }
 
+// Ham metni kullanıcının ayracı veya kayıt sınırlarını belirleyen kurallar ile gruplara ayırır.
 function splitRecords(raw, separator) {
   const marker = String(separator || "").trim();
   if (marker) {
@@ -295,6 +298,7 @@ function splitRecords(raw, separator) {
   return mergeContinuationGroups(groups).filter(isMeaningfulRecordGroup);
 }
 
+// Ayrı gruplara bölünen ancak birbirini tamamlayan kayıt parçalarını birleştirir.
 function mergeContinuationGroups(groups) {
   let merged = groups.map((lines) => [...lines]);
 
@@ -408,6 +412,7 @@ function trailingNameForNextRecord(lines) {
   return selectedName && normalizeText(selectedName) !== normalizeText(trailingName) ? lines.at(-1) : "";
 }
 
+// Bir kayıt grubundan firma, alıcı, kimlik, adres, plaka, telefon ve tutarı çıkarır.
 function parseRecord(lines, rowNo, issueDate, defaultFirmKey) {
   const cleanedLines = lines.map(cleanLine).filter(Boolean);
   const firm = detectIssuer(cleanedLines, defaultFirmKey);
@@ -482,6 +487,7 @@ function detectIssuer(lines, defaultFirmKey) {
   return firms.find((firm) => firm.key === defaultFirmKey) || null;
 }
 
+// Satırlarda plaka biçimine uyan değeri arar.
 export function detectPlate(lines) {
   for (const line of lines) {
     const match = normalizeText(line).match(/\b(0?[1-9]|[1-7][0-9]|8[01])\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4}\b/);
@@ -511,6 +517,7 @@ function detectReference(lines) {
   return "";
 }
 
+// Satırlardan telefon numarasını belirler ve kullanılabilir biçime dönüştürür.
 function detectPhone(lines) {
   for (const line of lines) {
     if (line.toUpperCase().includes("TC")) continue;
@@ -552,6 +559,7 @@ function detectTaxId(lines, firm) {
   return { type: "person", raw: "", value: DEFAULT_TAX_ID, valid: true };
 }
 
+// Rol etiketleri ve gürültü satırlarını değerlendirerek alıcı adını belirler.
 function detectName(lines, firm, customerType) {
   const firmTerms = firms.flatMap((item) => [normalizeText(item.name), normalizeText(item.key)]);
   const issuerIndex = firm ? lines.findIndex((line) => {
@@ -626,6 +634,7 @@ export function splitName(fullName) {
   };
 }
 
+// Şehir ve ilçe bilgilerini adres satırlarından ayırır.
 function detectAddress(lines) {
   const candidates = lines
     .map((line, index) => ({ ...detectProvinceInLine(stripAddressLabel(line)), index }))
@@ -701,6 +710,7 @@ function detectProvinceInLine(line) {
   };
 }
 
+// Para ifadesi ve sayı biçimine göre fatura tutarını belirler.
 function detectTotal(lines) {
   const prices = [];
   lines.forEach((line, index) => {
@@ -763,6 +773,7 @@ export function parseTurkishNumber(value) {
 }
 
 
+// Zorunlu fatura bilgilerine ve firma kurallarına göre kontrol uyarılarını üretir.
 export function validateDraft(draft) {
   const firm = firms.find((item) => item.key === draft.issuerKey);
   const rules = fieldRulesOf(firm);
@@ -813,6 +824,7 @@ function invoiceContentFingerprint(item) {
   return `${issuer}|${issueDate}|${identity}|${plate}|${total}`;
 }
 
+// Önceki faturaları karşılaştırma anahtarlarıyla indeksleyerek tekrar kontrolünü hızlandırır.
 export function buildInvoiceDuplicateIndex(invoices) {
   return {
     saved: new Set(invoices.map(invoiceFingerprint).filter(Boolean)),
@@ -820,7 +832,7 @@ export function buildInvoiceDuplicateIndex(invoices) {
   };
 }
 
-// Compare current sheet values, excluding row position and the generated import time.
+// Tablodaki verileri satır konumu ve otomatik aktarım zamanı hariç karşılaştır.
 function sheetRowFingerprint(draft) {
   return JSON.stringify([
     draft.sourceTimestamp, draft.issuerKey || draft.sourceIssuer, draft.issueDate,
@@ -830,6 +842,7 @@ function sheetRowFingerprint(draft) {
   ]);
 }
 
+// Mevcut taslakları eksik alan ve mükerrerlik açısından yeniden değerlendirir.
 export function revalidateIndexedDrafts(drafts, index) {
   const seen = new Set();
   drafts.forEach((draft) => {
@@ -848,6 +861,7 @@ export function revalidateDrafts(drafts, invoices = []) {
   revalidateIndexedDrafts(drafts, buildInvoiceDuplicateIndex(invoices));
 }
 
+// Ham metni kayıt gruplarına ayırır, her gruptan taslak çıkarır ve taslakları doğrular.
 export function parseBulkText(raw, issueDate, defaultFirmKey, invoices = [], separator = "") {
   const groups = splitRecords(raw, separator);
   const drafts = groups.map((lines, index) => parseRecord(lines, index + 1, issueDate, defaultFirmKey));

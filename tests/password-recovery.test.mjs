@@ -1,3 +1,4 @@
+// Parola sıfırlama bağlantılarının süre ve tek kullanım kurallarını sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPasswordRecovery, requestPasswordReset } from '../server/password-recovery.mjs';

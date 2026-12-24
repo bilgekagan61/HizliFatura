@@ -1,3 +1,4 @@
+// Kullanıcı girişini, parola görünürlüğünü ve parola sıfırlama yardımını yönetir.
 import { emailError } from './account-validation.js';
 import { api, paintIcons, redirectIfSignedIn } from "./common.js";
 

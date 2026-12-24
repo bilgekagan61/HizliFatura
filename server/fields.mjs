@@ -1,3 +1,4 @@
+// Firmalara özel fatura alanlarının gösterilme ve zorunluluk kurallarını saklar.
 import { query } from "./db.mjs";
 import { canOperateInvoices } from "./accounts.mjs";
 import { firmAccess } from "./firm-access.mjs";
@@ -20,6 +21,7 @@ export async function fieldRulesForFirm(firmId, runner = query) {
   return fieldRulesOf({ fields: fieldsFromRows(result.rows) });
 }
 
+// Firma yetkisi ve alan kuralları doğrulandıktan sonra ayarları kaydeder.
 export async function saveFirmFields(user, firmId, input) {
   if (!canOperateInvoices(user)) throw httpError(403, "Firma alanları normal kullanıcı hesabından düzenlenebilir.");
   if (!/^\d+$/.test(String(firmId || ""))) throw httpError(404, "Firma bulunamadı.");

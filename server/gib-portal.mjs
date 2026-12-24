@@ -1,3 +1,4 @@
+// Portal isteklerini oluşturur ve dönen taslak ya da resmî belge bilgisini doğrular.
 const BASE_URLS = {
   PROD: "https://earsivportal.efatura.gov.tr",
   TEST: "https://earsivportaltest.efatura.gov.tr",
@@ -34,6 +35,7 @@ export function verifiedOfficialDocumentNumber(records, ettn) {
     .find((value) => /^[A-Z0-9]{3}\d{13}$/.test(value)) || '';
 }
 
+// Fatura alıcısı, hizmet kalemleri, toplamlar ve notu Portalın beklediği istek gövdesine yerleştirir.
 export function toGibDraftPayload(details) {
   return {
     belgeNumarasi: details.documentNumber || "",
@@ -138,6 +140,7 @@ function findCreatedDraft(records, previousIds, details, reusedSnapshot) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 
+// Taslak oluşturma isteğinden sonra Portal kayıtlarını kontrol ederek oluşturulan belgeyi doğrular.
 export async function createVerifiedGibDraft(client, environment, token, details, options = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const waitImpl = options.waitImpl || ((milliseconds) => new Promise((resolveWait) => setTimeout(resolveWait, milliseconds)));

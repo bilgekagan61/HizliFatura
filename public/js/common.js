@@ -1,5 +1,7 @@
+// Sayfalarda ortak kullanılan API, oturum, bildirim, arama ve fatura yardımcılarını içerir.
 export { csvEscape } from './csv.js';
 import { createAutosave } from './autosave.js';
+import { createNotificationPopups } from './notification-popups.js';
 
 export const DEFAULT_TAX_ID = "11111111111";
 export const DEFAULT_DISTRICT = "MERKEZ";
@@ -9,8 +11,8 @@ export const ADMIN_DESTINATIONS = [
   { hash: '#destek-talepleri', label: 'Destek Talepleri', navLabel: 'Destek', icon: 'life-buoy', count: 'support', detail: 'Açık talep' },
   { hash: '#kontor-talepleri', label: 'Kontör Talepleri', navLabel: 'Kontör', icon: 'wallet', count: 'credits', detail: 'Onay bekliyor' },
   { hash: '#basvurular', label: 'Başvurular ve Davetler', navLabel: 'Başvurular', icon: 'user-plus', count: 'applications', detail: 'İşlem bekliyor' },
-  { hash: '#kullanicilar', label: 'Kullanıcı Yönetimi', navLabel: 'Kullanıcılar', icon: 'users', detail: 'Hesap açma ve parola sıfırlama' },
-  { hash: '#sistem-ayarlari', label: 'Sistem Ayarları', navLabel: 'Sistem', icon: 'settings', detail: 'Sunucu durumu ve yedekleme' },
+  { hash: '#kullanicilar', label: 'Kullanıcı Yönetimi', navLabel: 'Kullanıcılar', icon: 'users', count: 'users', detail: 'Kayıtlı kullanıcı' },
+  { hash: '#sistem-ayarlari', label: 'Sistem Ayarları', navLabel: 'Sistem', icon: 'settings', detail: 'Sunucu ve bağlantı durumu' },
 ];
 
 const customerPages = new Set(["bulk.html", "manual.html", "archive.html", "firms.html", "statistics.html", "help.html"]);
@@ -34,6 +36,7 @@ function validResponse(route, method, payload) {
   return true;
 }
 
+// Ortak Fetch isteğini gönderir, HTTP ve JSON yanıtını doğrular.
 export async function api(path, options = {}) {
   const method = String(options.method || "GET").toUpperCase();
   const route = path.split("?")[0];
@@ -61,7 +64,7 @@ export async function api(path, options = {}) {
   }
   if (method === "POST" && ["/api/faturalar", "/api/yedek", "/api/kontor/talepler"].includes(path)) {
     void refreshNotifications().catch(() => {
-      // The completed action stays successful when the badge refresh cannot be read.
+      // Bildirim sayısı yenilenemezse tamamlanan işlem yine başarılı kabul edilir.
     });
   }
   return payload;
@@ -125,6 +128,7 @@ function showSessionError() {
   retry.focus();
 }
 
+// Oturum durumunu kontrol eder, gerektiğinde kullanıcıyı giriş ekranına yönlendirir.
 export async function requireSession() {
   let payload;
   try {
@@ -149,8 +153,20 @@ export async function requireSession() {
   bindLogout();
   paintIcons();
   if (!isAdmin) void fillStatusStrip();
+  showNotificationPopups = createNotificationPopups(payload.user.id, async (notification) => {
+    try {
+      await markNotificationRead(notification.id);
+      if (notification.baglanti) {
+        const destination = new URL(notification.baglanti, location.href);
+        if (destination.origin === location.origin) location.assign(destination.href);
+      }
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Bildirim açılamadı.');
+      throw error;
+    }
+  });
   void refreshNotifications().catch(() => {
-    // The page remains usable when notifications cannot be loaded.
+    // Bildirimler yüklenemese de sayfa kullanılabilir durumda kalır.
   });
   startNotificationRefresh();
   const requestedStep = new URLSearchParams(location.search).get('rehber');
@@ -162,6 +178,7 @@ export async function requireSession() {
   return payload.user;
 }
 
+// Sistem yöneticisi için yönetim işlevlerine ait ayrı navigasyon oluşturur.
 function renderAdminNavigation() {
   const topnav = document.querySelector(".topnav");
   topnav?.classList.add("topnav--admin");
@@ -197,7 +214,7 @@ export async function redirectIfSignedIn() {
     const payload = await api("/api/oturum");
     if (payload.user) location.replace("home.html");
   } catch {
-    // The login form stays available when the session request cannot be read.
+    // Oturum isteği okunamazsa giriş formu kullanılabilir kalır.
   }
 }
 
@@ -295,6 +312,7 @@ export function displayUpper(value) {
   return String(value || "").toLocaleUpperCase("tr-TR").replace(/\s+/g, " ").trim();
 }
 
+// Kullanıcıdan gelen metindeki HTML özel karakterlerini güvenli gösterime dönüştürür.
 export function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -422,10 +440,11 @@ function nextLocalNo(invoices, offset = 0) {
 }
 
 export function buildBulkInvoiceRecord(draft, invoices, sequenceOffset) {
-  // Both bulk parsers assign a UUID once per draft. Keep it across retries and selection changes.
+  // İki toplu çözümleme yöntemi de taslak başına bir UUID üretir. Tekrar denemelerde ve seçim değişikliklerinde aynı kimliği koru.
   return buildInvoiceRecord({ ...draft, uuid: draft.uuid || draft.id }, invoices, sequenceOffset);
 }
 
+// Manuel veya toplu taslaktan sunucuya gönderilecek fatura nesnesini hazırlar.
 export function buildInvoiceRecord(draft, invoices = [], sequenceOffset = 0) {
   const warnings = Array.isArray(draft.warnings) ? draft.warnings : [];
   return {
@@ -452,7 +471,7 @@ export async function fillStatusStrip() {
     if (readyCount) readyCount.textContent = ready;
     if (warningCount) warningCount.textContent = warning;
   } catch {
-    // The page remains usable when the summary counts cannot be loaded.
+    // Özet sayaçlar yüklenemese de sayfa kullanılabilir durumda kalır.
   }
 }
 
@@ -483,6 +502,7 @@ function updateNotificationBadge(unreadCount) {
   bellButton.setAttribute("aria-label", count ? `Bildirimler, ${count} okunmamış` : "Bildirimler");
 }
 
+// Oturumdaki kullanıcıya ait bildirimleri sunucudan getirir.
 export async function loadNotifications({ background = false } = {}) {
   const payload = await api(background ? "/api/bildirimler?arkaPlan=1" : "/api/bildirimler");
   return {
@@ -494,6 +514,7 @@ export async function loadNotifications({ background = false } = {}) {
 let latestNotificationId;
 let notificationRequestId = 0;
 let lastUnreadCount;
+let showNotificationPopups;
 
 export async function refreshNotifications(options) {
   const requestId = ++notificationRequestId;
@@ -510,7 +531,8 @@ export async function refreshNotifications(options) {
   }
   latestNotificationId = newest;
   lastUnreadCount = payload.unreadCount;
-  if (received) window.dispatchEvent(new CustomEvent("hizlifatura:notification-received", { detail: payload }));
+  const shown = showNotificationPopups?.(payload.notifications);
+  if (received || shown) window.dispatchEvent(new CustomEvent("hizlifatura:notification-received", { detail: payload }));
   return payload;
 }
 
@@ -525,13 +547,17 @@ function startNotificationRefresh() {
       if (error.status === 401) {
         window.clearInterval(timer);
         window.removeEventListener("focus", check);
+        window.removeEventListener("pageshow", check);
+        document.removeEventListener("visibilitychange", check);
       }
     } finally {
       loading = false;
     }
   }
-  const timer = window.setInterval(check, 30_000);
+  const timer = window.setInterval(check, 5_000);
   window.addEventListener("focus", check);
+  window.addEventListener("pageshow", check);
+  document.addEventListener("visibilitychange", check);
 }
 
 export function renderNotificationList(list, emptyNode, notifications) {
@@ -665,6 +691,7 @@ function showSearchResults(form, html) {
   form.querySelector("button")?.setAttribute("aria-expanded", "true");
 }
 
+// Üst menüdeki arama ifadesiyle fatura kayıtlarını sorgular.
 async function runTopSearch(form) {
   const input = form.querySelector('input[name="q"]');
   const query = input?.value.trim() || "";
@@ -798,7 +825,7 @@ function initTopnav() {
   bindNotificationList(bellUi.list, fillBell);
   window.addEventListener("hizlifatura:notifications-changed", () => {
     void refreshNotifications().catch(() => {
-      // The badge remains unchanged when the notification request cannot be completed.
+      // Bildirim isteği tamamlanamazsa mevcut sayaç korunur.
     });
   });
   document.querySelectorAll(".topnav__search").forEach(bindTopSearch);

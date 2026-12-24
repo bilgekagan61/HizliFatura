@@ -1,3 +1,4 @@
+/* Yardım ekranının içerik ve bölüm stilleri. */
 .help__body {
   display: grid;
   gap: 16px;

@@ -1,3 +1,4 @@
+// Kopyalanan tablo verilerini düzenlenebilir sütunlara ve fatura kayıtlarına dönüştürür.
 export const SHEET_FIELDS = {
   timestamp: "Fatura tarihi / zaman damgası", plate: "Plaka", city: "Şehir", district: "İlçe",
   firstName: "Alıcı adı", lastName: "Alıcı soyadı", phone: "Telefon numarası",
@@ -55,6 +56,7 @@ const HEADER_ALIASES = new Map([
   ["FATURA ACIKLAMASI", "note"],
 ]);
 
+// Başlık satırını bulur ve yapıştırılan tabloyu düzenlenebilir sütunlara dönüştürür.
 export function prepareSheetGrid(values, headerMode = "auto") {
   const headerIndex = headerMode === "first" ? 0 : headerMode === "data" ? -1 : findHeaderRow(values);
   const rows = values.slice(headerIndex + 1);
@@ -74,16 +76,18 @@ export function prepareSheetGrid(values, headerMode = "auto") {
   return { columns, rows, firstDataRow: headerIndex + 2, hasHeader: headerIndex >= 0 };
 }
 
+// Sütun başlığını ve her satırdaki karşılık gelen hücreyi birlikte taşır.
 export function moveSheetGridColumn(grid, from, to) {
   if (!grid.columns[from] || !grid.columns[to] || from === to) return;
   grid.columns.splice(to, 0, ...grid.columns.splice(from, 1));
   grid.rows.forEach((row) => {
-    // Keep the original indexes for sparse rows with blank trailing cells.
+    // Sonunda boş hücre bulunan satırlarda sütunların özgün konumlarını koru.
     if (row.length <= Math.max(from, to)) row.length = Math.max(from, to) + 1;
     row.splice(to, 0, ...row.splice(from, 1));
   });
 }
 
+// Seçilen sütun ve hücrelerini kaldırır. Zorunlu alanların sütunları silinemez.
 export function removeSheetGridColumn(grid, index) {
   if (!grid.columns[index] || REQUIRED_SHEET_FIELDS.includes(grid.columns[index].field)) return false;
   grid.columns.splice(index, 1);
@@ -101,6 +105,7 @@ export function mapSheetGridColumn(grid, index, field) {
   return true;
 }
 
+// Zorunlu sütun eşlemelerini ve zaman damgalarını kontrol ederek kayıtları çıkarır.
 export function mapEditedSheetRows(grid, { defaultTaxId = "11111111111" } = {}) {
   const columns = {};
   grid.columns.forEach(({ field }, index) => {
@@ -120,6 +125,7 @@ export function mapEditedSheetRows(grid, { defaultTaxId = "11111111111" } = {}) 
   return rows;
 }
 
+// Her dolu satırı fatura alanlarına dönüştürür, boş TC/VKN için varsayılan değeri kullanır.
 function mapRows(rows, columns, firstDataRow, defaultTaxId) {
   return rows.flatMap((row, offset) => {
     const rowNumber = firstDataRow + offset;
@@ -173,6 +179,7 @@ function mapRows(rows, columns, firstDataRow, defaultTaxId) {
   });
 }
 
+// Panodaki sekme ve satır ayrımlı tablo metnini hücre dizisine ayrıştırır.
 export function parseSheetClipboard(value) {
   const text = String(value || "").replace(/^\uFEFF/, "");
   if (!text.trim()) return [];
@@ -230,6 +237,7 @@ export function normalizeHeader(value) {
     .trim();
 }
 
+// Zaman damgasından geçerli fatura tarihini çıkarır.
 export function parseTurkishDate(value) {
   const text = String(value || "").trim();
   const local = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?=\s|$)/);
@@ -241,6 +249,7 @@ export function parseTurkishDate(value) {
   return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
 }
 
+// Türkçe sayı biçimini fatura tutarı olarak kullanılabilir sayıya dönüştürür.
 export function parseAmount(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0;
   if (/[-−(]/.test(String(value || ""))) return 0;

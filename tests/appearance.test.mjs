@@ -1,3 +1,4 @@
+// Tema ve görünüm yoğunluğu tercihlerinin tarayıcıda uygulanmasını sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

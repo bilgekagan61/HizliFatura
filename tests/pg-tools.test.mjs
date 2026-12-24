@@ -1,3 +1,4 @@
+// PostgreSQL araçları için bağlantı bilgilerinin hazırlanmasını sınar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connectionEnv } from '../server/pg-tools.mjs';

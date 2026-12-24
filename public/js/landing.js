@@ -1,3 +1,4 @@
+// Tanıtım sayfasının menülerini ve pilot başvuru formunu yönetir.
 import { cleanName, cleanEmail, nameError, emailError } from './account-validation.js';
 import { api, paintIcons } from './common.js';
 

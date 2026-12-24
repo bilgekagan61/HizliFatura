@@ -1,3 +1,4 @@
+// Hesabım ekranını, kullanıcı yönetimini, ayarları, oturumları ve bildirimleri yönetir.
 import { cleanName, cleanEmail, nameError, emailError, newPasswordError } from './account-validation.js';
 import {
   api,
@@ -45,6 +46,7 @@ function showSection(name) {
   if (name === "system") loadSystemSection?.();
 }
 
+// Yönetim panelinde bekleyen destek, kontör ve başvuru sayılarını yükler.
 async function loadAdminOverview() {
   const status = document.querySelector('#overviewStatus');
   status.textContent = 'Bekleyen işlemler yükleniyor…';
@@ -59,6 +61,7 @@ async function loadAdminOverview() {
   }
 }
 
+// Yöneticiye açık hesap listesini sunucudan alır.
 async function loadManagedUsers() {
   const status = document.querySelector('#adminUserListStatus');
   status.textContent = 'Hesaplar yükleniyor…';
@@ -78,59 +81,21 @@ async function loadManagedUsers() {
 
 function bindSystemSection() {
   const health = document.querySelector("#systemHealth");
+  const database = document.querySelector("#systemDatabase");
   const gib = document.querySelector("#systemGibEnvironment");
-  const backupState = document.querySelector("#systemBackupState");
-  const backupButton = document.querySelector("#systemBackupButton");
-  const feedback = document.querySelector("#systemBackupFeedback");
-  const backupLabels = { suruyor: "Sürüyor", basarili: "Başarılı", basarisiz: "Başarısız" };
-
-  function renderBackup(backup) {
-    const timestamp = backup?.finishedAt || backup?.startedAt;
-    const date = timestamp ? sessionTime(timestamp) : "";
-    const status = backup?.status;
-    backupState.dataset.state = status === "basarili" ? "ok" : status === "basarisiz" ? "error" : "";
-    backupState.textContent = backup
-      ? [date, backupLabels[status], status === "basarisiz" ? backup.summary : ""].filter(Boolean).join(" · ")
-      : "Henüz yedek alınmadı";
-  }
-
-  async function refreshBackup() {
-    try {
-      const { backup } = await api("/api/yedek");
-      renderBackup(backup);
-      return backup;
-    } catch {
-      backupState.dataset.state = "error";
-      backupState.textContent = "Yedek durumu alınamadı.";
-      return null;
-    }
-  }
-
-  backupButton.addEventListener("click", async () => {
-    backupButton.disabled = true;
-    backupButton.textContent = "Yedek alınıyor…";
-    feedback.textContent = "";
-    try {
-      const { backup } = await api("/api/yedek", { method: "POST" });
-      renderBackup(backup);
-      feedback.textContent = "Yedek alındı.";
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Yedek alınamadı.";
-      const latest = await refreshBackup();
-      if (latest?.summary !== message) feedback.textContent = message;
-    } finally {
-      backupButton.disabled = false;
-      backupButton.textContent = "Yedek al";
-    }
-  });
 
   return () => {
     void api("/api/health").then(({ ok }) => {
       health.textContent = ok ? "Çalışıyor" : "Kontrol gerekli";
       health.dataset.state = ok ? "ok" : "error";
-    }).catch(() => {
-      health.textContent = "Kontrol gerekli";
-      health.dataset.state = "error";
+      database.textContent = ok ? "PostgreSQL bağlı" : "Bağlantı hatası";
+      database.dataset.state = ok ? "ok" : "error";
+    }).catch((error) => {
+      const databaseUnavailable = error.status === 503;
+      health.textContent = databaseUnavailable ? "Çalışıyor" : "Kontrol gerekli";
+      health.dataset.state = databaseUnavailable ? "ok" : "error";
+      database.textContent = databaseUnavailable ? "Bağlantı hatası" : "Durum alınamadı";
+      database.dataset.state = "error";
     });
     void api("/api/gib/status").then(({ environment, enabled }) => {
       gib.textContent = !enabled ? "Kapalı" : environment === "PROD" ? "Canlı" : "Test";
@@ -139,10 +104,6 @@ function bindSystemSection() {
       gib.textContent = "Alınamadı";
       gib.dataset.state = "error";
     });
-    if (!backupButton.disabled) {
-      backupButton.disabled = true;
-      void refreshBackup().finally(() => { backupButton.disabled = false; });
-    }
   };
 }
 
@@ -156,6 +117,7 @@ function setSessionControlsBusy(busy) {
   document.querySelectorAll('[data-close-session]').forEach((button) => { button.disabled = busy; });
 }
 
+// Kullanıcının seçtiği oturumu veya diğer oturumlarını kapatır.
 async function closeActiveSessions(session = null) {
   if (sessionsLoading || sessionsMutating) return;
   const message = session
@@ -313,6 +275,7 @@ function downloadInvoiceCsv(invoices, firms) {
   URL.revokeObjectURL(link.href);
 }
 
+// Yönetici tarafından kullanılan yeni hesap açma formunu API işlemine bağlar.
 function bindAdminUserForm() {
   const form = document.querySelector('#adminUserForm');
   const status = document.querySelector('#adminUserStatus');
@@ -388,13 +351,7 @@ if (user) {
     system: "#sistem-ayarlari", pilot: "#basvurular", users: "#kullanicilar",
   };
   const adminSections = new Set(["overview", "creditRequests", "system", "pilot", "users"]);
-  document.querySelector(".account-menu__item[data-section='data']").hidden = isAdmin;
-  document.querySelector(".account-menu__item[data-section='credits']").hidden = isAdmin;
-  document.querySelector("#accountMemberSupport").hidden = isAdmin;
   if (isAdmin) {
-    document.querySelector("#accountPageTitle").textContent = "Yönetim Paneli";
-    document.querySelector("#accountAdminMenu").hidden = false;
-    document.querySelector("#accountPersonalLabel").hidden = false;
     loadSystemSection = bindSystemSection();
     const fillAdminUser = bindAdminUserForm();
     loadPilotSection = bindPilotAdmin((application) => {
@@ -406,12 +363,30 @@ if (user) {
     if (name === "credits" || name === "data") return !isAdmin;
     return isAdmin || !adminSections.has(name);
   }
+  // Yönetim bölümlerini kendi başlıklarıyla tam genişlikte, kişisel ayarları kendi menüsüyle gösterir.
+  function displaySection(name) {
+    const managementView = isAdmin && (adminSections.has(name) || name === "support");
+    const heading = document.querySelector(`.account-section[data-section="${name}"] h2`);
+    document.querySelector("#accountPageTitle").textContent = managementView ? heading.textContent : "Hesabım";
+    document.querySelector(".account-card").classList.toggle("account-card--management", managementView);
+    document.querySelector(".account-menu").hidden = managementView;
+    document.querySelector("#accountPersonalLabel").hidden = !isAdmin;
+    document.querySelectorAll(".account-menu > .account-menu__item").forEach((button) => {
+      const memberOnly = ["credits", "support", "data"].includes(button.dataset.section);
+      button.hidden = isAdmin && memberOnly;
+    });
+    const accountLink = document.querySelector(".topnav__account");
+    accountLink.classList.toggle("is-active", !managementView);
+    if (managementView) accountLink.removeAttribute("aria-current");
+    else accountLink.setAttribute("aria-current", "page");
+    showSection(name);
+    if (isAdmin) syncAdminNavigation();
+  }
   function navigateSection(name) {
     if (!canOpenSection(name)) return;
     const hash = sectionHashes[name] || "";
     if (location.hash !== hash) history.replaceState(null, "", location.pathname + location.search + hash);
-    showSection(name);
-    if (isAdmin) syncAdminNavigation();
+    displaySection(name);
   }
   document.querySelectorAll(".account-menu__item").forEach((button) => {
     button.addEventListener("click", () => navigateSection(button.dataset.section));
@@ -425,8 +400,7 @@ if (user) {
       navigateSection("creditRequests");
       return;
     }
-    showSection(match && canOpenSection(match) ? match : isAdmin ? "overview" : "profile");
-    if (isAdmin) syncAdminNavigation();
+    displaySection(match && canOpenSection(match) ? match : "profile");
   }
   window.addEventListener("hashchange", showLinkedSection);
   showLinkedSection();

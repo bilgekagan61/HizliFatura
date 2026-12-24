@@ -1,3 +1,4 @@
+// PostgreSQL bağlantı havuzunu, parametreli sorguları ve veritabanı işlemlerini sağlar.
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import pg from "pg";
@@ -14,10 +15,12 @@ if (!connectionString) {
 
 export const pool = new pg.Pool({ connectionString, idleTimeoutMillis: 60_000 });
 
+// Sorgu metni ile kullanıcıdan gelen değerleri ayrı parametreler olarak sürücüye iletir.
 export function query(text, params = []) {
   return pool.query(text, params);
 }
 
+// İşlemleri tek bağlantıda tamamlar. Hata oluşursa değişiklikleri geri alır.
 export async function withTransaction(work) {
   const client = await pool.connect();
   try {

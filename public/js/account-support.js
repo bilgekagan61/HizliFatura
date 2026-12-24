@@ -1,3 +1,4 @@
+// Kullanıcı ve yönetici destek ekranlarının listeleme, talep ve yanıt işlemlerini yürütür.
 import { api, escapeHtml } from './common.js';
 
 const endpoint = '/api/destek-talepleri';
