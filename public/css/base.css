@@ -320,6 +320,13 @@ textarea {
   outline: none;
 }
 
+.caps-warning {
+  display: block;
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 input[type="checkbox"] {
   width: 16px;
   min-height: 16px;

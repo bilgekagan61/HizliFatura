@@ -263,9 +263,11 @@ body.page-login {
   position: relative;
 }
 
-.login__password input {
+.page-login .login__password input {
   padding-right: 46px;
 }
+
+.login__password input::-ms-reveal { display: none; }
 
 .login__eye {
   position: absolute;
@@ -281,6 +283,11 @@ body.page-login {
   color: var(--muted);
   transform: translateY(-50%);
   cursor: pointer;
+}
+
+.login__password input[type="password"] + button > :first-child,
+.login__password input[type="text"] + button > :last-child {
+  display: none;
 }
 
 .login__eye:hover {
@@ -345,10 +352,16 @@ body.page-login {
 }
 
 .login__card--single {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   min-height: 0;
   padding: 32px 28px;
 }
+
+.login__card--single input { min-height: 44px; }
+.login__card--single label > span { font-size: 14px; font-weight: 600; }
+.login__card--single .login__status { margin: 0; }
 
 #inviteFields:not([hidden]) {
   display: grid;

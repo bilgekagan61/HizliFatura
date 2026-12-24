@@ -17,6 +17,7 @@ import {
   toast,
 } from "./common.js";
 import { bindCreditSection } from "./account-credits.js";
+import { bindPasswordFields } from './password-fields.js';
 import { bindSupportSection } from "./account-support.js";
 import { bindPilotAdmin } from "./pilot-admin.js";
 
@@ -395,6 +396,13 @@ if (user) {
     button.addEventListener("click", () => navigateSection(button.dataset.accountNav));
   });
   function showLinkedSection() {
+    if (isAdmin && location.hash === '#parola-sifirla') {
+      navigateSection('users');
+      const recovery = document.querySelector('#adminRecovery');
+      recovery.open = true;
+      requestAnimationFrame(() => recovery.querySelector('input[name="email"]').focus());
+      return;
+    }
     const match = Object.keys(sectionHashes).find((name) => sectionHashes[name] === location.hash);
     if (isAdmin && match === "credits") {
       navigateSection("creditRequests");
@@ -427,6 +435,7 @@ if (user) {
   });
 
   const form = document.querySelector("#passwordForm");
+  bindPasswordFields(form);
   const status = document.querySelector("#passwordStatus");
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -457,31 +466,49 @@ if (user) {
   });
 
   const recoveryForm = document.querySelector('#adminRecoveryForm');
+  const recoveryResult = document.querySelector('#adminRecoveryResult');
+  const recoveryLink = document.querySelector('#adminRecoveryLink');
+  const copyStatus = document.querySelector('#adminRecoveryCopyStatus');
+  function clearRecoveryLink() {
+    recoveryResult.hidden = true;
+    recoveryLink.removeAttribute('href');
+    copyStatus.textContent = '';
+    document.querySelector('#adminRecoveryStatus').textContent = '';
+  }
+  recoveryForm.email.addEventListener('input', clearRecoveryLink);
+  document.querySelector('#copyRecoveryLink').addEventListener('click', async () => {
+    if (!recoveryLink.hasAttribute('href')) return;
+    try {
+      await navigator.clipboard.writeText(recoveryLink.href);
+      copyStatus.textContent = 'Bağlantı kopyalandı.';
+    } catch {
+      copyStatus.textContent = 'Bağlantıya sağ tıklayıp bağlantı adresini kopyalayın.';
+    }
+  });
   document.querySelector('#adminRecovery').hidden = user.roleCode !== 'sistem_yoneticisi';
   recoveryForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const message = document.querySelector('#adminRecoveryStatus');
-    const link = document.querySelector('#adminRecoveryLink');
     const submit = recoveryForm.querySelector('button[type="submit"]');
-    message.textContent = '';
-    link.hidden = true;
-    link.removeAttribute('href');
+    if (submit.disabled) return;
+    clearRecoveryLink();
     message.textContent = emailError(recoveryForm.email.value);
     if (message.textContent) return;
     submit.disabled = true;
+    recoveryForm.email.readOnly = true;
     try {
       const result = await api('/api/kullanicilar/sifre-sifirlama', {
         method: 'POST',
         body: JSON.stringify({ email: cleanEmail(recoveryForm.email.value), currentPassword: recoveryForm.currentPassword.value }),
       });
-      link.href = new URL(result.resetPath, location.href).href;
-      link.textContent = 'Sıfırlama bağlantısını aç';
-      link.hidden = false;
+      recoveryLink.href = new URL(result.resetPath, location.href).href;
+      recoveryResult.hidden = false;
       message.textContent = 'Bağlantı 30 dakika geçerlidir ve bir kez kullanılabilir. Yalnızca hesap sahibiyle paylaşın.';
     } catch (error) {
       message.textContent = error.message || 'Bağlantı oluşturulamadı.';
     } finally {
       recoveryForm.currentPassword.value = '';
+      recoveryForm.email.readOnly = false;
       submit.disabled = false;
     }
   });

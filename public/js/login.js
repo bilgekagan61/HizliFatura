@@ -1,5 +1,6 @@
 // Kullanıcı girişini, parola görünürlüğünü ve parola sıfırlama yardımını yönetir.
 import { emailError } from './account-validation.js';
+import { bindPasswordFields } from './password-fields.js';
 import { api, paintIcons, redirectIfSignedIn } from "./common.js";
 
 const inviteAccepted = new URLSearchParams(location.search).get('davet') === '1';
@@ -9,30 +10,25 @@ paintIcons();
 const form = document.querySelector("#loginForm");
 const status = document.querySelector("#loginStatus");
 const password = document.querySelector("#loginPassword");
-const toggle = document.querySelector("#togglePasswordBtn");
-if (inviteAccepted) {
-  status.textContent = "Hesabınız açıldı. E-posta ve parolanızla giriş yapın.";
+bindPasswordFields(form);
+if (inviteAccepted || new URLSearchParams(location.search).get('parola') === '1') {
+  status.textContent = inviteAccepted ? "Hesabınız açıldı. E-posta ve parolanızla giriş yapın." : "Parolanız güncellendi. Yeni parolanızla giriş yapabilirsiniz.";
   status.classList.add("is-ok");
+  history.replaceState(null, '', location.pathname);
 }
 
-toggle?.addEventListener("click", () => {
-  const showing = password.type === "text";
-  password.type = showing ? "password" : "text";
-  toggle.title = showing ? "Parolayı göster" : "Parolayı gizle";
-  const icon = toggle.querySelector("i");
-  if (icon) icon.dataset.lucide = showing ? "eye" : "eye-off";
-  paintIcons();
-});
-
-document.querySelector(".login__forgot")?.addEventListener("click", async () => {
+const forgot = document.querySelector(".login__forgot");
+forgot.addEventListener("click", async () => {
+  if (forgot.disabled) return;
   const email = document.querySelector("#loginEmail").value.trim();
   const error = emailError(email);
   if (error) {
-    status.textContent = error;
+    status.textContent = "Geçerli bir e-posta adresi giriniz.";
     status.classList.remove("is-ok");
     return;
   }
-  status.textContent = "";
+  forgot.disabled = true;
+  status.textContent = "Talebiniz iletiliyor…";
   status.classList.remove("is-ok");
   try {
     const result = await api("/api/oturum/sifre-unuttum", {
@@ -40,8 +36,10 @@ document.querySelector(".login__forgot")?.addEventListener("click", async () => 
       body: JSON.stringify({ email }),
     });
     status.textContent = result.message || "";
-    status.classList.add("is-ok");
+    status.classList.toggle("is-ok", result.delivery === "email");
+    setTimeout(() => { forgot.disabled = false; }, 10000);
   } catch (error) {
+    forgot.disabled = false;
     status.textContent = error instanceof Error ? error.message : "Sıfırlama isteği tamamlanamadı.";
   }
 });

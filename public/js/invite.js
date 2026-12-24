@@ -1,11 +1,14 @@
 // Davet bağlantısını doğrular ve yeni kullanıcının parola belirlemesini sağlar.
 import { newPasswordError } from './account-validation.js';
-import { api } from './common.js';
+import { api, paintIcons } from './common.js';
+import { bindPasswordFields } from './password-fields.js';
 
 const token = new URLSearchParams(location.hash.slice(1)).get('token') || '';
 if (location.hash || location.search) history.replaceState(null, '', location.pathname);
 
 const form = document.querySelector('#inviteForm');
+bindPasswordFields(form);
+paintIcons();
 const status = document.querySelector('#inviteStatus');
 const submit = form.querySelector('button[type="submit"]');
 const password = form.elements.password;

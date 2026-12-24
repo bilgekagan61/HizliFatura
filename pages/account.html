@@ -146,9 +146,27 @@
                 <h2>Güvenlik</h2>
                 <p class="account-section__lead">Parola değişikliğinde mevcut parola doğrulanır. Yeni parola en az 8 karakterdir.</p>
                 <form id="passwordForm" class="account-form account-form--stack">
-                  <label><span>Mevcut parola</span><input name="currentPassword" type="password" autocomplete="current-password" maxlength="1024" required /></label>
-                  <label><span>Yeni parola</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required /></label>
-                  <label><span>Yeni parola (tekrar)</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required /></label>
+                  <div class="password-field">
+                    <label for="currentPassword"><span>Mevcut parola</span></label>
+                    <input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" maxlength="1024" required />
+                    <button type="button" aria-controls="currentPassword" aria-label="Mevcut parola göster" title="Parolayı göster">
+                      <i data-lucide="eye" aria-hidden="true"></i><i data-lucide="eye-off" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                  <div class="password-field">
+                    <label for="newPassword"><span>Yeni parola</span></label>
+                    <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required />
+                    <button type="button" aria-controls="newPassword" aria-label="Yeni parola göster" title="Parolayı göster">
+                      <i data-lucide="eye" aria-hidden="true"></i><i data-lucide="eye-off" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                  <div class="password-field">
+                    <label for="confirmPassword"><span>Yeni parola (tekrar)</span></label>
+                    <input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required />
+                    <button type="button" aria-controls="confirmPassword" aria-label="Yeni parola (tekrar) göster" title="Parolayı göster">
+                      <i data-lucide="eye" aria-hidden="true"></i><i data-lucide="eye-off" aria-hidden="true"></i>
+                    </button>
+                  </div>
                   <p id="passwordStatus" class="form__status" role="status"></p>
                   <div class="account-form__actions">
                     <button class="btn btn--primary" type="submit">Parolayı güncelle</button>
@@ -345,7 +363,11 @@
                     <label><span>Kullanıcının e-posta adresi</span><input name="email" type="email" maxlength="254" autocomplete="off" required /></label>
                     <label><span>Sizin mevcut parolanız</span><input name="currentPassword" type="password" maxlength="1024" autocomplete="current-password" required /></label>
                     <p id="adminRecoveryStatus" class="form__status" role="status"></p>
-                    <a id="adminRecoveryLink" hidden></a>
+                    <div id="adminRecoveryResult" hidden>
+                      <button type="button" id="copyRecoveryLink">Bağlantıyı kopyala</button>
+                      <a id="adminRecoveryLink" target="_blank" rel="noopener noreferrer">Bağlantıyı aç</a>
+                      <p id="adminRecoveryCopyStatus" role="status"></p>
+                    </div>
                     <div class="account-form__actions"><button class="btn btn--primary" type="submit">Sıfırlama bağlantısı oluştur</button></div>
                   </form>
                 </details>

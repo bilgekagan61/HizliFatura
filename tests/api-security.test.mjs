@@ -32,8 +32,13 @@ test('HTTP API security flow', async (t) => {
   const adminHash = await hashPassword('admin-password');
   let actor = { id: '1', kullanici_adi: 'admin', rol_id: 'sistem_yoneticisi', rol_ad: 'Yönetici' };
   let resetDigest;
+  const recoveryNotices = [];
   let consumed = false;
   t.mock.method(pool, 'query', async (sql, params) => {
+    if (sql.includes('INSERT INTO bildirim') && sql.includes('Parola sıfırlama talebi')) {
+      recoveryNotices.push({ sql, params });
+      return { rows: [] };
+    }
     if (sql.includes('WHERE kullanici.id = $1')) return { rows: [{ ...actor, id: String(params[0]) }] };
     if (sql.includes('WHERE lower(kullanici.eposta)')) return { rows: [{ ...actor, parola_ozeti: adminHash }] };
     if (sql.startsWith('SELECT parola_ozeti')) return { rows: [{ parola_ozeti: adminHash }] };
@@ -119,10 +124,19 @@ test('HTTP API security flow', async (t) => {
     }
   });
   await t.test('public recovery does not issue a reset token', async () => {
-    const response = await post('/api/oturum/sifre-unuttum', { email: 'user@example.test' });
+    const response = await post('/api/oturum/sifre-unuttum', { email: 'User@hizlifatura.local' });
     assert.equal(response.status, 200);
-    assert.deepEqual(Object.keys(await response.json()), ['message']);
+    assert.deepEqual(await response.json(), {
+      delivery: 'admin',
+      message: 'Bu hesap için e-posta ile şifre sıfırlama kullanılamıyor. Sistem yöneticinizle iletişime geçiniz.',
+    });
     assert.equal(resetDigest, undefined);
+    assert.equal(recoveryNotices.length, 1);
+    const [notice] = recoveryNotices;
+    assert.equal(notice.params[0], 'user@hizlifatura.local');
+    assert.match(notice.sql, /admin.rol_id = 'sistem_yoneticisi'/);
+    assert.match(notice.sql, /lower\(hedef.eposta\) = \$1/);
+    assert.match(notice.sql, /account.html#parola-sifirla/);
   });
   await t.test('unsupported roles cannot sign in or use an existing session', async () => {
     const previous = actor;

@@ -2,10 +2,38 @@
 import { cleanName, cleanEmail, nameError, emailError, newPasswordError } from '../public/js/account-validation.js';
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { pool, query } from "./db.mjs";
-import { createPasswordRecovery, newPasswordLink } from "./password-recovery.mjs";
+import { pool, query, withTransaction } from "./db.mjs";
+import { createPasswordRecovery, newPasswordLink, PASSWORD_RECOVERY_MESSAGE, requestPasswordReset as requestReset } from "./password-recovery.mjs";
+import { createResetMailer } from "./reset-mail.mjs";
 import { createRateLimiter, httpError } from './security.mjs';
-export { requestPasswordReset } from "./password-recovery.mjs";
+const sendLink = createResetMailer();
+export function requestPasswordReset(email) {
+  const login = cleanEmail(email);
+  if (!sendLink || login.endsWith('.local')) return requestAdminHelp(login);
+  return requestReset(email, { sendLink, withTransaction });
+}
+
+async function requestAdminHelp(login) {
+  await query(`
+    INSERT INTO bildirim (kullanici_id, tur, baslik, mesaj, baglanti)
+    SELECT admin.id, 'uyari', 'Parola sıfırlama talebi',
+           $2, 'account.html#parola-sifirla'
+    FROM kullanici admin
+    WHERE admin.rol_id = 'sistem_yoneticisi'
+      AND EXISTS (SELECT 1 FROM kullanici hedef WHERE lower(hedef.eposta) = $1)
+      AND NOT EXISTS (
+        SELECT 1 FROM bildirim
+        WHERE kullanici_id = admin.id AND mesaj = $2
+          AND olusturulma > now() - interval '10 minutes'
+      )
+  `, [login, `${login} için parola sıfırlama talebi geldi. Hesap sahibinin kimliğini doğruladıktan sonra Kullanıcı parolasını sıfırla bölümünden bağlantı oluşturun.`]);
+  return {
+    delivery: 'admin',
+    message: login.endsWith('.local')
+      ? 'Bu hesap için e-posta ile şifre sıfırlama kullanılamıyor. Sistem yöneticinizle iletişime geçiniz.'
+      : PASSWORD_RECOVERY_MESSAGE,
+  };
+}
 
 const scryptAsync = promisify(scrypt);
 const currentScrypt = { N: 16384, r: 8, p: 5 };

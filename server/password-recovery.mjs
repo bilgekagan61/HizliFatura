@@ -1,8 +1,10 @@
 // Parola belirleme ve sıfırlama bağlantılarının oluşturulmasını ve tek kullanımlık doğrulanmasını sağlar.
 import { cleanEmail, emailError, newPasswordError } from '../public/js/account-validation.js';
 import { createHash, randomBytes } from "node:crypto";
+import { createRateLimiter } from "./security.mjs";
 
-export const PASSWORD_RECOVERY_MESSAGE = "Parolanızı sıfırlamak için sistem yöneticinizle iletişime geçin.";
+export const PASSWORD_RECOVERY_MESSAGE = "E-posta gönderimi ayarlanmamış. Sıfırlama bağlantısı için sistem yöneticinizle iletişime geçin.";
+const allowEmail = createRateLimiter({ limit: 3 });
 
 function httpError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
@@ -19,8 +21,25 @@ export function newPasswordLink() {
 }
 
 // Hesap kayıtlı olsa da olmasa da aynı genel yanıtı ver.
-export function requestPasswordReset() {
-  return { message: PASSWORD_RECOVERY_MESSAGE };
+export function requestPasswordReset(email, { sendLink, withTransaction } = {}) {
+  if (!sendLink) return { message: PASSWORD_RECOVERY_MESSAGE };
+  const login = cleanEmail(email);
+  if (!emailError(login) && allowEmail(login)) {
+    // SMTP yanıt süresi hesabın kayıtlı olup olmadığını açığa çıkarmasın.
+    void withTransaction(async (client) => {
+      const { digest, resetPath } = newPasswordLink();
+      const { rows } = await client.query(`
+        UPDATE kullanici
+        SET sifre_sifirlama_jetonu = $2,
+            sifre_sifirlama_bitis = now() + interval '30 minutes',
+            guncellenme = now()
+        WHERE lower(eposta) = lower($1)
+        RETURNING eposta
+      `, [login, digest]);
+      if (rows.length === 1) await sendLink(rows[0].eposta, resetPath);
+    }).catch(() => console.error('Parola sıfırlama e-postası gönderilemedi. SMTP ve veritabanı ayarlarını kontrol edin.'));
+  }
+  return { delivery: 'email', message: "E-posta adresiniz sistemde kayıtlıysa sıfırlama bağlantısı gönderilecektir." };
 }
 
 // Parola sıfırlama bağlantısı oluşturma ve tüketme işlemlerini ortak bağımlılıklarla hazırlar.

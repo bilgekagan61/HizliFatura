@@ -52,8 +52,9 @@
               <span>Parola</span>
               <div class="login__password">
                 <input id="loginPassword" type="password" autocomplete="current-password" minlength="8" maxlength="1024" required />
-                <button type="button" class="login__eye" id="togglePasswordBtn" title="Parolayı göster">
-                  <i data-lucide="eye"></i>
+                <button type="button" class="login__eye" id="togglePasswordBtn" title="Parolayı göster" aria-controls="loginPassword">
+                  <i data-lucide="eye" aria-hidden="true"></i>
+                  <i data-lucide="eye-off" aria-hidden="true"></i>
                 </button>
               </div>
             </label>

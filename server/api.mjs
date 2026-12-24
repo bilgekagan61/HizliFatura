@@ -167,6 +167,10 @@ export async function handleApi(request, response, url) {
   }
 
   if (matches(url.pathname === "/api/oturum/sifre-unuttum", "POST")) {
+    if (!allowLoginAttempt(`forgot:${request.socket.remoteAddress || 'local'}`)) {
+      sendJson(response, 429, { error: "Çok fazla istek gönderildi. Birkaç dakika sonra tekrar deneyin." });
+      return true;
+    }
     try {
       const body = await readJson(request, { maxBytes: 16_384 });
       const error = emailError(body.email);

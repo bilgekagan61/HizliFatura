@@ -178,6 +178,53 @@
   font-weight: 700;
 }
 
+#adminRecoveryResult:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+#adminRecoveryCopyStatus:empty { display: none; }
+
+.password-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 6px;
+}
+
+.password-field input,
+.password-field button {
+  grid-area: 2 / 1;
+}
+
+.password-field input {
+  padding-right: 44px;
+}
+
+.password-field input::-ms-reveal {
+  display: none;
+}
+
+.password-field button {
+  position: relative;
+  justify-self: end;
+  width: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.password-field button:hover {
+  color: var(--accent-strong);
+}
+
+.password-field input[type="password"] + button > :first-child,
+.password-field input[type="text"] + button > :last-child {
+  display: none;
+}
+
 .account-form__field--role {
   width: 100%;
   max-width: 240px;
