@@ -45,12 +45,12 @@ Bu kontroller belirli uygulama davranışlarını kapsıyor. Tüm sorguların, e
 İki farklı hesap ve birbirinden bağımsız iki tarayıcı profili/oturumu kullanılsın. Aynı tarayıcıdaki normal sekmeler çerezi paylaşır.
 
 - [ ] Doğru ve yanlış parola, giriş deneme sınırı ve çıkış işlemi denensin.
-- [ ] Şifremi unuttum yanıtının hesap varlığını veya sıfırlama bağlantısını açıklamadığı doğrulansın.
-- [ ] Yalnızca sistem yöneticisinin, kendi mevcut parolasını doğrulayarak sıfırlama bağlantısı oluşturabildiği denensin.
-- [ ] Sıfırlama bağlantısı gerçek veritabanıyla kullanılabilsin; tekrar kullanım, süresi dolmuş bağlantı ve yeni bağlantı oluşturulduktan sonra eski bağlantı reddedilsin.
-- [ ] Aynı sıfırlama bağlantısının eşzamanlı kullanımında yalnızca bir isteğin başarılı olduğu gerçek PostgreSQL ile doğrulansın.
-- [ ] Parola değişikliği ve sıfırlama tüm eski oturumları kapatsın; yeni parolayla giriş yapılabilsin.
-- [ ] Parola değişikliği bekleyen sıfırlama bağlantısını geçersiz kılsın.
+- [ ] Giriş ekranında sıfırlama formu bulunmasın. Kullanıcı, Hesabım → Güvenlik üzerinden doğru mevcut parolayla değişiklik yapabilsin.
+- [ ] Yalnızca yönetici, kendi parolasını doğrulayarak seçili normal kullanıcının parolasını değiştirebilsin. Diğer hesaplar etkilenmesin.
+- [ ] Yeni hesap bağlantısı 48 saat içinde yalnızca bir kez kullanılabilsin. Yönetici parolayı değiştirince eski bağlantı çalışmasın.
+- [ ] Parola değişince ilgili tüm oturumlar kapansın, yalnız yeni parola ile giriş yapılabilsin.
+- [ ] Yönetici kendi hesabını silemesin. Silme iptal edildiğinde veya onay verilmediğinde hesap etkilenmesin.
+- [ ] Silinen kullanıcı listeden kalksın, oturumları kapansın ve giriş yapamasın. Faturalar ve kontör geçmişi korunsun.
 - [ ] Hesabım → Aktif oturumlar ekranında tarayıcı/sistem, bağlantı adresi, giriş ve son etkinlik zamanı ile “Bu oturum” etiketi kontrol edilsin.
 - [ ] Oturum listesi yalnızca giriş yapan kullanıcının oturumlarını göstersin; Yenile güncel listeyi getirsin.
 - [ ] Tek bir başka oturum kapatılsın; kapatılan oturumun sonraki isteği giriş istesin, mevcut oturum açık kalsın.

@@ -30,7 +30,10 @@ function validResponse(route, method, payload) {
     const invoice = route.match(/^\/api\/faturalar\/(\d+)$/);
     if (invoice) return String(payload.invoice?.id) === invoice[1];
   }
-  if (method === "DELETE" && /^\/api\/(firmalar|faturalar)\/\d+$/.test(route)) {
+  if (method === "DELETE" && /^\/api\/(firmalar|faturalar|kullanicilar)\/\d+$/.test(route)) {
+    return payload.ok === true;
+  }
+  if (method === "PUT" && /^\/api\/kullanicilar\/\d+\/parola$/.test(route)) {
     return payload.ok === true;
   }
   return true;

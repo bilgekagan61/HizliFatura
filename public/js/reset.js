@@ -1,4 +1,4 @@
-// Parola sıfırlama belirtecini işler ve yeni parolayı sunucuya gönderir.
+// İlk parola belirtecini işler ve yeni parolayı sunucuya gönderir.
 import { newPasswordError } from './account-validation.js';
 import { api, paintIcons } from "./common.js";
 import { bindPasswordFields } from './password-fields.js';
@@ -9,11 +9,11 @@ paintIcons();
 const submit = form.querySelector('button[type="submit"]');
 const status = document.querySelector("#resetStatus");
 const token = new URLSearchParams(location.hash.slice(1)).get('token') || '';
-// Sıfırlama belirtecini okur okumaz adres çubuğundan ve tarayıcı geçmişinden kaldır.
+// Belirteci okur okumaz adres çubuğundan ve tarayıcı geçmişinden kaldır.
 if (location.hash || location.search) history.replaceState(null, '', location.pathname);
 
 if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
-  status.textContent = "Sıfırlama bağlantısı geçersiz veya süresi dolmuş.";
+  status.textContent = "Parola belirleme bağlantısı geçersiz veya süresi dolmuş.";
   submit.disabled = true;
 }
 
@@ -36,7 +36,7 @@ form.addEventListener("submit", async (event) => {
   submit.disabled = true;
   status.textContent = "Parola kaydediliyor…";
   try {
-    await api("/api/oturum/sifre-sifirla", {
+    await api("/api/oturum/ilk-parola", {
       method: "POST",
       body: JSON.stringify({ token, newPassword: password }),
     });
@@ -44,7 +44,7 @@ form.addEventListener("submit", async (event) => {
     location.replace('login.html?parola=1');
   } catch (error) {
     submit.disabled = false;
-    status.textContent = error instanceof Error ? error.message : "Parola sıfırlanamadı.";
+    status.textContent = error instanceof Error ? error.message : "Parola belirlenemedi.";
     status.classList.remove("is-ok");
   }
 });

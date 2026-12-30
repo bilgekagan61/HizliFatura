@@ -91,8 +91,8 @@ async function checkPilotFlow(apiBase, db, admin, member) {
   const allLeads = await admin(adminPath);
   assert.equal(allLeads.applications.find((lead) => lead.email === customer.email).status, 'activated');
   const setupToken = new URL(direct.resetPath, apiBase).hash.slice('#token='.length);
-  await request('/api/oturum/sifre-sifirla', 200, { token: setupToken, newPassword: password });
-  await request('/api/oturum/sifre-sifirla', 400, { token: setupToken, newPassword: password });
+  await request('/api/oturum/ilk-parola', 200, { token: setupToken, newPassword: password });
+  await request('/api/oturum/ilk-parola', 400, { token: setupToken, newPassword: password });
   const customerLogin = await request('/api/oturum', 200, { email: customer.email, password });
   const customerToken = customerLogin.headers.get('set-cookie').split(';')[0];
   const { user: newUser } = await customerLogin.json();
@@ -112,7 +112,20 @@ async function checkPilotFlow(apiBase, db, admin, member) {
   assert.equal((await completedUser.json()).user.onboardingPending, false);
   const { rows: stillPending } = await db.query('SELECT baslangic_turu_bekliyor FROM kullanici WHERE id = $1', [user.id]);
   assert.equal(stillPending[0].baslangic_turu_bekliyor, true);
-  destroySession(decodeURIComponent(customerToken.slice('hf_session='.length)));
+  const userPath = `/api/kullanicilar/${newUser.id}`;
+  const currentPassword = 'private-smoke-test-password';
+  const newPassword = 'new-smoke-test-password';
+  await member(userPath, 403, 'DELETE', { currentPassword, confirmDelete: true });
+  await admin(userPath + '/parola', 200, 'PUT', { currentPassword, newPassword });
+  assert.equal((await fetch(apiBase + '/api/firmalar', { headers: { Cookie: customerToken } })).status, 401);
+  await request('/api/oturum', 401, { email: customer.email, password });
+  const updated = await request('/api/oturum', 200, { email: customer.email, password: newPassword });
+  const updatedCookie = updated.headers.get('set-cookie').split(';')[0];
+  await admin(userPath, 400, 'DELETE', { currentPassword });
+  await admin(userPath, 200, 'DELETE', { currentPassword, confirmDelete: true });
+  assert.equal((await fetch(apiBase + '/api/firmalar', { headers: { Cookie: updatedCookie } })).status, 401);
+  assert.ok(!(await admin('/api/kullanicilar')).users.some(account => account.id === newUser.id));
+  await request('/api/oturum', 401, { email: customer.email, password: newPassword });
 }
 
 // İki normal kullanıcıyla firma ayrımını, fatura yetkilerini ve kontör işlemlerini test eder.

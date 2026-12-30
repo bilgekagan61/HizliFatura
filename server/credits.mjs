@@ -56,7 +56,7 @@ export async function listCreditHistory(user, filters) {
       'red', 0, t.paket, t.adet, NULL::bigint
     FROM kontor_paket_talebi t WHERE t.durum = 'reddedildi'
   ) SELECT g.*, coalesce(nullif(k.ad_soyad, ''), k.kullanici_adi, k.eposta) AS ad,
-      coalesce(k.eposta, k.kullanici_adi) AS eposta,
+      CASE WHEN k.silinme_zamani IS NULL THEN coalesce(k.eposta, k.kullanici_adi) END AS eposta,
       to_char(g.zaman AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time
     FROM gecmis g JOIN kullanici k ON k.id = g.kullanici_id
     WHERE ($1::bigint IS NULL OR g.kullanici_id = $1)
@@ -111,6 +111,7 @@ export async function requestCreditPackage(user, code) {
   const selected = CREDIT_PACKAGES.find((pack) => pack.code === code);
   if (!selected) throw httpError(400, 'Geçerli bir kontör paketi seçin.');
   return withTransaction(async (client) => {
+    await lockCreditAccount(client, user.id);
     const { rows: [request] } = await client.query(`
       INSERT INTO kontor_paket_talebi (kullanici_id, paket, adet) VALUES ($1, $2, $3)
       ON CONFLICT (kullanici_id) WHERE durum = 'bekliyor' DO NOTHING RETURNING *
@@ -186,7 +187,8 @@ export async function assertGibCredits(userId, required) {
 }
 
 async function lockCreditAccount(client, userId) {
-  await client.query('SELECT id FROM kullanici WHERE id = $1 FOR NO KEY UPDATE', [userId]);
+  const account = await client.query('SELECT id FROM kullanici WHERE id = $1 AND silinme_zamani IS NULL FOR NO KEY UPDATE', [userId]);
+  if (!account.rows.length) throw httpError(403, 'Hesap artık etkin değil.');
 }
 
 // Eşzamanlı canlı Portal işlemlerinin aynı kontörü kullanmasını önlemek için kontör ayırır.

@@ -184,6 +184,7 @@ test('Package requests and approvals notify the right accounts once', async (t) 
   const notices = [];
   const deposits = [];
   mockTransaction(t, (sql, params) => {
+    if (sql.includes('FOR NO KEY UPDATE')) return result({ id: member.id });
     if (sql.includes('INSERT INTO kontor_paket_talebi')) {
       assert.match(sql, /ON CONFLICT \(kullanici_id\) WHERE durum = 'bekliyor'/);
       assert.deepEqual(params, [member.id, 'standart', 500]);
@@ -227,6 +228,15 @@ test('Package requests and approvals notify the right accounts once', async (t) 
   assert.equal(notices.length, 3);
   assert.deepEqual(notices.at(-1), [member.id, 'basari', 'Kontör talebiniz onaylandı',
     'Standart paketinden 500 kontör hesabınıza eklendi.', 'account.html#kontorlerim']);
+});
+
+test('silinen hesap yeni kontör talebi veya rezervasyon oluşturamaz', async t => {
+  mockTransaction(t, sql => {
+    assert.match(sql, /silinme_zamani IS NULL FOR NO KEY UPDATE/);
+    return result();
+  });
+  await assert.rejects(requestCreditPackage({ id: '5', roleCode: 'firma_yoneticisi' }, 'standart'), { statusCode: 403 });
+  await assert.rejects(reserveGibCredit(sender.id, invoice.id, invoice.issuerKey), { statusCode: 403 });
 });
 
 test('A notification write failure rolls back the package request', async (t) => {

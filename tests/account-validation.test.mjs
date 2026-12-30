@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanEmail, cleanName, emailError, nameError, newPasswordError } from '../public/js/account-validation.js';
-import { changePassword, createCustomerAccount, issuePasswordReset, resetPassword, updateDisplayName } from '../server/accounts.mjs';
+import { changePassword, createCustomerAccount, manageCustomerAccount, updateDisplayName } from '../server/accounts.mjs';
 import { acceptPilotInvite, createPilotApplication } from '../server/pilot.mjs';
+import { setInitialPassword } from '../server/password-recovery.mjs';
 import { pool } from '../server/db.mjs';
 
 test('ad ve firma uzunlukları boşluklar temizlendikten sonra kontrol edilir', () => {
@@ -45,9 +46,9 @@ test('geçersiz hesap ve başvuru verileri veritabanına ulaşmaz', async t => {
   await assert.rejects(updateDisplayName('1', blank), invalid);
   await assert.rejects(createCustomerAccount(admin, { name: blank, email: 'a@b.com' }), invalid);
   await assert.rejects(createPilotApplication({ name: 'Elif', firm: blank, email: 'a@b.com' }), invalid);
-  await assert.rejects(issuePasswordReset(admin, 'a@b', 'password'), invalid);
+  await assert.rejects(manageCustomerAccount(admin, '2', 'password', { newPassword: blank }), invalid);
   await assert.rejects(changePassword('1', 'password', blank), invalid);
-  await assert.rejects(resetPassword(token, blank), invalid);
+  await assert.rejects(setInitialPassword(token, blank), invalid);
   await assert.rejects(acceptPilotInvite(token, blank), invalid);
   assert.equal(query.mock.callCount() + connect.mock.callCount(), 0);
 });

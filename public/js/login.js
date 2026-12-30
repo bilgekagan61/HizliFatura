@@ -1,4 +1,4 @@
-// Kullanıcı girişini, parola görünürlüğünü ve parola sıfırlama yardımını yönetir.
+// Kullanıcı girişini ve parola görünürlüğünü yönetir.
 import { emailError } from './account-validation.js';
 import { bindPasswordFields } from './password-fields.js';
 import { api, paintIcons, redirectIfSignedIn } from "./common.js";
@@ -16,33 +16,6 @@ if (inviteAccepted || new URLSearchParams(location.search).get('parola') === '1'
   status.classList.add("is-ok");
   history.replaceState(null, '', location.pathname);
 }
-
-const forgot = document.querySelector(".login__forgot");
-forgot.addEventListener("click", async () => {
-  if (forgot.disabled) return;
-  const email = document.querySelector("#loginEmail").value.trim();
-  const error = emailError(email);
-  if (error) {
-    status.textContent = "Geçerli bir e-posta adresi giriniz.";
-    status.classList.remove("is-ok");
-    return;
-  }
-  forgot.disabled = true;
-  status.textContent = "Talebiniz iletiliyor…";
-  status.classList.remove("is-ok");
-  try {
-    const result = await api("/api/oturum/sifre-unuttum", {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    });
-    status.textContent = result.message || "";
-    status.classList.toggle("is-ok", result.delivery === "email");
-    setTimeout(() => { forgot.disabled = false; }, 10000);
-  } catch (error) {
-    forgot.disabled = false;
-    status.textContent = error instanceof Error ? error.message : "Sıfırlama isteği tamamlanamadı.";
-  }
-});
 
 form?.addEventListener("submit", async (event) => {
   event.preventDefault();

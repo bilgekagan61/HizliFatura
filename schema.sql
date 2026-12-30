@@ -351,6 +351,7 @@ CREATE TABLE public.kullanici (
     ad_soyad text,
     sifre_sifirlama_jetonu text,
     sifre_sifirlama_bitis timestamp with time zone,
+    silinme_zamani timestamp with time zone,
     baslangic_turu_bekliyor boolean DEFAULT false NOT NULL,
     CONSTRAINT kullanici_ad_soyad CHECK (((ad_soyad IS NULL) OR ((ad_soyad = btrim(ad_soyad)) AND (ad_soyad <> ''::text)))),
     CONSTRAINT kullanici_eposta_bicim CHECK (((eposta IS NULL) OR (eposta ~* '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'::text))),

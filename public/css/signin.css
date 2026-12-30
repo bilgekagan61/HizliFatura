@@ -59,8 +59,7 @@
 .signin .login__form input { background: var(--control-surface); }
 .signin .login__form input::placeholder { color: var(--muted); }
 .signin__options { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
-.signin__options .login__remember, .signin__options .login__forgot { margin: 0; font-size: .8125rem; }
-.signin__options .login__forgot { color: var(--accent-strong); }
+.signin__options .login__remember { margin: 0; font-size: .8125rem; }
 .signin .login__submit { box-shadow: none; min-height: 48px; }
 .signin__apply { padding-top: 1.1rem; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: .875rem; line-height: 1.6; }
 .signin__apply a { color: var(--accent-strong); font-weight: 600; text-underline-offset: 3px; }

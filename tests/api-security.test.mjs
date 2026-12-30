@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { handleApi } from '../server/api.mjs';
 import { sendJson } from '../server/http.mjs';
 import { pool } from '../server/db.mjs';
-import { createSession, hashPassword } from '../server/accounts.mjs';
+import { createSession, hashPassword, verifyPassword } from '../server/accounts.mjs';
 
 test('HTTP API security flow', async (t) => {
   const oldPort = process.env.PORT;
@@ -31,29 +31,13 @@ test('HTTP API security flow', async (t) => {
   });
   const adminHash = await hashPassword('admin-password');
   let actor = { id: '1', kullanici_adi: 'admin', rol_id: 'sistem_yoneticisi', rol_ad: 'Yönetici' };
-  let resetDigest;
-  const recoveryNotices = [];
-  let consumed = false;
   t.mock.method(pool, 'query', async (sql, params) => {
-    if (sql.includes('INSERT INTO bildirim') && sql.includes('Parola sıfırlama talebi')) {
-      recoveryNotices.push({ sql, params });
-      return { rows: [] };
-    }
     if (sql.includes('WHERE kullanici.id = $1')) return { rows: [{ ...actor, id: String(params[0]) }] };
-    if (sql.includes('WHERE lower(kullanici.eposta)')) return { rows: [{ ...actor, parola_ozeti: adminHash }] };
+    if (sql.includes('lower(kullanici.eposta)')) return { rows: [{ ...actor, parola_ozeti: adminHash }] };
     if (sql.startsWith('SELECT parola_ozeti')) return { rows: [{ parola_ozeti: adminHash }] };
     if (sql.includes('FROM yedek_kaydi')) return { rows: [{ durum: 'basarili' }] };
     if (sql.includes('FROM bildirim')) return { rows: [] };
     if (sql.includes('JOIN kullanici k ON k.id = t.kullanici_id')) return { rows: [{ id: '17', durum: 'bekliyor', eposta: 'user@example.test' }] };
-    if (sql.includes('WHERE lower(eposta)')) {
-      resetDigest = params[1];
-      return { rows: [{ id: '2' }] };
-    }
-    if (sql.includes('WHERE sifre_sifirlama_jetonu = $1')) {
-      if (params[0] !== resetDigest || consumed) return { rows: [] };
-      consumed = true;
-      return { rows: [{ id: '2' }] };
-    }
     throw new Error('unexpected database query');
   });
   const headers = { 'Content-Type': 'application/json', 'X-HF-Request': '1', Origin: base };
@@ -66,6 +50,8 @@ test('HTTP API security flow', async (t) => {
       ['/api/firmalar', 'GET, POST'],
       ['/api/firmalar/2', 'PUT, DELETE'],
       ['/api/hesap', 'PUT, PATCH'],
+      ['/api/kullanicilar/2', 'DELETE'],
+      ['/api/kullanicilar/2/parola', 'PUT'],
       ['/api/faturalar', 'GET, POST'],
       ['/api/firmalar/2/alanlar', 'PUT'],
       ['/api/faturalar/ozet', 'GET'],
@@ -107,13 +93,10 @@ test('HTTP API security flow', async (t) => {
     assert.equal((await post('/api/oturum', {}, { 'Content-Type': 'text/plain' })).status, 415);
     assert.equal((await post('/api/oturum', null)).status, 400);
   });
-  await t.test('giriş ve parola hatırlatma hatalı e-posta biçimini reddeder', async () => {
-    const data = { email: 'admin@example', password: 'admin-password' };
-    for (const path of ['/api/oturum', '/api/oturum/sifre-unuttum']) {
-      const response = await post(path, data);
-      assert.equal(response.status, 400);
-      assert.match((await response.json()).error, /e-posta/);
-    }
+  await t.test('giriş hatalı e-posta biçimini reddeder', async () => {
+    const response = await post('/api/oturum', { email: 'admin@example', password: 'admin-password' });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /e-posta/);
   });
   await t.test('giriş alanlarında yanlış veri türleri oturum oluşturmaz', async () => {
     const data = { email: 'admin@example.test', password: 'admin-password' };
@@ -123,20 +106,11 @@ test('HTTP API security flow', async (t) => {
       assert.equal(response.headers.get('set-cookie'), null);
     }
   });
-  await t.test('public recovery does not issue a reset token', async () => {
-    const response = await post('/api/oturum/sifre-unuttum', { email: 'User@hizlifatura.local' });
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), {
-      delivery: 'admin',
-      message: 'Bu hesap için e-posta ile şifre sıfırlama kullanılamıyor. Sistem yöneticinizle iletişime geçiniz.',
-    });
-    assert.equal(resetDigest, undefined);
-    assert.equal(recoveryNotices.length, 1);
-    const [notice] = recoveryNotices;
-    assert.equal(notice.params[0], 'user@hizlifatura.local');
-    assert.match(notice.sql, /admin.rol_id = 'sistem_yoneticisi'/);
-    assert.match(notice.sql, /lower\(hedef.eposta\) = \$1/);
-    assert.match(notice.sql, /account.html#parola-sifirla/);
+  await t.test('eski parola sıfırlama uçları kaldırıldı', async () => {
+    const session = createSession({ id: '1' }, false);
+    for (const path of ['/api/oturum/sifre-unuttum', '/api/oturum/sifre-sifirla', '/api/kullanicilar/sifre-sifirlama']) {
+      assert.equal((await post(path, {}, { Cookie: `hf_session=${session.token}` })).status, 404);
+    }
   });
   await t.test('unsupported roles cannot sign in or use an existing session', async () => {
     const previous = actor;
@@ -151,12 +125,20 @@ test('HTTP API security flow', async (t) => {
       actor = previous;
     }
   });
-  await t.test('anonymous and firm administrators cannot issue links', async () => {
-    assert.equal((await post('/api/kullanicilar/sifre-sifirlama', {})).status, 401);
-    const session = createSession({ id: '1' }, false);
+  const manage = (id, method, body, session) => fetch(base + '/api/kullanicilar/' + id + (method === 'PUT' ? '/parola' : ''), {
+    method, headers: { ...headers, ...(session ? { Cookie: 'hf_session=' + session.token } : {}) }, body: JSON.stringify(body),
+  });
+  await t.test('oturumsuz ve normal kullanıcılar başka hesapları yönetemez', async () => {
+    const session = createSession({ id: '3' }, false);
     actor = { ...actor, rol_id: 'firma_yoneticisi' };
-    assert.equal((await post('/api/kullanicilar/sifre-sifirlama', {}, { Cookie: `hf_session=${session.token}` })).status, 403);
-    actor = { ...actor, rol_id: 'sistem_yoneticisi' };
+    try {
+      for (const method of ['PUT', 'DELETE']) {
+        assert.equal((await manage('2', method, {})).status, 401);
+        assert.equal((await manage('2', method, {}, session)).status, 403);
+      }
+    } finally {
+      actor = { ...actor, rol_id: 'sistem_yoneticisi' };
+    }
   });
   await t.test('normal kullanıcı yönetici işlemlerine ve yedek durumuna erişemez', async () => {
     const session = createSession({ id: '1' }, false);
@@ -195,19 +177,40 @@ test('HTTP API security flow', async (t) => {
     }
     assert.equal((await fetch(base + '/api/gib/status', { headers: auth })).status, 200);
   });
-  await t.test('administrator reauthenticates and issues a usable single-use link', async () => {
+  await t.test('yönetici yalnız seçilen hesabın parolasını değiştirebilir veya onayla silebilir', async t => {
     const session = createSession({ id: '1' }, false);
-    const cookie = { Cookie: `hf_session=${session.token}` };
-    assert.equal((await post('/api/kullanicilar/sifre-sifirlama', { email: 'user@example.test', currentPassword: 'wrong' }, cookie)).status, 403);
-    const issued = await post('/api/kullanicilar/sifre-sifirlama', { email: 'user@example.test', currentPassword: 'admin-password' }, cookie);
-    assert.equal(issued.status, 201);
-    const result = await issued.json();
-    const token = result.resetPath.split('#token=')[1];
-    const targetSession = createSession({ id: '2' }, false);
-    assert.equal((await post('/api/oturum/sifre-sifirla', { token, newPassword: 'new-password' })).status, 200);
-    assert.equal((await post('/api/oturum/sifre-sifirla', { token, newPassword: 'other-password' })).status, 400);
-    const current = await fetch(base + '/api/oturum', { headers: { Cookie: `hf_session=${targetSession.token}` } });
-    assert.equal((await current.json()).user, null);
+    const body = { currentPassword: 'admin-password', newPassword: 'new-password' };
+    const writes = [];
+    t.mock.method(pool, 'connect', async () => ({
+      release() {},
+      async query(sql, params) {
+        if (sql.includes('FOR UPDATE')) {
+          assert.match(sql, /rol_id = 'firma_yoneticisi' AND silinme_zamani IS NULL/);
+          return { rows: params[0] === '2' ? [{ id: '2' }] : [] };
+        }
+        if (sql.includes('UPDATE kullanici')) writes.push({ sql, params });
+        return { rows: [] };
+      },
+    }));
+    assert.equal((await manage('1', 'DELETE', { ...body, confirmDelete: true }, session)).status, 403);
+    assert.equal((await manage('2', 'PUT', { ...body, currentPassword: 'wrong' }, session)).status, 403);
+    assert.equal((await manage('2', 'DELETE', body, session)).status, 400);
+    assert.equal((await manage('2', 'PUT', { ...body, newPassword: 'short' }, session)).status, 400);
+    assert.equal((await manage('99', 'DELETE', { ...body, confirmDelete: true }, session)).status, 404);
+    assert.equal(writes.length, 0);
+    for (const method of ['PUT', 'DELETE']) {
+      const target = createSession({ id: '2' }, true);
+      const response = await manage('2', method, { ...body, confirmDelete: true }, session);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { ok: true });
+      const current = await fetch(base + '/api/oturum', { headers: { Cookie: 'hf_session=' + target.token } });
+      assert.equal((await current.json()).user, null);
+    }
+    assert.deepEqual(writes.map(w => w.params[0]), ['2', '2']);
+    assert.ok(await verifyPassword(body.newPassword, writes[0].params[1]));
+    assert.match(writes[0].sql, /sifre_sifirlama_jetonu = NULL/);
+    assert.match(writes[1].sql, /silinme_zamani = now\(\)/);
+    assert.match(writes[1].sql, /eposta = NULL/);
   });
 
   await t.test('active session API requires authentication and isolates users', async () => {

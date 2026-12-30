@@ -178,14 +178,18 @@
   font-weight: 700;
 }
 
-#adminRecoveryResult:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-#adminRecoveryCopyStatus:empty { display: none; }
+.account-user-dialog { width: min(460px, calc(100vw - 32px)); }
+.account-user-dialog .dialog__head h3 { margin: 0; font-size: 18px; }
+.account-user-dialog .account-form { margin: 0; padding: 20px; max-width: none; }
+.account-user-dialog [hidden], #manageUserStatus:empty { display: none; }
+#manageUserTarget { overflow-wrap: anywhere; }
+#manageUserNote { font-size: 14px; line-height: 1.5; color: var(--muted); }
+#managedPasswordFields { min-width: 0; padding: 0; margin: 0; border: 0; }
+#managedPasswordFields legend { padding: 0; font-weight: 700; margin-bottom: 10px; }
+#managedPasswordFields label + label { margin-top: 12px; }
+#deleteUserConfirmation:not([hidden]) { display: flex; align-items: center; gap: 8px; color: var(--danger); }
+#deleteUserConfirmation input { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--danger-fill); }
+.account-user-dialog .dialog__actions { flex-wrap: wrap; }
 
 .password-field {
   display: grid;

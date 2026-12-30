@@ -144,8 +144,8 @@
               <section class="account-section" data-section="security" hidden>
                 <p class="account-section__kicker">Hesabım</p>
                 <h2>Güvenlik</h2>
-                <p class="account-section__lead">Parola değişikliğinde mevcut parola doğrulanır. Yeni parola en az 8 karakterdir.</p>
-                <form id="passwordForm" class="account-form account-form--stack">
+                <p class="account-section__lead">Yeni parolanız en az 8 karakter olmalıdır. Parolanızı değiştirince tüm cihazlarda oturumunuz kapatılır.</p>
+                <form id="passwordForm" method="post" class="account-form account-form--stack">
                   <div class="password-field">
                     <label for="currentPassword"><span>Mevcut parola</span></label>
                     <input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" maxlength="1024" required />
@@ -357,20 +357,27 @@
                   <p class="form__status" id="adminUserCopyStatus" role="status"></p>
                   </div>
                 </details>
-                <details class="account-disclosure" id="adminRecovery" hidden>
-                  <summary>Kullanıcı parolasını sıfırla</summary>
-                  <form id="adminRecoveryForm" class="account-form account-form--stack">
-                    <label><span>Kullanıcının e-posta adresi</span><input name="email" type="email" maxlength="254" autocomplete="off" required /></label>
-                    <label><span>Sizin mevcut parolanız</span><input name="currentPassword" type="password" maxlength="1024" autocomplete="current-password" required /></label>
-                    <p id="adminRecoveryStatus" class="form__status" role="status"></p>
-                    <div id="adminRecoveryResult" hidden>
-                      <button type="button" id="copyRecoveryLink">Bağlantıyı kopyala</button>
-                      <a id="adminRecoveryLink" target="_blank" rel="noopener noreferrer">Bağlantıyı aç</a>
-                      <p id="adminRecoveryCopyStatus" role="status"></p>
+                <dialog class="account-user-dialog" id="manageUserDialog" aria-labelledby="manageUserTitle" aria-describedby="manageUserTarget manageUserNote">
+                  <form id="manageUserForm" method="post">
+                    <div class="dialog__head"><h3 id="manageUserTitle"></h3></div>
+                    <div class="account-form account-form--stack">
+                      <strong id="manageUserTarget"></strong>
+                      <p id="manageUserNote"></p>
+                      <fieldset id="managedPasswordFields">
+                        <legend>Yeni kullanıcı parolası</legend>
+                        <label><span>Yeni parola (en az 8 karakter)</span><input type="password" name="newPassword" minlength="8" maxlength="1024" autocomplete="new-password" required /></label>
+                        <label><span>Yeni parola (tekrar)</span><input type="password" name="confirmPassword" minlength="8" maxlength="1024" autocomplete="new-password" required /></label>
+                      </fieldset>
+                      <label><span>Yönetici parolanız</span><input type="password" name="currentPassword" autocomplete="current-password" maxlength="1024" required /></label>
+                      <label id="deleteUserConfirmation" hidden><input type="checkbox" name="confirmDelete" required /> Bu hesabı silmek istediğimi onaylıyorum.</label>
+                      <p id="manageUserStatus" class="form__status" role="alert"></p>
                     </div>
-                    <div class="account-form__actions"><button class="btn btn--primary" type="submit">Sıfırlama bağlantısı oluştur</button></div>
+                    <div class="dialog__actions">
+                      <button type="button" class="btn" id="cancelManageUser">Vazgeç</button>
+                      <button type="submit" class="btn" id="submitManageUser"></button>
+                    </div>
                   </form>
-                </details>
+                </dialog>
                 <div class="account-credits__group">
                   <h3>Kayıtlı hesaplar</h3>
                   <p class="form__status" id="adminUserListStatus" role="status"></p>

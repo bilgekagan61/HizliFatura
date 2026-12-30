@@ -25,6 +25,8 @@ let loadCreditSection;
 let loadPilotSection;
 let loadSystemSection;
 let loadSupportSection;
+let managedUsers = new Map();
+let userListRequest = 0;
 
 function showSection(name) {
   document.querySelectorAll(".account-menu__item").forEach((button) => {
@@ -65,19 +67,103 @@ async function loadAdminOverview() {
 // Yöneticiye açık hesap listesini sunucudan alır.
 async function loadManagedUsers() {
   const status = document.querySelector('#adminUserListStatus');
+  const request = ++userListRequest;
   status.textContent = 'Hesaplar yükleniyor…';
   try {
     const { users } = await api('/api/kullanicilar');
+    if (request !== userListRequest) return;
+    managedUsers = new Map(users.map(account => [account.id, account]));
     document.querySelector('#adminUserList').innerHTML = users.map((account) => `
       <li class="account-credits__row">
         <div><strong>${escapeHtml(account.name)}</strong><small>${escapeHtml(account.email)}</small></div>
         <span class="chip">${escapeHtml(account.role)}</span>
+        ${account.roleCode === 'firma_yoneticisi' ? `<div class="account-credits__actions" data-user-id="${account.id}">
+          <button type="button" class="btn" data-action="password">Parolayı değiştir</button>
+          <button type="button" class="btn btn--danger" data-action="delete">Hesabı sil</button>
+        </div>` : ''}
       </li>
     `).join('');
     status.textContent = users.length ? '' : 'Kayıtlı hesap bulunamadı.';
   } catch (error) {
-    status.textContent = error.message;
+    if (request === userListRequest) status.textContent = error.message;
   }
+}
+
+function bindManagedUsers() {
+  const dialog = document.querySelector('#manageUserDialog');
+  const form = document.querySelector('#manageUserForm');
+  const fields = form.elements;
+  const submit = document.querySelector('#submitManageUser');
+  const cancel = document.querySelector('#cancelManageUser');
+  const status = document.querySelector('#manageUserStatus');
+  const passwords = document.querySelector('#managedPasswordFields');
+  const confirmation = document.querySelector('#deleteUserConfirmation');
+  let target;
+  let deleting;
+
+  document.querySelector('#adminUserList').addEventListener('click', event => {
+    const button = event.target.closest('button[data-action]');
+    if (!button || dialog.open) return;
+    target = managedUsers.get(button.closest('[data-user-id]').dataset.userId);
+    if (target?.roleCode !== 'firma_yoneticisi') return;
+    deleting = button.dataset.action === 'delete';
+    form.reset();
+    status.textContent = '';
+    document.querySelector('#manageUserTitle').textContent = deleting ? 'Hesabı sil' : 'Kullanıcı parolasını değiştir';
+    document.querySelector('#manageUserTarget').textContent = [target.name, target.email].filter(Boolean).join(' · ');
+    document.querySelector('#manageUserNote').textContent = deleting
+      ? 'Bu işlem geri alınamaz. Kullanıcının erişimi sonlanır ve bekleyen kontör talepleri reddedilir. Firmalar, faturalar ve kontör geçmişi korunur.'
+      : 'Yeni parola hemen geçerli olur. Kullanıcının tüm oturumları kapatılır.';
+    passwords.hidden = passwords.disabled = deleting;
+    confirmation.hidden = fields.confirmDelete.disabled = !deleting;
+    submit.classList.toggle('btn--danger', deleting);
+    submit.classList.toggle('btn--primary', !deleting);
+    submit.textContent = deleting ? 'Hesabı sil' : 'Parolayı değiştir';
+    dialog.showModal();
+  });
+  cancel.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', event => { if (submit.disabled) event.preventDefault(); });
+  dialog.addEventListener('close', () => { form.reset(); target = null; });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (submit.disabled || !target) return;
+    const body = { currentPassword: fields.currentPassword.value };
+    if (deleting) {
+      if (!fields.confirmDelete.checked) return;
+      body.confirmDelete = true;
+    } else {
+      body.newPassword = fields.newPassword.value;
+      const error = newPasswordError(body.newPassword);
+      if (error || body.newPassword !== fields.confirmPassword.value) {
+        status.textContent = error || 'Yeni parolalar eşleşmiyor.';
+        return;
+      }
+    }
+    submit.disabled = cancel.disabled = true;
+    status.textContent = 'İşleniyor…';
+    try {
+      const path = '/api/kullanicilar/' + encodeURIComponent(target.id);
+      await api(deleting ? path : path + '/parola', {
+        method: deleting ? 'DELETE' : 'PUT', body: JSON.stringify(body),
+      });
+      if (document.querySelector('#adminUserLinkPanel').dataset.email === target.email) {
+        document.querySelector('#adminUserLinkPanel').hidden = true;
+        document.querySelector('#adminUserSetupLink').value = '';
+      }
+      if (deleting) {
+        managedUsers.delete(target.id);
+        document.querySelector(`#adminUserList [data-user-id="${target.id}"]`)?.closest('li').remove();
+        void loadManagedUsers();
+      }
+      toast(target.name + (deleting ? ' hesabı silindi.' : ' için parola değiştirildi.'));
+      dialog.close();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      fields.currentPassword.value = '';
+      submit.disabled = cancel.disabled = false;
+    }
+  });
 }
 
 function bindSystemSection() {
@@ -305,6 +391,7 @@ function bindAdminUserForm() {
       const result = await api('/api/kullanicilar', {
         method: 'POST', body: JSON.stringify({ name: cleanName(data.name), email: cleanEmail(data.email) }),
       });
+      panel.dataset.email = result.email;
       link.value = new URL(result.resetPath, location.href).href;
       info.textContent = `${result.email} · Son kullanım ${new Date(result.expiresAt).toLocaleString('tr-TR')}`;
       panel.hidden = false;
@@ -354,6 +441,7 @@ if (user) {
   const adminSections = new Set(["overview", "creditRequests", "system", "pilot", "users"]);
   if (isAdmin) {
     loadSystemSection = bindSystemSection();
+    bindManagedUsers();
     const fillAdminUser = bindAdminUserForm();
     loadPilotSection = bindPilotAdmin((application) => {
       navigateSection("users");
@@ -396,13 +484,7 @@ if (user) {
     button.addEventListener("click", () => navigateSection(button.dataset.accountNav));
   });
   function showLinkedSection() {
-    if (isAdmin && location.hash === '#parola-sifirla') {
-      navigateSection('users');
-      const recovery = document.querySelector('#adminRecovery');
-      recovery.open = true;
-      requestAnimationFrame(() => recovery.querySelector('input[name="email"]').focus());
-      return;
-    }
+
     const match = Object.keys(sectionHashes).find((name) => sectionHashes[name] === location.hash);
     if (isAdmin && match === "credits") {
       navigateSection("creditRequests");
@@ -459,57 +541,9 @@ if (user) {
       });
       form.reset();
       status.textContent = 'Parola güncellendi. Tüm oturumlar kapatıldı. Yeniden giriş yapın.';
-      location.replace('login.html');
+      location.replace('login.html?parola=1');
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : "Parola güncellenemedi.";
-    }
-  });
-
-  const recoveryForm = document.querySelector('#adminRecoveryForm');
-  const recoveryResult = document.querySelector('#adminRecoveryResult');
-  const recoveryLink = document.querySelector('#adminRecoveryLink');
-  const copyStatus = document.querySelector('#adminRecoveryCopyStatus');
-  function clearRecoveryLink() {
-    recoveryResult.hidden = true;
-    recoveryLink.removeAttribute('href');
-    copyStatus.textContent = '';
-    document.querySelector('#adminRecoveryStatus').textContent = '';
-  }
-  recoveryForm.email.addEventListener('input', clearRecoveryLink);
-  document.querySelector('#copyRecoveryLink').addEventListener('click', async () => {
-    if (!recoveryLink.hasAttribute('href')) return;
-    try {
-      await navigator.clipboard.writeText(recoveryLink.href);
-      copyStatus.textContent = 'Bağlantı kopyalandı.';
-    } catch {
-      copyStatus.textContent = 'Bağlantıya sağ tıklayıp bağlantı adresini kopyalayın.';
-    }
-  });
-  document.querySelector('#adminRecovery').hidden = user.roleCode !== 'sistem_yoneticisi';
-  recoveryForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const message = document.querySelector('#adminRecoveryStatus');
-    const submit = recoveryForm.querySelector('button[type="submit"]');
-    if (submit.disabled) return;
-    clearRecoveryLink();
-    message.textContent = emailError(recoveryForm.email.value);
-    if (message.textContent) return;
-    submit.disabled = true;
-    recoveryForm.email.readOnly = true;
-    try {
-      const result = await api('/api/kullanicilar/sifre-sifirlama', {
-        method: 'POST',
-        body: JSON.stringify({ email: cleanEmail(recoveryForm.email.value), currentPassword: recoveryForm.currentPassword.value }),
-      });
-      recoveryLink.href = new URL(result.resetPath, location.href).href;
-      recoveryResult.hidden = false;
-      message.textContent = 'Bağlantı 30 dakika geçerlidir ve bir kez kullanılabilir. Yalnızca hesap sahibiyle paylaşın.';
-    } catch (error) {
-      message.textContent = error.message || 'Bağlantı oluşturulamadı.';
-    } finally {
-      recoveryForm.currentPassword.value = '';
-      recoveryForm.email.readOnly = false;
-      submit.disabled = false;
     }
   });
 

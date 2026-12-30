@@ -3,37 +3,8 @@ import { cleanName, cleanEmail, nameError, emailError, newPasswordError } from '
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { pool, query, withTransaction } from "./db.mjs";
-import { createPasswordRecovery, newPasswordLink, PASSWORD_RECOVERY_MESSAGE, requestPasswordReset as requestReset } from "./password-recovery.mjs";
-import { createResetMailer } from "./reset-mail.mjs";
+import { newPasswordLink } from './password-recovery.mjs';
 import { createRateLimiter, httpError } from './security.mjs';
-const sendLink = createResetMailer();
-export function requestPasswordReset(email) {
-  const login = cleanEmail(email);
-  if (!sendLink || login.endsWith('.local')) return requestAdminHelp(login);
-  return requestReset(email, { sendLink, withTransaction });
-}
-
-async function requestAdminHelp(login) {
-  await query(`
-    INSERT INTO bildirim (kullanici_id, tur, baslik, mesaj, baglanti)
-    SELECT admin.id, 'uyari', 'Parola sıfırlama talebi',
-           $2, 'account.html#parola-sifirla'
-    FROM kullanici admin
-    WHERE admin.rol_id = 'sistem_yoneticisi'
-      AND EXISTS (SELECT 1 FROM kullanici hedef WHERE lower(hedef.eposta) = $1)
-      AND NOT EXISTS (
-        SELECT 1 FROM bildirim
-        WHERE kullanici_id = admin.id AND mesaj = $2
-          AND olusturulma > now() - interval '10 minutes'
-      )
-  `, [login, `${login} için parola sıfırlama talebi geldi. Hesap sahibinin kimliğini doğruladıktan sonra Kullanıcı parolasını sıfırla bölümünden bağlantı oluşturun.`]);
-  return {
-    delivery: 'admin',
-    message: login.endsWith('.local')
-      ? 'Bu hesap için e-posta ile şifre sıfırlama kullanılamıyor. Sistem yöneticinizle iletişime geçiniz.'
-      : PASSWORD_RECOVERY_MESSAGE,
-  };
-}
 
 const scryptAsync = promisify(scrypt);
 const currentScrypt = { N: 16384, r: 8, p: 5 };
@@ -192,7 +163,7 @@ export async function userFromToken(token, { refreshActivity = true } = {}) {
       kullanici.baslangic_turu_bekliyor, rol.ad AS rol_ad
     FROM kullanici
     JOIN rol ON rol.kod = kullanici.rol_id
-    WHERE kullanici.id = $1
+    WHERE kullanici.id = $1 AND kullanici.silinme_zamani IS NULL
   `, [session.userId]);
   if (!isSupportedRole(result.rows[0]?.rol_id)) {
     sessions.delete(token);
@@ -213,19 +184,12 @@ export async function finishOnboarding(userId) {
   await query('UPDATE kullanici SET baslangic_turu_bekliyor = false WHERE id = $1 AND baslangic_turu_bekliyor', [userId]);
 }
 
-export const { issuePasswordReset, resetPassword } = createPasswordRecovery({
-  query,
-  hashPassword,
-  verifyPassword,
-  invalidateSessions: invalidateUserSessions,
-});
-
 export async function changePassword(userId, currentPassword, newPassword) {
   const error = newPasswordError(newPassword);
   if (error) throw httpError(400, error);
   const result = await query("SELECT parola_ozeti FROM kullanici WHERE id = $1", [userId]);
   const row = result.rows[0];
-  if (!row || !(await verifyPassword(String(currentPassword || ""), row.parola_ozeti))) {
+  if (!row || !(await verifyPassword(currentPassword, row.parola_ozeti))) {
     const error = new Error("Mevcut parola hatalı.");
     error.statusCode = 400;
     throw error;
@@ -245,7 +209,7 @@ export async function updateDisplayName(userId, rawName) {
   try {
     await client.query("BEGIN");
     const updated = await client.query(
-      "UPDATE kullanici SET ad_soyad = $2, guncellenme = now() WHERE id = $1 RETURNING id",
+      "UPDATE kullanici SET ad_soyad = $2, guncellenme = now() WHERE id = $1 AND silinme_zamani IS NULL RETURNING id",
       [userId, name],
     );
     if (!updated.rows[0]) {
@@ -275,7 +239,7 @@ export async function updateDisplayName(userId, rawName) {
       kullanici.baslangic_turu_bekliyor, rol.ad AS rol_ad
     FROM kullanici
     JOIN rol ON rol.kod = kullanici.rol_id
-    WHERE kullanici.id = $1
+    WHERE kullanici.id = $1 AND kullanici.silinme_zamani IS NULL
   `, [userId]);
   return publicUser(result.rows[0]);
 }
@@ -288,7 +252,8 @@ export async function authenticate(email, password) {
       kullanici.baslangic_turu_bekliyor, rol.ad AS rol_ad
     FROM kullanici
     JOIN rol ON rol.kod = kullanici.rol_id
-    WHERE lower(kullanici.eposta) = lower($1) OR lower(kullanici.kullanici_adi) = lower($1)
+    WHERE (lower(kullanici.eposta) = lower($1) OR lower(kullanici.kullanici_adi) = lower($1))
+      AND kullanici.silinme_zamani IS NULL
     LIMIT 1
   `, [login]);
   const row = result.rows[0];
@@ -405,6 +370,7 @@ export async function listUsers(actor) {
       kullanici.baslangic_turu_bekliyor, rol.ad AS rol_ad
     FROM kullanici
     JOIN rol ON rol.kod = kullanici.rol_id
+    WHERE kullanici.silinme_zamani IS NULL
     ORDER BY kullanici.id
   `);
   return result.rows.map(publicUser);
@@ -443,6 +409,50 @@ export async function createCustomerAccount(actor, input) {
   } finally {
     client.release();
   }
+}
+
+// Yalnızca normal kullanıcı hesaplarına işlem yapılabilir. Yönetici kendi parolasını tekrar doğrular.
+export async function manageCustomerAccount(actor, targetId, action, input) {
+  if (actor?.roleCode !== 'sistem_yoneticisi' || String(actor.id) === String(targetId)) {
+    throw httpError(403, 'Bu işlem yalnızca normal kullanıcı hesapları için yapılabilir.');
+  }
+  const deleting = action === 'delete';
+  if (!deleting && action !== 'password') throw httpError(400, 'Geçersiz işlem.');
+  if (deleting && input.confirmDelete !== true) throw httpError(400, 'Hesabı silmek için onay verin.');
+  if (!deleting) {
+    const error = newPasswordError(input.newPassword);
+    if (error) throw httpError(400, error);
+  }
+  const { rows: [admin] } = await query(
+    "SELECT parola_ozeti FROM kullanici WHERE id = $1 AND rol_id = 'sistem_yoneticisi' AND silinme_zamani IS NULL", [actor.id]);
+  if (!admin || !await verifyPassword(input.currentPassword, admin.parola_ozeti)) {
+    throw httpError(403, 'Yönetici parolası hatalı.');
+  }
+  const passwordHash = deleting ? null : await hashPassword(input.newPassword);
+  await withTransaction(async (client) => {
+    const target = await client.query(`SELECT id FROM kullanici
+      WHERE id = $1 AND rol_id = 'firma_yoneticisi' AND silinme_zamani IS NULL FOR UPDATE`, [targetId]);
+    if (!target.rows.length) throw httpError(404, 'Kullanıcı bulunamadı.');
+    if (deleting) {
+      const active = await client.query('SELECT 1 FROM kontor_rezervasyon WHERE kullanici_id = $1 AND bitis > now() LIMIT 1', [targetId]);
+      if (active.rows.length) throw httpError(409, 'Devam eden fatura gönderimi tamamlandıktan sonra tekrar deneyin.');
+      // Fatura ve işlem geçmişinin bağlı olduğu anahtarı koru, giriş bilgilerini kaldır.
+      await client.query(`UPDATE kullanici SET silinme_zamani = now(), guncellenme = now(),
+        kullanici_adi = $2, eposta = NULL, ad_soyad = 'Silinmiş kullanıcı', parola_ozeti = 'silindi',
+        sifre_sifirlama_jetonu = NULL, sifre_sifirlama_bitis = NULL WHERE id = $1`,
+        [targetId, 'silindi-' + randomBytes(16).toString('hex')]);
+      await client.query(`UPDATE kontor_paket_talebi SET durum = 'reddedildi', karar_veren = $2, karar_zamani = now()
+        WHERE kullanici_id = $1 AND durum = 'bekliyor'`, [targetId, actor.id]);
+    } else {
+      await client.query(`UPDATE kullanici SET parola_ozeti = $2, guncellenme = now(),
+        sifre_sifirlama_jetonu = NULL, sifre_sifirlama_bitis = NULL WHERE id = $1`, [targetId, passwordHash]);
+    }
+    await client.query(`INSERT INTO islem_kaydi (kullanici_id, islem, varlik_turu, varlik_id, sonuc, ozet)
+      VALUES ($1, $2, 'kullanici', $3, 'basarili', $4)`, [actor.id,
+      deleting ? 'kullanici_sil' : 'kullanici_parola_degistir', targetId,
+      deleting ? 'Yönetici kullanıcı hesabını sildi.' : 'Yönetici kullanıcı parolasını değiştirdi.']);
+  });
+  invalidateUserSessions(targetId);
 }
 
 export function readCookie(request, name) {

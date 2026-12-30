@@ -100,8 +100,7 @@ Normal kullanıcılar **Hesabım → Destek Taleplerim** bölümünde talep aça
 | GET | `/api/oturum` | Kullanıcıyı döndürür. Oturum yoksa `{"user":null}` döner. |
 | POST | `/api/oturum` | `email`, `password` ve isteğe bağlı `remember` ile giriş yapar. |
 | DELETE | `/api/oturum` | Geçerli oturumu kapatır. |
-| POST | `/api/oturum/sifre-unuttum` | `email` ile parola sıfırlama isteği alır. |
-| POST | `/api/oturum/sifre-sifirla` | `token` ve `newPassword` ile parolayı yeniler. |
+| POST | `/api/oturum/ilk-parola` | Yalnız yeni hesap için `token` ve `newPassword` ile ilk parolayı belirler. |
 | POST | `/api/pilot-basvurular` | `name`, `firm` ve `email` ile başvuru alır (202). |
 | POST | `/api/davetler/kontrol` | Davet bağlantısındaki `token` değerini kontrol eder. |
 | POST | `/api/davetler/kabul` | `token` ve `password` ile hesabı açar (201). |
@@ -146,7 +145,8 @@ Her iki GİB işleminde de `firmKey`, `userCode`, `password` ve `invoiceIds` gö
 | POST | `/api/kontor/talepler/:id/karar` | Sistem yöneticisi `decision` alanında `onay` veya `red` gönderir. |
 | GET, POST | `/api/yedek` | Son yedek bilgisini getirir. Sistem yöneticisi POST ile yedek alır. |
 | GET, POST | `/api/kullanicilar` | Sistem yöneticisi kullanıcıları listeler veya `name` ve `email` ile hesap açar (201). |
-| POST | `/api/kullanicilar/sifre-sifirlama` | Sistem yöneticisi `email` ve kendi `currentPassword` değeriyle bağlantı oluşturur (201). |
+| PUT | `/api/kullanicilar/:id/parola` | Yönetici kendi `currentPassword` değeri ve kullanıcının `newPassword` değeriyle parolayı değiştirir. |
+| DELETE | `/api/kullanicilar/:id` | Yönetici kendi `currentPassword` değeri ve `confirmDelete: true` ile normal kullanıcı hesabını siler. |
 | GET | `/api/yonetim/basvurular` | Sistem yöneticisi başvuruları listeler. Önceki kayıtlar için `onceki` kullanılır. |
 | POST, DELETE | `/api/yonetim/basvurular/:id/davet` | Sistem yöneticisi davet oluşturur (201) veya iptal eder. |
 
@@ -180,11 +180,10 @@ Uygulama parolalarını düz metin olarak saklamaz. Her parola için 16 baytlık
 
 Hesabım → Aktif oturumlar bölümünde kendi oturumlarınız listelenir. Her oturum tek tek veya mevcut oturum korunarak diğerleri topluca kapatılabilir; kapatılan oturum sonraki API isteğinde giriş ister. Liste bölüme girildiğinde veya Yenile ile güncellenir; süresi dolan oturumlar gösterilmez. Oturum yönetimi kimlikleri giriş çerezindeki gizli jetondan bağımsızdır ve giriş yapmak için kullanılamaz. Oturumlar sunucu belleğinde tutulur ve uygulama yeniden başladığında kapanır. Tarayıcı/sistem bilgisi tarayıcının bildirdiği bilgiden türetilir; bağlantı adresi sunucunun doğrudan gördüğü adrestir (ters vekil varsa vekilin adresi olabilir).
 
-- **Şifremi unuttum** için `npm install` çalıştırın. Sunucunun `.env` dosyasında `SMTP_HOST`, `SMTP_PORT` (587 STARTTLS veya 465 TLS), `SMTP_USER`, `SMTP_PASS` ve `SMTP_FROM` (gönderen e-posta adresi) alanlarını posta sağlayıcınızın bilgileriyle doldurun. Gerekiyorsa uygulama parolası kullanın. Sunucuyu yeniden başlatın.
-- Yayında `APP_ORIGIN` değerini uygulamanın HTTPS adresi olarak ayarlayın (örneğin `https://fatura.example.com`). Yerelde boş bırakırsanız bağlantı yalnızca sunucunun çalıştığı bilgisayarda açılır. SMTP ayarları eksikse veya adres `.local` ile bitiyorsa kayıtlı hesaplar için sistem yöneticisine uygulama içi bildirim gider. Gönderim hataları sunucu konsoluna yazılır.
-- Yönetici, **Kullanıcı Yönetimi → Kullanıcı parolasını sıfırla** bölümünden kendi parolasını doğrulayarak tek kullanımlık bağlantı oluşturur. Bağlantıyı hesap sahibiyle paylaşır.
-- Sıfırlama bağlantıları 30 dakika geçerlidir; yalnızca özeti saklanır ve aynı bağlantı eşzamanlı isteklerde de bir kez kullanılabilir. Önceki sürümün bağlantıları kabul edilmez.
-- Parola değişikliği ve sıfırlama tüm mevcut kullanıcı oturumlarını kapatır. Parola değişikliği bekleyen sıfırlama bağlantısını da iptal eder. Oturumlar 30 dakika işlem yapılmadığında sona erer.
+- Kullanıcılar ve yönetici **Hesabım → Güvenlik** bölümünde mevcut parolalarını doğrulayarak kendi parolalarını değiştirir. Tüm oturumlar kapatılır. Oturumlar 30 dakika işlem yapılmadığında da sona erer.
+- Parolasını unutan kullanıcı sistem yöneticisine başvurur. Yönetici, hesap sahibini doğruladıktan sonra **Kullanıcı Yönetimi → Kayıtlı hesaplar** listesinden **Parolayı değiştir** seçeneğini kullanır. Yeni parolayı hesap sahibiyle güvenli bir yoldan paylaşır. E-posta ile sıfırlama yoktur. Tek yöneticinin parolasını kaybetmesi durumunda uygulama içinden kurtarma yapılamaz.
+- **Hesabı sil** işlemi yöneticinin kendi parolasını ve açık onayını gerektirir. Yönetici kendisini silemez. Normal kullanıcının giriş bilgileri kaldırılır, oturumları kapatılır, bekleyen kontör talepleri reddedilir. Hesap listeden çıkarılır. İlişkili kayıtları korumak için kullanıcı anahtarı ve silinme zamanı saklanır. Aynı e-postayla tekrar açılan hesap önceki hesabın verilerine erişemez.
+- İlk parola bağlantısı yalnızca yeni hesaplar için geçerlidir. Parola değişince veya hesap silinince bağlantı iptal edilir.
 - Girişte hesap ve bağlantı adresi bazında deneme sınırı uygulanır. Yazma isteklerinde `X-HF-Request: 1` başlığı, izin verilen kaynak ve JSON gövde doğrulaması uygulanır. İç sunucu hataları istemciye açıklanmaz.
 - Yerelde `127.0.0.1` ve `localhost` kabul edilir. HTTPS üzerinden yayımlamada `APP_ORIGIN` değerini son, herkese açık adres olarak tanımlayın. Uygulama API isteklerinde bu adresi doğrular ve oturum çerezine `Secure` ekler. Yönlendirilmiş başlıklar güvenilir kaynak sayılmaz.
 - CSV dışa aktarmada formül başlangıçları etkisizleştirilir. GİB Portal işlemleri, işlem sırasında girilen firma hesabıyla yapılır.

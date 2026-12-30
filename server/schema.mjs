@@ -16,6 +16,7 @@ export async function ensureAppSchema() {
   await query("ALTER TABLE fatura ADD COLUMN IF NOT EXISTS resmi_belge_no text");
   await query("ALTER TABLE kullanici ADD COLUMN IF NOT EXISTS sifre_sifirlama_jetonu text");
   await query("ALTER TABLE kullanici ADD COLUMN IF NOT EXISTS sifre_sifirlama_bitis timestamptz");
+  await query("ALTER TABLE kullanici ADD COLUMN IF NOT EXISTS silinme_zamani timestamptz");
   await query("ALTER TABLE kullanici ADD COLUMN IF NOT EXISTS baslangic_turu_bekliyor boolean NOT NULL DEFAULT false");
   await query(`
     DO $$

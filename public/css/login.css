@@ -313,25 +313,6 @@ body.page-login {
   accent-color: var(--accent);
 }
 
-.login__forgot {
-  justify-self: start;
-  min-height: 0;
-  margin: -4px 0 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--link);
-  font-size: 14px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.login__forgot:hover {
-  border-color: transparent;
-  background: transparent;
-  color: var(--link-strong);
-}
-
 .login__status {
   min-height: 0;
   color: var(--danger);

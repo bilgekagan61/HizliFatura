@@ -18,12 +18,12 @@ import {
   revokeUserSession,
   revokeOtherUserSessions,
   readCookie,
-  requestPasswordReset,
-  issuePasswordReset,
-  resetPassword,
+  manageCustomerAccount,
+  hashPassword,
   sessionCookie,
   userFromToken,
 } from "./accounts.mjs";
+import { setInitialPassword } from './password-recovery.mjs';
 import { createBackup, latestBackup } from "./backup.mjs";
 import { decideCreditPackage, getCreditAccount, listCreditHistory, listPendingCreditRequests, requestCreditPackage } from './credits.mjs';
 import { saveFirmFields } from "./fields.mjs";
@@ -166,34 +166,18 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
-  if (matches(url.pathname === "/api/oturum/sifre-unuttum", "POST")) {
-    if (!allowLoginAttempt(`forgot:${request.socket.remoteAddress || 'local'}`)) {
-      sendJson(response, 429, { error: "Çok fazla istek gönderildi. Birkaç dakika sonra tekrar deneyin." });
-      return true;
-    }
-    try {
-      const body = await readJson(request, { maxBytes: 16_384 });
-      const error = emailError(body.email);
-      if (error) sendJson(response, 400, { error });
-      else sendJson(response, 200, await requestPasswordReset(body.email));
-    } catch (error) {
-      sendJson(response, error.statusCode || 500, { error: 'Sıfırlama isteği tamamlanamadı.' });
-    }
-    return true;
-  }
-
-  if (matches(url.pathname === "/api/oturum/sifre-sifirla", "POST")) {
+  if (matches(url.pathname === "/api/oturum/ilk-parola", "POST")) {
     if (!allowLoginAttempt(`reset:${request.socket.remoteAddress || "local"}`)) {
-      sendJson(response, 429, { error: "Çok fazla sıfırlama denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
+      sendJson(response, 429, { error: "Çok fazla parola belirleme denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
       return true;
     }
     try {
       const body = await readJson(request);
-      await resetPassword(body.token, body.newPassword);
+      await setInitialPassword(body.token, body.newPassword, hashPassword);
       sendJson(response, 200, { ok: true });
     } catch (error) {
       const statusCode = error.statusCode || 500;
-      sendJson(response, statusCode, { error: statusCode === 500 ? "Parola sıfırlanamadı." : error.message });
+      sendJson(response, statusCode, { error: statusCode === 500 ? "Parola belirlenemedi." : error.message });
     }
     return true;
   }
@@ -376,22 +360,23 @@ export async function handleApi(request, response, url) {
     return true;
   }
 
-  if (matches(url.pathname === "/api/kullanicilar/sifre-sifirlama", "POST")) {
-    if (user.roleCode !== "sistem_yoneticisi") {
-      sendJson(response, 403, { error: "Bu işlem yalnızca sistem yöneticisine açıktır." });
+  const passwordUserId = routeId(url.pathname, '/api/kullanicilar', '/parola');
+  const deleteUserId = routeId(url.pathname, '/api/kullanicilar');
+  if (matches(passwordUserId, 'PUT') || matches(deleteUserId, 'DELETE')) {
+    if (user.roleCode !== 'sistem_yoneticisi') {
+      sendJson(response, 403, { error: 'Bu işlem yalnızca sistem yöneticisine açıktır.' });
       return true;
     }
-    if (!allowLoginAttempt(`admin-reset:${user.id}`)) {
-      sendJson(response, 429, { error: "Çok fazla sıfırlama denemesi yapıldı. Birkaç dakika sonra tekrar deneyin." });
+    if (!allowLoginAttempt(`manage-user:${user.id}`)) {
+      sendJson(response, 429, { error: 'Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar deneyin.' });
       return true;
     }
     try {
-      const body = await readJson(request);
-      const result = await issuePasswordReset(user, body.email, body.currentPassword);
-      sendJson(response, 201, result);
+      const body = await readJson(request, { maxBytes: 16_384 });
+      await manageCustomerAccount(user, passwordUserId || deleteUserId, passwordUserId ? 'password' : 'delete', body);
+      sendJson(response, 200, { ok: true });
     } catch (error) {
-      const statusCode = error.statusCode || 500;
-      sendJson(response, statusCode, { error: statusCode === 500 ? "Sıfırlama bağlantısı oluşturulamadı." : error.message });
+      sendJson(response, error.statusCode || 500, { error: error.statusCode ? error.message : 'Hesap işlemi tamamlanamadı.' });
     }
     return true;
   }
